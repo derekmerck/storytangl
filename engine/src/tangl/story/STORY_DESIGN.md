@@ -263,15 +263,20 @@ not implement their own target materialization path.
 - `initial_cursor_ids` carries one or more story entry points.
 - `wired_node_ids` records which runtime-created traversable nodes have already
   had story topology passes applied.
-- `template_refs` persists authored template occurrence paths. The runtime
-  `template_by_entity_id` and `template_lineage_by_entity_id` maps are resolved
-  from root labels and sibling-label occurrences against the world authority as
-  each scope is needed; ordinary restore of compiled stories does not rehash the
-  catalog. Authored Action edges also carry their
-  field and occurrence within the owning Block template. These addresses are an
-  interim lookup for the current materialization path, not a general policy for
-  structural changes or retirement. Reordering same-labelled siblings changes
-  their occurrence addresses. `templ_hash` remains revision provenance.
+- `template_for(entity)` returns the template an entity was made from, by
+  id: the entity's persisted `templ_hash` names the template's content id
+  (`template_uid`), looked up in every authoritative registry, extra
+  registries included. Nothing about template provenance is persisted beyond
+  `templ_hash`, and restore against an unchanged recompiled world rehashes
+  nothing. Template scope groups walk that template's parents.
+
+Action declarations live once on their `BlockTemplate`. A successor written as
+a fixed destination (an inferred `next`, a dotted path, `current`) is template
+content as written. A bare name defers to scope, so it stays bare in the
+template and `qualify_successor_ref` places it when the Action is wired at its
+receiver: a root scene of that name wins, otherwise it names a sibling in the
+receiver's scene. Synthesized Action labels are also given at wiring, so two
+identical declarations in different places are one template.
 
 `StoryGraph.world` is a convenience property over the bound factory when the
 factory is a `World`. The factory is the authority; the graph is the per-story

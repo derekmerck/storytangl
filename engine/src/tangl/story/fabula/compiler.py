@@ -933,26 +933,18 @@ class StoryCompiler:
                 qualified_label = f"{scene_label}.{block_label}"
                 actions = self._canonicalize_action_specs(
                     self._normalize_list(block_data.get("actions")),
-                    scene_label=scene_label,
-                    root_scene_labels=root_scene_labels,
                     default_activation=DEFAULT_ACTIVATION_BY_FIELD["actions"],
                 )
                 continues = self._canonicalize_action_specs(
                     self._normalize_list(block_data.get("continues")),
-                    scene_label=scene_label,
-                    root_scene_labels=root_scene_labels,
                     default_activation=DEFAULT_ACTIVATION_BY_FIELD["continues"],
                 )
                 redirects = self._canonicalize_action_specs(
                     self._normalize_list(block_data.get("redirects")),
-                    scene_label=scene_label,
-                    root_scene_labels=root_scene_labels,
                     default_activation=DEFAULT_ACTIVATION_BY_FIELD["redirects"],
                 )
                 offered_actions = self._canonicalize_action_specs(
                     self._normalize_list(block_data.get("offered_actions")),
-                    scene_label=scene_label,
-                    root_scene_labels=root_scene_labels,
                 )
                 next_qualified = self._next_block_label(blocks, block_index, scene_label)
                 for spec_list in (actions, continues, redirects):
@@ -962,6 +954,8 @@ class StoryCompiler:
                             spec["successor_is_absolute"] = False
                             spec["successor_is_inferred"] = True
                 self._collect_successor_issues(
+                    scene_label=scene_label,
+                    root_scene_labels=root_scene_labels,
                     collector=collector,
                     specs=actions,
                     source_label=qualified_label,
@@ -969,6 +963,8 @@ class StoryCompiler:
                     field_name="actions",
                 )
                 self._collect_successor_issues(
+                    scene_label=scene_label,
+                    root_scene_labels=root_scene_labels,
                     collector=collector,
                     specs=continues,
                     source_label=qualified_label,
@@ -976,6 +972,8 @@ class StoryCompiler:
                     field_name="continues",
                 )
                 self._collect_successor_issues(
+                    scene_label=scene_label,
+                    root_scene_labels=root_scene_labels,
                     collector=collector,
                     specs=redirects,
                     source_label=qualified_label,
@@ -983,6 +981,8 @@ class StoryCompiler:
                     field_name="redirects",
                 )
                 self._collect_successor_issues(
+                    scene_label=scene_label,
+                    root_scene_labels=root_scene_labels,
                     collector=collector, specs=offered_actions, source_label=qualified_label,
                     authored_path_prefix=f"{block_authored_path}.offered_actions",
                     field_name="offered_actions",
@@ -1003,7 +1003,7 @@ class StoryCompiler:
                     "media": self._normalize_list(block_data.get("media")),
                 }
                 declarations = (
-                    self._block_declarations(block_input, block_label)
+                    self._block_declarations(block_input)
                     if issubclass(block_kind, Block) else {}
                 )
                 block_payload = self._build_payload(
@@ -1258,7 +1258,7 @@ class StoryCompiler:
             )
             item_input = {**item_data, "label": item_data.get("label") or label}
             declarations = (
-                self._block_declarations(item_input, label) if issubclass(kind, Block) else {}
+                self._block_declarations(item_input) if issubclass(kind, Block) else {}
             )
             payload = self._build_payload(
                 kind=kind,
@@ -1346,14 +1346,12 @@ class StoryCompiler:
     def _canonicalize_action_specs(
         specs: list[dict[str, Any]],
         *,
-        scene_label: str,
-        root_scene_labels: set[str],
         default_activation: str | None = None,
     ) -> list[dict[str, Any]]:
         """Return canonical action specs for one scene.
 
-        Part A policy: when a bare successor token collides with a root scene
-        label, it is treated as an absolute scene destination by design.
+        A bare successor name defers to the scope it is wired in, so it stays
+        bare here; :func:`qualify_successor_ref` places it at wiring.
 
         ``default_activation`` is what the block's field name already says -
         a continue follows on its own, a redirect fires first - applied when
@@ -1383,18 +1381,8 @@ class StoryCompiler:
             if not (isinstance(canonical, str) and canonical):
                 canonical = authored
             if isinstance(canonical, str) and canonical:
-                if canonical == "current":
-                    payload["successor_ref"] = canonical
-                    payload["successor_is_absolute"] = False
-                elif "." in canonical:
-                    payload["successor_ref"] = canonical
-                    payload["successor_is_absolute"] = False
-                elif canonical in root_scene_labels:
-                    payload["successor_ref"] = canonical
-                    payload["successor_is_absolute"] = True
-                else:
-                    payload["successor_ref"] = f"{scene_label}.{canonical}"
-                    payload["successor_is_absolute"] = False
+                payload["successor_ref"] = canonical
+                payload["successor_is_absolute"] = False
             normalized.append(payload)
         return normalized
 
@@ -1404,13 +1392,20 @@ class StoryCompiler:
         collector: _CompileCollector,
         specs: list[dict[str, Any]],
         source_label: str,
+        scene_label: str,
+        root_scene_labels: set[str],
         authored_path_prefix: str,
         field_name: str,
     ) -> None:
+        from .materializer import qualify_successor_ref
+
         for index, spec in enumerate(specs):
             canonical_ref = _coerce_text(spec.get("successor_ref"))
             if not canonical_ref or canonical_ref == "current":
                 continue
+            canonical_ref, _ = qualify_successor_ref(
+                canonical_ref, scene_label=scene_label, root_scene_labels=root_scene_labels,
+            )
             authored_ref = _coerce_text(spec.get("authored_successor_ref")) or canonical_ref
             subject_label = StoryCompiler._diagnostic_subject_label(
                 source_label=source_label,
@@ -1657,8 +1652,8 @@ class StoryCompiler:
         return _CARDINAL_KINDS.get(kind_name)
 
     @staticmethod
-    def _block_declarations(payload: dict[str, Any], label: str) -> dict[str, Any]:
-        from .materializer import _EDGE_LABEL_STEM, action_template_from_spec
+    def _block_declarations(payload: dict[str, Any]) -> dict[str, Any]:
+        from .materializer import action_template_from_spec
 
         specs_by_field = {}
         templates_by_field = {}
@@ -1673,8 +1668,8 @@ class StoryCompiler:
                     {**spec, "successor_ref": _coerce_text(
                         spec.get("successor_ref") or spec.get("successor")
                         or spec.get("next") or spec.get("target_ref") or spec.get("target_node")
-                    )}, label=f"{_EDGE_LABEL_STEM.get(field, field)}_{label}_{index}",
-                ) for index, spec in enumerate(specs)
+                    )},
+                ) for spec in specs
             ]
         return {"action_specs": specs_by_field, "action_templates": templates_by_field}
 

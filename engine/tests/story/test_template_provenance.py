@@ -1,82 +1,131 @@
-"""Authored template occurrences remain addressable after story restoration."""
+"""A template's id is its content; runtime entities find their templates by that id."""
 from __future__ import annotations
 
-from copy import deepcopy
 from pathlib import Path
 
-from tangl.core import Selector
+import pytest
+
+from tangl.core import EntityTemplate, Selector, TemplateRegistry
 from tangl.journal.fragments import ChoiceFragment
 from tangl.persistence import PersistenceManagerFactory
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.service import ServiceManager
 from tangl.service.response import DirectEdgeRequest
 from tangl.story import Action, Block, InitMode, World
-from tangl.story.fabula.block_template import BlockTemplate
+from tangl.story.concepts import Actor
 from tangl.story.fabula.compiler import StoryCompiler
 from tangl.vm import Ledger
 
 
-def test_restored_occurrence_resolves_against_recompiled_world(monkeypatch) -> None:
+def _action(graph, text: str) -> Action:
+    return next(edge for edge in graph.find_all(Selector(has_kind=Action)) if edge.text == text)
+
+
+def _block_templates(script: dict):
+    registry = StoryCompiler().compile(script).template_registry
+    return registry, lambda label: registry.find_one(Selector(label=label))
+
+
+def test_restore_against_recompiled_world_finds_every_template_by_id(monkeypatch) -> None:
     script = {
-        "label": "occurrence_world", "metadata": {"start_at": "intro.start"},
-        "actors": {"shared": {}},
+        "label": "content_id_world", "metadata": {"start_at": "intro.start"},
         "scenes": {
             "intro": {"blocks": {
-                "start": {"actions": [
-                    {"text": "Pass", "successor": "current"},
-                    {"text": "Enter", "successor": "middle"}]},
-                "middle": {"actions": [{"text": "Go", "successor": "shared.room"}]},
+                "start": {"actions": [{"text": "Enter", "successor": "middle"}]},
+                "middle": {"actions": [{"text": "Go", "successor": "shared.hall"}]},
             }},
-            "shared": {"blocks": {"room": {"actions": [
-                {"text": "Stay", "successor": "current"}]}}},
+            "shared": {"blocks": {
+                "hall": {"actions": [{"text": "Onward", "successor": "room"}]},
+                "room": {"content": "Room"},
+            }},
         },
     }
     world = World.from_script_data(script_data=script)
-    graph = world.create_story("occurrence_story", init_mode=InitMode.LAZY).graph
-    ledger = Ledger.from_graph(graph)
-    passing = next(edge for edge in ledger.cursor.edges_out(Selector(has_kind=Action))
-                   if edge.text == "Pass")
-    ledger.resolve_choice(passing.uid)
-    assert graph.find_one(Selector(has_kind=Block, label="room")) is None
+    ledger = Ledger.from_graph(world.create_story("story", init_mode=InitMode.LAZY).graph)
+    ledger.resolve_choice(_action(ledger.graph, "Enter").uid)
+    assert ledger.graph.find_one(Selector(has_kind=Block, label="room")) is None
+    # Every realized node (Actions keep their declarations on the Block template).
+    realized = [entity for entity in ledger.graph.values()
+                if entity.templ_hash is not None and not isinstance(entity, Action)]
+    expected = {entity.uid: ledger.graph.template_for(entity).uid for entity in realized}
+    assert {entity.label for entity in realized} >= {"intro", "start", "middle"}
     saved = Json.serialize(ledger.unstructure())
-    changed = deepcopy(script)
-    changed["actors"] = {"someone": {}, **changed["actors"]}
-    changed["scenes"]["shared"]["blocks"] = {
-        "other": {"content": "Other"}, **changed["scenes"]["shared"]["blocks"],
-    }
-    recompiled = StoryCompiler().compile(changed).template_registry
+
+    recompiled = StoryCompiler().compile(script).template_registry
+    assert set(recompiled.keys()) == set(world.templates.keys())
     monkeypatch.setitem(world.__dict__, "templates", recompiled)
 
-    restored = Ledger.structure(Json.deserialize(saved))
-    assert restored.graph.value_hash() == graph.value_hash()
-    enter = next(edge for edge in restored.cursor.edges_out(Selector(has_kind=Action))
-                 if edge.text == "Enter")
-    restored.resolve_choice(enter.uid)
-    onward = next(edge for edge in restored.cursor.edges_out(Selector(has_kind=Action))
-                  if edge.text == "Go")
-    restored.resolve_choice(onward.uid)
-    action = next(restored.cursor.edges_out(Selector(has_kind=Action)))
-    assert action.text == "Stay"
-    assert action.declaration_ref == ("actions", 0)
-    action_uid = action.uid
-    restored = Ledger.structure(Json.deserialize(Json.serialize(restored.unstructure())))
-    action = restored.graph.get(action_uid)
-    assert action.declaration_ref == ("actions", 0)
-    graph = restored.graph
-    before = graph.value_hash()
-    groups = graph.get_template_scope_groups(restored.cursor)
-    source = groups[0][0]
-    assert isinstance(source, BlockTemplate)
-    field, occurrence = action.declaration_ref
-    assert source.action_templates[field][occurrence].payload.text == "Stay"
-    assert graph.value_hash() == before
-    settled_step = restored.step
-    restored.resolve_choice(action.uid)
-    restored.rollback_to_step(settled_step, reason="provenance")
-    assert restored.graph.value_hash() == before
+    def no_hashing(self):
+        pytest.fail("restore or realization hashed a template")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(EntityTemplate, "get_hashable_content", no_hashing)
+        restored = Ledger.structure(Json.deserialize(saved))
+        graph = restored.graph
+        found = {uid: graph.template_for(graph.get(uid)) for uid in expected}
+        # Realizing a block from a compiled template does not rehash it either.
+        restored.resolve_choice(_action(graph, "Go").uid)
+        restored.resolve_choice(_action(graph, "Onward").uid)
+    assert all(found[uid] is recompiled.get(template_id) for uid, template_id in expected.items())
+    assert restored.cursor.label == "room"
 
 
-def test_unchanged_service_choices_do_not_hash_block_catalog(tmp_path: Path, monkeypatch) -> None:
+def test_template_from_extra_registry_restores() -> None:
+    script = {
+        "label": "extra_registry_world", "metadata": {"start_at": "inn.hall"},
+        "scenes": {"inn": {
+            "roles": {"guest": {"actor_ref": "visitor"}},
+            "blocks": {"hall": {"content": "Hall"}},
+        }},
+    }
+    extra = TemplateRegistry(label="extra_cast")
+    visitor = EntityTemplate(label="visitor", payload=Actor(label="visitor"), registry=extra)
+    world = World.from_script_data(script_data=script, templates=extra)
+    graph = world.create_story("story", init_mode=InitMode.EAGER).graph
+    actor = graph.find_one(Selector(has_kind=Actor, label="visitor"))
+    assert actor.templ_hash == visitor.content_hash()
+
+    restored = Ledger.structure(Json.deserialize(Json.serialize(
+        Ledger.from_graph(graph).unstructure(),
+    )))
+    assert restored.graph.template_for(restored.graph.get(actor.uid)) is visitor
+
+
+def test_identical_bare_name_declarations_share_one_template() -> None:
+    go = {"actions": [{"text": "Go", "successor": "y"}]}
+    script = {"label": "shared_declaration", "metadata": {"start_at": "a.x"}, "scenes": {
+        "a": {"blocks": {"x": go, "y": {"content": "Y"}}},
+        "b": {"blocks": {"z": go, "y": {"content": "Y"}}},
+    }}
+    _, template = _block_templates(script)
+    first = template("a.x").action_templates["actions"][0]
+    second = template("b.z").action_templates["actions"][0]
+    assert first.uid == second.uid
+    assert template("a.y").uid != template("b.y").uid
+
+    graph = World.from_script_data(script_data=script).create_story("story").graph
+    placed = {edge.successor_ref for edge in graph.find_all(Selector(has_kind=Action))}
+    assert placed == {"a.y", "b.y"}
+    assert {edge.successor.parent.label for edge in graph.find_all(Selector(has_kind=Action))} == {
+        "a", "b",
+    }
+
+
+def test_inferred_next_is_content() -> None:
+    script = {"label": "inferred_next", "metadata": {"start_at": "a.p"}, "scenes": {
+        "a": {"blocks": {"p": {"actions": [{"text": "On"}, {"text": "On"}]}, "q": {}}},
+        "b": {"blocks": {"p": {"actions": [{"text": "On"}]}, "r": {}}},
+    }}
+    _, template = _block_templates(script)
+    same_first, same_second = template("a.p").action_templates["actions"]
+    other = template("b.p").action_templates["actions"][0]
+    assert same_first.payload.successor_ref == "a.q"
+    assert other.payload.successor_ref == "b.r"
+    assert same_first.uid == same_second.uid
+    assert same_first.uid != other.uid
+
+
+def test_unchanged_service_choices_do_no_template_work(tmp_path: Path, monkeypatch) -> None:
     script = {
         "label": "provenance_service", "metadata": {"start_at": "scene.block_0"},
         "scenes": {"scene": {"blocks": {
@@ -89,7 +138,8 @@ def test_unchanged_service_choices_do_not_hash_block_catalog(tmp_path: Path, mon
     service = ServiceManager(PersistenceManagerFactory.json_file(base_path=tmp_path))
     user = service.create_user(secret="provenance").details["user_id"]
     envelope = service.create_story(user_id=user, world_id=world.label, world=world)
-    original_hash = BlockTemplate.get_hashable_content
+    original_hash = EntityTemplate.get_hashable_content
+    original_init = EntityTemplate.__init__
     original_choice = ServiceManager.resolve_choice
     calls = 0
     counts = []
@@ -99,6 +149,11 @@ def test_unchanged_service_choices_do_not_hash_block_catalog(tmp_path: Path, mon
         calls += 1
         return original_hash(self)
 
+    def counted_init(self, *args, **kwargs):
+        nonlocal calls
+        calls += 1
+        original_init(self, *args, **kwargs)
+
     def counted_choice(self, *args, **kwargs):
         nonlocal calls
         calls = 0
@@ -106,10 +161,11 @@ def test_unchanged_service_choices_do_not_hash_block_catalog(tmp_path: Path, mon
         counts.append(calls)
         return result
 
-    monkeypatch.setattr(BlockTemplate, "get_hashable_content", counted_hash)
+    monkeypatch.setattr(EntityTemplate, "get_hashable_content", counted_hash)
+    monkeypatch.setattr(EntityTemplate, "__init__", counted_init)
     monkeypatch.setattr(ServiceManager, "resolve_choice", counted_choice)
-    for _ in range(2):
+    for _ in range(3):
         choice = next(fragment for fragment in envelope.fragments
                       if isinstance(fragment, ChoiceFragment) and fragment.available)
         envelope = service.resolve_choice(user_id=user, request=DirectEdgeRequest(edge_id=choice.edge_id))
-    assert counts == [0, 0]
+    assert counts == [0, 0, 0]

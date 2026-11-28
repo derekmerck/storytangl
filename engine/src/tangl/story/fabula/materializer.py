@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Container
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 from uuid import UUID
@@ -63,7 +64,49 @@ def _authored_flag(spec: Mapping[str, Any], key: str) -> bool:
     return _AUTHORED_FLAG.validate_python(spec.get(key, False))
 
 
-def action_template_from_spec(spec: Mapping[str, Any], *, label: str) -> EntityTemplate[Action]:
+def qualify_successor_ref(
+    ref: str, *, scene_label: str | None, root_scene_labels: Container[str],
+) -> tuple[str, bool]:
+    """Place a successor reference in a scene; return it with its absolute flag.
+
+    Fixed references (``current``, dotted paths) are returned as written. A bare
+    name defers to scope: a root scene of that name wins, otherwise it names a
+    sibling in ``scene_label``.
+    """
+    if ref == "current" or "." in ref:
+        return ref, False
+    if ref in root_scene_labels:
+        return ref, True
+    return (f"{scene_label}.{ref}" if scene_label else ref), False
+
+
+def root_scene_labels(registry: TemplateRegistry | None) -> set[str]:
+    """Return the scene labels a bare successor name resolves to absolutely."""
+    if registry is None:
+        return set()
+    return {template.label for template in registry.find_all(Selector(has_payload_kind=Scene))}
+
+
+def place_action(
+    declaration: Action, receiver: GraphItem, root_scenes: Container[str] | None = None,
+) -> dict[str, Any]:
+    """Return the updates that place a declared Action's successor at ``receiver``."""
+    ref = declaration.successor_ref
+    if not ref or declaration.successor_is_absolute or ref == "current" or "." in ref:
+        return {}
+    if root_scenes is None:
+        root_scenes = root_scene_labels(receiver.graph.template_registry)
+    parent = receiver.parent
+    placed, absolute = qualify_successor_ref(
+        ref, scene_label=parent.get_label() if parent is not None else None,
+        root_scene_labels=root_scenes,
+    )
+    return {"successor_ref": placed, "successor_is_absolute": absolute}
+
+
+def action_template_from_spec(
+    spec: Mapping[str, Any], *, label: str | None = None,
+) -> EntityTemplate[Action]:
     """Lower an authored Action declaration to its reusable template."""
     def expressions(value: Any) -> list[dict[str, Any] | Predicate | Effect]:
         if not isinstance(value, list):
@@ -75,6 +118,7 @@ def action_template_from_spec(spec: Mapping[str, Any], *, label: str) -> EntityT
     action = Action(
         label=spec.get("label") or label,
         text=spec.get("text") or spec.get("content") or spec.get("label") or "",
+        successor_id=spec.get("successor_id"),
         successor_ref=spec.get("successor_ref") or spec.get("successor") or spec.get("target_ref"),
         authored_successor_ref=spec.get("authored_successor_ref"),
         successor_is_absolute=bool(spec.get("successor_is_absolute", False)),
@@ -119,6 +163,13 @@ class _MaterializationState:
     codec_id: str | None = None
     bundle_id: str | None = None
     ctx: VmPhaseCtx | None = None
+    _root_scene_labels: set[str] | None = None
+
+    @property
+    def root_scene_labels(self) -> set[str]:
+        if self._root_scene_labels is None:
+            self._root_scene_labels = root_scene_labels(self.template_registry)
+        return self._root_scene_labels
 
 class StoryMaterializer:
     """StoryMaterializer()
@@ -174,9 +225,6 @@ class StoryMaterializer:
             graph = _ctx.graph
         if not isinstance(graph, StoryGraph):
             return
-
-        if isinstance(template, EntityTemplate) and isinstance(entity, GraphItem):
-            graph.record_runtime_template(entity, template)
 
         if not isinstance(entity, TraversableNode):
             return
@@ -343,9 +391,8 @@ class StoryMaterializer:
                     ))
                     if not any(offers):
                         action_template = action_template_from_spec({
-                            "once": scene.offer.once, "return": True,
+                            "once": scene.offer.once, "return": True, "successor_id": scene.uid,
                         }, label=f"offer_{scene.label}")
-                        action_template.payload.successor_id = scene.uid
                         ScopedActionOffer(
                             registry=state.graph,
                             predecessor_id=owners[0].uid,
@@ -590,7 +637,6 @@ class StoryMaterializer:
                 return None
             graph.add(entry_node, _ctx=_ctx)
             attach_child(container, entry_node)
-            graph.record_runtime_template(entry_node, entry_template)
 
         container.finalize_container_contract()
         self.story_post_materialize(
@@ -848,10 +894,7 @@ class StoryMaterializer:
             if isinstance(node, Block):
                 from ..scoped_offers import add_local_action_offer
 
-                source = template
-                if source is None:
-                    template_id = state.graph.template_by_entity_id.get(node.uid)
-                    source = state.template_registry.get(template_id) if template_id else None
+                source = template or state.graph.template_for(node)
                 if not isinstance(source, BlockTemplate):
                     continue
                 for declaration_template in source.action_templates.get("offered_actions", []):
@@ -977,28 +1020,23 @@ class StoryMaterializer:
         state: _MaterializationState,
         field: str = "actions",
     ) -> None:
-        for index, spec in enumerate(source.action_specs.get(field, [])):
-            authored_successor_ref = self._coerce_str(spec.get("authored_successor_ref"))
-            successor_ref = self._coerce_str(spec.get("successor_ref"))
-            if successor_ref is None:
-                successor_ref = self._coerce_str(
-                    spec.get("successor")
-                    or spec.get("next")
-                    or spec.get("target_ref")
-                    or spec.get("target_node")
-                )
-            if not successor_ref:
+        for index, template in enumerate(source.action_templates.get(field, [])):
+            declaration = template.payload
+            if not declaration.successor_ref:
                 msg = (
                     f"Block '{node.get_label()}' action[{index}] is missing successor "
                     "(expected one of: successor, next, successor_ref, target_ref, target_node)"
                 )
                 raise ValueError(msg)
-            template = source.action_templates[field][index]
             action = template.materialize(
                 uid=_next_provision_uid(_ctx=state.ctx), predecessor_id=node.uid,
-                declaration_ref=(field, index),
+                label=declaration.label
+                or f"{_EDGE_LABEL_STEM.get(field, field)}_{node.get_label()}_{index}",
+                **place_action(declaration, node, state.root_scene_labels),
             )
             state.graph.add(action)
+            authored_successor_ref = action.authored_successor_ref
+            successor_ref = action.successor_ref
 
             target = node if successor_ref == "current" else self._find_runtime_entity(
                 graph=state.graph,
@@ -1386,21 +1424,6 @@ class StoryMaterializer:
         if isinstance(label, str) and label:
             return label
         return None
-
-    @staticmethod
-    def _qualify_successor_ref(*, successor_ref: str | None, source: TraversableNode) -> str | None:
-        # Legacy helper retained while other non-action callers migrate.
-        # Compiler canonicalization is authoritative for action destinations.
-        if not successor_ref:
-            return None
-        if StoryMaterializer._is_qualified_path(successor_ref):
-            return successor_ref
-
-        parent = source.parent
-        parent_label = getattr(parent, "label", None)
-        if parent_label:
-            return f"{parent_label}.{successor_ref}"
-        return successor_ref
 
     @staticmethod
     def _is_qualified_path(path: str | None) -> bool:

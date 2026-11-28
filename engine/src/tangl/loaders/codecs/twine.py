@@ -687,12 +687,13 @@ def _render_twee(
 
 def _render_link(action: dict[str, Any], *, name_by_key: dict[str, str]) -> str:
     successor_ref = action["successor_ref"]
-    if not successor_ref.startswith("world."):
+    # A bare name already defers to the world scene it is wired in.
+    target_key = successor_ref.removeprefix("world.")
+    if "." in target_key:
         raise ValueError(
             "Lossless Twee action successor must stay in world scene: "
             f"{successor_ref!r}.",
         )
-    target_key = successor_ref.removeprefix("world.")
     target_name = name_by_key.get(target_key)
     if target_name is None:
         raise ValueError(

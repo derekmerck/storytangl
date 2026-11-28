@@ -191,12 +191,9 @@ def test_lazy_leaf_matches_eager_edge_inventory_and_lineage(tmp_path: Path) -> N
     assert lazy_middle.label == "middle"
 
     assert _edge_inventory(lazy_middle) == _edge_inventory(eager_middle)
-    assert lazy.graph.template_by_entity_id[lazy_middle.uid] == eager.graph.template_by_entity_id[
-        eager_middle.uid
-    ]
-    assert lazy.graph.template_lineage_by_entity_id[lazy_middle.uid] == eager.graph.template_lineage_by_entity_id[
-        eager_middle.uid
-    ]
+    lazy_template = lazy.graph.template_for(lazy_middle)
+    assert lazy_template is not None
+    assert lazy_template.uid == eager.graph.template_for(eager_middle).uid
 
 
 def test_lazy_leaf_revisit_does_not_duplicate_wiring(tmp_path: Path) -> None:
@@ -277,11 +274,7 @@ def test_preview_blocks_missing_container_hard_dep_without_side_effects() -> Non
 
     before_item_ids = {item.uid for item in graph.values()}
     before_edge_ids = {edge.uid for edge in graph.edges}
-    before_templates = dict(graph.template_by_entity_id)
-    before_lineage = {
-        entity_id: list(lineage)
-        for entity_id, lineage in graph.template_lineage_by_entity_id.items()
-    }
+    before_templates = {item.uid: item.templ_hash for item in graph.values()}
     before_wired = set(graph.wired_node_ids)
 
     fragments = render_block(caller=start, ctx=ctx)
@@ -298,8 +291,7 @@ def test_preview_blocks_missing_container_hard_dep_without_side_effects() -> Non
 
     assert {item.uid for item in graph.values()} == before_item_ids
     assert {edge.uid for edge in graph.edges} == before_edge_ids
-    assert graph.template_by_entity_id == before_templates
-    assert graph.template_lineage_by_entity_id == before_lineage
+    assert {item.uid: item.templ_hash for item in graph.values()} == before_templates
     assert graph.wired_node_ids == before_wired
 
 

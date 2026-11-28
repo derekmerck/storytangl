@@ -16,6 +16,7 @@ from tangl.core.template import (
     Snapshot,
     TemplateGroup,
     TemplateRegistry,
+    template_uid,
 )
 
 from ..conftest import Block, Scene, SpecialScene
@@ -220,10 +221,20 @@ class TestEntityTemplateCompileDecompileSerialization:
         restored = EntityTemplate.structure(templ.unstructure())
         assert restored == templ
 
-    def test_content_hash_from_payload(self) -> None:
+    def test_content_hash_from_generic_payload(self) -> None:
         templ = EntityTemplate(payload=Scene(label="scene-a"))
-        assert templ.get_hashable_content()["payload"] == templ.payload.unstructure()
+        payload = templ.payload.unstructure()
+        payload.pop("uid")
+        assert templ.get_hashable_content()["payload"] == payload
         assert templ.get_hashable_content()["admission_scope"] is None
+
+    def test_uid_is_content_id(self) -> None:
+        templ = EntityTemplate(payload=Scene(label="scene-a"))
+        twin = EntityTemplate(payload=Scene(label="scene-a"))
+        named = EntityTemplate(label="castle.scene-a", payload=Scene(label="scene-a"))
+        assert templ.payload.uid != twin.payload.uid
+        assert templ.uid == twin.uid == template_uid(templ.content_hash())
+        assert named.uid != templ.uid
 
     def test_content_hash_includes_admission_scope(self) -> None:
         plain = EntityTemplate(payload=Scene(label="scene-a"), admission_scope=None)

@@ -455,6 +455,18 @@ Prototypes for node creation — authored once, materialized many times.
 metadata and a `payload: Entity` (the prototype). Materialization clones the payload
 and applies overrides. This separates "what kind of thing to create" from "how to create it."
 
+**A template's id is its content.** A template is a shape, so unless an id is
+given its uid is `uuid5(TEMPLATE_NS, content_hash)` (`template_uid`). The content
+is the template's own label and its payload without instance fields (`uid`,
+`seq`): recompiling an unchanged script reproduces every id, and identical
+declarations share one. A template's place never enters its id: where a
+declaration is used is supplied at runtime by the entity or edge made from it.
+Content never names another template by uid, so editing one template changes
+no other template's id. Templates are frozen, so the hash is computed once.
+A materialized entity's `templ_hash` therefore names its template's id.
+`Snapshot` keeps the payload uid in its content, since that uid is what it
+recreates.
+
 **TemplateRegistry is the world's script.** The full ordered set of templates available
 during a story session. Provisioners receive it in scoped chunks (closest template scope
 first, global scope last) so inner-scope templates shadow outer-scope templates when

@@ -19,14 +19,15 @@ Notes
 from __future__ import annotations
 
 from typing import Optional, Iterator, TypeVar, Generic, Type, Self, Any
-from uuid import uuid4
+from uuid import UUID, uuid4, uuid5
 import logging
 from fnmatch import fnmatch
 import re
 
-from pydantic import Field
+from pydantic import Field, PrivateAttr, model_validator
 
-from tangl.type_hints import UnstructuredData, Identifier
+from tangl.type_hints import Hash, UnstructuredData, Identifier
+from .bases import is_identifier
 from .entity import Entity
 from .selector import Selector
 from .registry import Registry, HierarchicalGroup, RegistryAware
@@ -40,6 +41,12 @@ ET = TypeVar("ET", bound=Entity)
 NONGENERIC_FIELDS = {'uid', 'seq'}  # discarded when decompiling to script
 _BRACE_RE = re.compile(r"\{([^{}]+)\}")
 MAX_SCOPE_BRACE_EXPANSIONS = 256
+TEMPLATE_NS = UUID("6d1f3c52-5c0e-5b8f-9a51-7a0c2e4b8d13")
+
+
+def template_uid(content_hash: Hash) -> UUID:
+    """Return the id of the template whose content hashes to ``content_hash``."""
+    return uuid5(TEMPLATE_NS, content_hash.hex())
 
 
 class _ScopeExpansionLimitError(ValueError):
@@ -186,17 +193,36 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
     # Excluded from pydantic model_dump; generic unstructurable recursion handles payload.
     admission_scope: str | None = None
     # Optional target-context scope gate for provisioning admission.
+    _content_hash: Hash | None = PrivateAttr(None)
+
+    @model_validator(mode="after")
+    def _uid_from_content(self) -> Self:
+        # A template is a shape: unless an id is given, its id is its content.
+        if "uid" not in self.model_fields_set:
+            self.__dict__["uid"] = template_uid(self.content_hash())
+        return self
 
     def get_label(self):
         """Return template label, falling back to a payload-derived label."""
         return self.label or f"from-{self.payload.get_label()}"
 
     def get_hashable_content(self):
-        """Use payload constructor-form data as template content identity."""
+        """Use the template's name and generic payload data as its content."""
+        payload = self.payload.unstructure()
+        for f in NONGENERIC_FIELDS:
+            payload.pop(f, None)
         return {
-            "payload": self.payload.unstructure(),
+            "label": self.label,
+            "payload": payload,
             "admission_scope": self.admission_scope,
         }
+
+    @is_identifier
+    def content_hash(self) -> Hash:
+        """Return the content hash, computed once: templates are frozen shapes."""
+        if self._content_hash is None:
+            self._content_hash = super().content_hash()
+        return self._content_hash
 
     @classmethod
     def from_entity(cls, entity: Entity):
@@ -467,6 +493,10 @@ class Snapshot(EntityTemplate):
         >>> e is not ee and e == ee  # preserves uid
         True
     """
+
+    def get_hashable_content(self):
+        """An exact copy's content includes the payload uid it recreates."""
+        return self.payload.unstructure()
 
     def materialize(self, preserve_uid: bool = True, **updates) -> ET:
         """Materialize exact copy semantics; reject updates and uid replacement flags."""

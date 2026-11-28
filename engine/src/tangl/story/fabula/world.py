@@ -654,7 +654,6 @@ class World(TraversableGraphFactory):
                 template_groups=self._seed_template_groups(seed_entry_templates),
             )
 
-        graph.rebuild_template_lineage(self.templates)
         state = materializer.make_state(
             graph=graph,
             mode=init_mode,

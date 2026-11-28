@@ -74,11 +74,13 @@ target_context_candidates(identifier, request_ctx, is_absolute=False):
     return unique(candidates)
 ```
 
-The compiler remains authoritative for authored intent:
+Story wiring remains authoritative for authored intent:
 
 - `authored_successor_ref` is preserved.
-- canonical `successor_ref` is emitted.
-- `successor_is_absolute` marks bare refs that must not be re-anchored.
+- fixed references stay as written; a bare name stays bare in the template and
+  is qualified against the receiving Block's scene when the Action is wired.
+- `successor_is_absolute` marks bare refs that must not be re-anchored (a bare
+  name matching a root scene).
 
 Runtime does not infer identity; it only expands candidate placement contexts
 for unqualified, non-absolute bare identifiers.
