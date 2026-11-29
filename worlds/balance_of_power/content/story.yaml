@@ -1,0 +1,114 @@
+# The authored frame: prose and the turn loop. The `bop` codec adds the nations,
+# their policies, and one pair of policy choices per minor to `world.hub`.
+label: balance_of_power
+
+scenes:
+  world:
+    title: The Situation Room
+    blocks:
+      intro:
+        content: |
+          January {{ bop.year }}. You are the new President of the United States.
+
+          Every year you will set American policy toward the contested nations of
+          the world. Moscow watches each change. Push where it hurts and the
+          Kremlin will object, and then it is a contest of nerve: one of you backs
+          down, or neither does.
+
+          Leave office in {{ bop.end_year }} with more prestige than the Soviets.
+        actions:
+          - text: Take the oath of office
+            successor: hub
+
+      hub:
+        content: |
+          **{{ bop.year }}.** American prestige {{ bop.prestige('usa') }}, Soviet prestige
+          {{ bop.prestige('ussr') }}.
+
+          {% for c in bop.minors %}
+          - **{{ c.name[:1] | upper }}{{ c.name[1:] }}** leans {{ bop.leaning(c) }}, stability {{ c.stability | round(1) }}.
+            American aid: {{ bop.aid_text('usa', c) }}. Soviet aid: {{ bop.aid_text('ussr', c) }}.
+          {% endfor %}
+        actions:
+          - text: End the year
+            successor: briefing
+            conditions: ["not bop.over"]
+            effects: ["bop.advance()"]
+          - text: Leave office
+            successor: verdict
+            conditions: ["bop.over"]
+
+      briefing:
+        content: |
+          **The President's Daily Brief, {{ bop.turn_year }}.**
+          {% for line in bop.news %}
+          - {{ line }}
+          {% endfor %}
+          {% if bop.incident %}
+
+          The Soviet ambassador is waiting outside. {{ bop.rung_text }}
+          {% endif %}
+        actions:
+          - text: "Receive the Soviet ambassador about {{ bop.incident_target.name if bop.incident_target }}"
+            successor: crisis.stand
+            conditions: ["bop.incident"]
+          - text: Return to the Situation Room
+            successor: hub
+            conditions: ["not bop.incident"]
+
+      verdict:
+        content: |
+          You leave office in {{ bop.year }}. American prestige stands at
+          {{ bop.prestige('usa') }} against Soviet prestige of {{ bop.prestige('ussr') }}.
+
+          {{ 'History will remember a steady hand.' if bop.prestige('usa') > bop.prestige('ussr')
+             else 'History will remember the decade the West gave ground.' }}
+
+  crisis:
+    title: Crisis
+    blocks:
+      stand:
+        content: |
+          **Crisis over {{ bop.incident_target.name }}: {{ bop.rung.name }}.**
+
+          {% for line in bop.crisis.log %}
+          - {{ line }}
+          {% endfor %}
+
+          {{ bop.rung_text }}
+        continues:
+          - {successor: prevailed, trigger: last, conditions: ["bop.outcome == 'prevailed'"]}
+          - {successor: backed_down, trigger: last, conditions: ["bop.outcome == 'backed_down'"]}
+          - {successor: war, trigger: last, conditions: ["bop.outcome == 'war'"]}
+        actions:
+          - text: "Stand firm: escalate to {{ bop.next_rung.name }}"
+            successor: stand
+            conditions: ["not bop.outcome"]
+            effects: ["bop.escalate()"]
+          - text: Back down and withdraw the change
+            successor: stand
+            conditions: ["not bop.outcome"]
+            effects: ["bop.back_down()"]
+
+      prevailed:
+        content: |
+          Moscow blinks. The Soviets withdraw their objection, and the new American
+          policy toward {{ bop.last_incident_target.name }} stands. Capitals around the
+          world take note.
+        actions:
+          - text: Return to the briefing
+            successor: world.briefing
+
+      backed_down:
+        content: |
+          You withdraw the change. The crisis over {{ bop.last_incident_target.name }}
+          ends, and the world concludes that Washington can be made to yield.
+        actions:
+          - text: Return to the briefing
+            successor: world.briefing
+
+      war:
+        content: |
+          Neither side would back down. {{ bop.rung_text }}
+
+          There is no verdict of history, because there is no one left to write it.
