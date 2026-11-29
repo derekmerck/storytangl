@@ -14,3 +14,19 @@ unrest_below: 2.0
 insurgency_damping: 0.08  # insurgency lost per point of stability each turn
 insurgency_drag: 0.1      # stability lost per point of insurgency each turn
 insurgency_alert: 6.0     # insurgency worth a headline
+seed: 1989                # the scenario's dice: the same play gives the same game
+anticipation: 1.0         # how much the computer weighs the player's stake against its own
+noise: 1.5                # spread of the computer's judgment at each decision
+sphere_weight: 0.5        # how much a side's sphere of influence raises its stake
+obligation_scale: 256     # a nuclear defense treaty (128) raises a stake by half
+obligations: [0, 16, 32, 64, 96, 128]   # Crawford's treaty obligations, by treaty level
+sphere_step: 0.05         # sphere the loser of a crisis cedes per rung climbed
+interest_step: 1.5        # stake per step of the advisors' interest words
+interest_noise: 0.0       # advisors' error; Part 3b makes this the difficulty
+reply_grade_step: 2.0     # decision margin per step of Moscow's harsher wording
+accident_weights: {"4": 2, "3": 8, "2": 16}   # Crawford's accidental-war weights by rung
+tension_decay: 10         # tension that fades each year
+nastiness_start: 16
+nastiness_decay: 8        # nastiness that fades each year
+integrity_step: 1.0       # integrity per point of treaty-weighted stake, standing firm
+integrity_recovery: 5     # integrity regained each year

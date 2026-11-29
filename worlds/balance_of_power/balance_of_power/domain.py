@@ -33,6 +33,7 @@ Stand-ins, each to be replaced when its engine contract lands:
 """
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 from tangl.core import Node, Selector
@@ -52,6 +53,7 @@ class BoPCountry(Actor):
     alignment: float = 0.0
     stability: float = 5.0
     insurgency: float = 0.0
+    sphere: float = 0.0
 
 
 class BoPPrincipal(BoPCountry):
@@ -60,6 +62,7 @@ class BoPPrincipal(BoPCountry):
     short: str = ""
     side: int = 1
     adventurousness: float = 1.0
+    integrity: float = 127.0
 
 
 class BoPPolicy(Node):
@@ -182,9 +185,23 @@ class Bop:
     def _stake(self, policy: BoPPolicy, principal: BoPPrincipal) -> float:
         """What a proposed change is worth to ``principal``, from its own side of the desk."""
         target = self.country(policy.target_label)
-        return rules.hurt(policy.pending - policy.level,
+        felt = rules.hurt(policy.pending - policy.level,
                           self.data["policies"][policy.policy_type]["hurt_weight"],
                           target.importance, target.alignment, principal.side)
+        return rules.outrage(felt, target.sphere, self._obligation(principal, target),
+                             principal.side, self.rules)
+
+    def _obligation(self, principal: BoPPrincipal, country: BoPCountry) -> float:
+        """Crawford's treaty obligation of ``principal`` toward ``country``."""
+        return self.rules["obligations"][self.policy(principal.label, country.label, "treaty").level]
+
+    def _rand(self, *keys: object) -> float:
+        """Seeded dice in [0, 1): the same scenario seed and keys always roll the same."""
+        text = "|".join(str(key) for key in (self.rules["seed"], *keys))
+        return int(hashlib.sha256(text.encode()).hexdigest()[:12], 16) / 16 ** 12
+
+    def _nerve(self, principal: BoPPrincipal) -> float:
+        return rules.nerve(principal.adventurousness, self.locals["nastiness"])
 
     def _settle(self, policy: BoPPolicy, *, quiet: bool = False) -> None:
         policy.level, policy.pending = policy.pending, None
@@ -202,8 +219,9 @@ class Bop:
         for policy in self._policies():
             if policy.pending is None or policy.sponsor_label != player.label:
                 continue
-            felt = self._stake(policy, computer)
-            if policy.pending > policy.level and rules.objects(felt, computer.adventurousness, self.rules):
+            own, other = self._stake(policy, computer), self._stake(policy, player)
+            if policy.pending > policy.level and rules.objects(own, other, self._nerve(computer),
+                                                                 self.rules):
                 self._open(policy, challenger=computer)
                 self._headline("challenged", rival_short=computer.short, sponsor_short=player.short,
                                policy=self._title(policy.policy_type),
@@ -275,6 +293,10 @@ class Bop:
             if country.stability < self.rules["unrest_below"]:
                 self._headline("unrest", target=country.name)
         self.locals["report"], self.locals["news"] = self.news, news
+        self.locals["tension"] = max(0, self.tension - self.rules["tension_decay"])
+        self.locals["nastiness"] = max(0, self.nastiness - self.rules["nastiness_decay"])
+        for principal in self.principals:
+            principal.integrity = min(127.0, principal.integrity + self.rules["integrity_recovery"])
         self.locals["year"] = self.year + 1
 
     # -- crises ------------------------------------------------------------
@@ -289,6 +311,9 @@ class Bop:
                   "stakes": {p.label: self._stake(policy, p) for p in (challenger, respondent)},
                   "rung": self.top_rung, "status": "open", "log": []}
         self.locals["incidents"] = [*self.locals["incidents"], record]
+        if challenger is self.computer:
+            excess = record["stakes"][challenger.label] - record["stakes"][respondent.label]
+            self._say(record, "objection", grade=rules.grade(excess, self.rules["reply_grade_step"], 5))
         return record
 
     @property
@@ -345,6 +370,29 @@ class Bop:
         return self.rung["text"].format(target=self.crisis_target.name) if self.crisis else ""
 
     @property
+    def tension(self) -> float:
+        return self.locals["tension"]
+
+    @property
+    def nastiness(self) -> float:
+        return self.locals["nastiness"]
+
+    @property
+    def prestige_at_risk(self) -> int:
+        """What backing down now would cost the player in prestige."""
+        crisis, target = self.crisis, self.crisis_target
+        cede = rules.stake(crisis["rung"], self.top_rung, self.rules)
+        others = [c.importance for c in self.minors if c is not target]
+        return rules.prestige_at_risk(target.importance, others, cede, self.rules)
+
+    def interest(self, label: str) -> str:
+        """The advisors' word for how much ``label`` cares about the open crisis."""
+        crisis, words = self.crisis, self.data["crisis"]["interest_words"]
+        error = (2 * self._rand(crisis["id"], "interest", label) - 1) * self.rules["interest_noise"]
+        return words[rules.grade(abs(crisis["stakes"][label] + error), self.rules["interest_step"],
+                                 len(words))]
+
+    @property
     def outcome_text(self) -> str:
         crisis = self.crisis
         part = "challenger" if crisis["challenger"] == self.player.label else "respondent"
@@ -358,22 +406,61 @@ class Bop:
             policy=self._title(incident["policy_type"]), target=self.country(incident["target"]).name))
         self.locals["incidents"] = list(self.locals["incidents"])
 
-    def _step_down(self, incident: dict, actor: BoPPrincipal) -> bool:
-        """Climb one rung; return whether that was war."""
+    def _say(self, incident: dict, kind: str, *, rung: int | None = None, grade: int = 0) -> bool:
+        """Log the computer's own words from the reply grammar; return whether it had any."""
+        replies = self.data["replies"][kind]
+        slots = replies if rung is None else replies.get(str(rung))
+        if not slots:
+            return False
+        words = []
+        for i, slot in enumerate(slots):
+            if "graded" in slot:
+                words.append(slot["graded"][min(grade, len(slot["graded"]) - 1)])
+            else:
+                choices = slot["any"]
+                words.append(choices[int(self._rand(incident["id"], kind, rung, i) * len(choices))])
+        incident["log"].append("".join(words).strip())
+        self.locals["incidents"] = list(self.locals["incidents"])
+        return True
+
+    def _step_down(self, incident: dict, actor: BoPPrincipal, *, grade: int = 0) -> bool:
+        """Climb one rung, with what that costs the world; return whether that was war."""
         incident["rung"] -= 1
-        self._log(incident, "escalate", actor)
-        if incident["rung"] == 1:
+        rung, top = incident["rung"], self.top_rung
+        if actor is self.player or not self._say(incident, "escalate", rung=rung, grade=grade):
+            self._log(incident, "escalate", actor)
+        self.locals["tension"] = min(127, self.tension + top - rung)
+        self.locals["nastiness"] = min(127, self.nastiness + top - rung)
+        actor.integrity = min(127.0, actor.integrity + self._reputation(incident, actor))
+        if rung == 1:
             incident["status"] = "war"
+            if actor is self.computer:
+                self._say(incident, "war")
+        elif self._rand(incident["id"], "accident", rung) < rules.accident_chance(
+                rung, self.tension, self.rules):
+            incident["status"] = "war"
+            incident["log"].append(self.data["crisis"]["accident"])
         return incident["status"] == "war"
 
+    def _reputation(self, incident: dict, principal: BoPPrincipal) -> float:
+        """Integrity at stake for ``principal``: its treaty obligation, weighted by its stake."""
+        obligation = self._obligation(principal, self.country(incident["target"]))
+        return obligation / 128 * incident["stakes"][principal.label] * self.rules["integrity_step"]
+
     def _computer_turn(self, incident: dict) -> None:
-        computer = self.computer
-        if rules.rival_escalates(incident["stakes"][computer.label], incident["rung"], self.top_rung,
-                                 computer.adventurousness, self.rules):
-            self._step_down(incident, computer)
+        computer, player = self.computer, self.player
+        margin = rules.decision_margin(
+            incident["stakes"][computer.label], incident["stakes"][player.label], incident["rung"],
+            self.top_rung, self._nerve(computer),
+            (2 * self._rand(incident["id"], "decide", incident["rung"]) - 1) * self.rules["noise"],
+            self.rules)
+        if margin > 0:
+            self._step_down(incident, computer,
+                            grade=rules.grade(margin, self.rules["reply_grade_step"], 5))
         else:
-            self._log(incident, "back_down", computer)
-            self._resolve(incident, winner=self.player)
+            if not self._say(incident, "back_down", rung=incident["rung"]):
+                self._log(incident, "back_down", computer)
+            self._resolve(incident, winner=player)
 
     def escalate(self) -> None:
         if not self._step_down(self.crisis, self.player):
@@ -388,6 +475,9 @@ class Bop:
         policy = self.graph.find_one(Selector(has_kind=BoPPolicy, label=incident["policy"]))
         target, loser = self.country(incident["target"]), self.other(winner)
         stake = rules.stake(incident["rung"], self.top_rung, self.rules)
+        sphere_shift = self.rules["sphere_step"] * (self.top_rung + 1 - incident["rung"])
+        target.sphere = rules.clamp(target.sphere + winner.side * sphere_shift, -1, 1)
+        loser.integrity = max(1.0, loser.integrity - 2 * self._reputation(incident, loser))
         for country in self.minors:
             share = 1 if country is target else self.rules["credibility_share"]
             country.alignment = rules.clamp(country.alignment + winner.side * stake * share, -1, 1)

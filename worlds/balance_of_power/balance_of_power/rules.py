@@ -24,24 +24,56 @@ def hurt(delta: int, hurt_weight: float, importance: float, alignment: float, si
     return abs(delta) * hurt_weight * importance * (0.5 + in_rival_camp)
 
 
-def objects(hurt_felt: float, adventurousness: float, rules: Rules) -> bool:
-    """Whether the rival challenges a change at all."""
-    return hurt_felt * adventurousness >= rules["challenge_threshold"]
+def outrage(hurt_felt: float, sphere: float, obligation: float, side: int,
+            rules: Rules) -> float:
+    """What a change is worth to the side it is weighed for (Crawford's Outrage).
+
+    The plain hurt grows when the country lies in that side's sphere of influence
+    and with the treaty obligation that side has toward it.
+    """
+    in_sphere = max(0.0, sphere * side)
+    return (hurt_felt * (1 + rules["sphere_weight"] * in_sphere)
+            * (1 + obligation / rules["obligation_scale"]))
 
 
-def rival_escalates(hurt_felt: float, rung: int, top: int, adventurousness: float,
-                    rules: Rules) -> bool:
-    """Whether the rival climbs another rung rather than backing down.
+def nerve(adventurousness: float, nastiness: float) -> float:
+    """A side's boldness: its own record, raised by the world's nastiness."""
+    return adventurousness * (1 + nastiness / 128)
 
-    Resolve grows with what is at stake and the rival's nerve. Dread grows as the
-    ladder nears war (rung 1), and the bluff that tempts an early escalation fades.
-    ``top`` is the opening rung.
+
+def objects(own: float, other: float, nerve_: float, rules: Rules) -> bool:
+    """Whether the computer challenges a change at all: it must care more than its owner."""
+    return (own - rules["anticipation"] * other) * nerve_ >= rules["challenge_threshold"]
+
+
+def decision_margin(own: float, other: float, rung: int, top: int, nerve_: float,
+                    noise: float, rules: Rules) -> float:
+    """How firmly the computer means to climb another rung; it escalates above zero.
+
+    Crawford's anticipation: the computer weighs its own stake against the
+    player's (Outrage Excess). A bluff tempts it early and fades; dread grows as
+    the ladder nears war (rung 1). ``top`` is the opening rung.
     """
     severity = (top - rung) / (top - 1)
-    resolve = hurt_felt * adventurousness
-    bluff = rules["bluff"] * (1 - severity)
-    dread = rules["war_dread"] * severity
-    return resolve + bluff > dread
+    excess = own - rules["anticipation"] * other
+    return excess * nerve_ + rules["bluff"] * (1 - severity) - rules["war_dread"] * severity + noise
+
+
+def accident_chance(rung: int, tension: float, rules: Rules) -> float:
+    """Chance that escalating to ``rung`` starts a war nobody chose (Crawford's weights)."""
+    return rules["accident_weights"].get(str(rung), 0) * tension / 64 / 256
+
+
+def grade(value: float, step: float, levels: int) -> int:
+    """Which of ``levels`` graded wordings a value earns, mildest first."""
+    return int(clamp(value // step, 0, levels - 1))
+
+
+def prestige_at_risk(target_importance: float, other_importances: list[float], cede: float,
+                     rules: Rules) -> int:
+    """Prestige lost by backing down now: the contested country's leaning, and a share of every other's."""
+    others = sum(other_importances) * rules["credibility_share"]
+    return round(10 * cede * (target_importance + others))
 
 
 def stake(rung: int, top: int, rules: Rules) -> float:

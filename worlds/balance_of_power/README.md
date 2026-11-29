@@ -20,21 +20,35 @@ Or replay the maintained witness: `run_script worlds/balance_of_power/cli_witnes
 
 ## What you play
 
-You are the US President, 1989–1996. Each year you set two kinds of policy toward
-four contested nations, economic aid to the government and arms to its
-insurgents, then end the year:
+You are the US President, 1989–1996. Each year you set three kinds of policy
+toward four contested nations (economic aid to the government, arms to its
+insurgents, and treaty ties), then end the year:
 
-1. **Objections.** Moscow weighs each change by how much it hurts (the size of
-   the change, the country's importance, and how far it sits in the Soviet camp).
-   Small changes slip through. Large ones draw a challenge.
+1. **Objections.** Moscow weighs what each change is worth to Moscow against what
+   it is worth to you, as Crawford's computer does: the size of the change, the
+   country's importance and leaning, whose sphere of influence it lies in, and
+   each side's treaty obligation to it. It objects only when it cares more.
 2. **Moscow's move.** The Soviets arm rebels where the country is leaning your
    way, or else match your aid. At the briefing you may question that move.
 3. **Crisis.** A nine-rung ladder from a diplomatic note to nuclear war, played
    the same way whether Moscow challenged you or you challenged Moscow. Whoever
-   holds the ball stands firm or backs down; Moscow decides by what the change is
-   worth to Moscow, a bluff that fades as the crisis worsens, and a dread that
-   grows. The respondent's contested change stands if the respondent wins;
-   otherwise it is withdrawn. Moscow's nerve grows or shrinks with the outcome.
+   holds the ball stands firm or backs down. Moscow decides by how much more it
+   cares than you do, a bluff that fades as the crisis worsens, a dread that
+   grows, and a little seeded doubt. **Read it**:
+   - Moscow speaks in Crawford's own phrase grammar, and its words grow harsher
+     the more firmly it means them ("deplores this activity", "requires us to take
+     unambiguous steps").
+   - Each rung shows the prestige you would lose by backing down now, and your
+     advisors' word for each side's interest.
+   - From DEFCON 4 down, every escalation risks an accidental war, likelier as
+     superpower tension rises.
+
+   The respondent's contested change stands if the respondent wins; otherwise it
+   is withdrawn. The winner gains sphere of influence over the country. Standing
+   firm for a treaty partner raises your integrity and backing down costs twice
+   as much; every escalation raises tension and the world's nastiness, which
+   makes Moscow bolder. Tension and nastiness fade each year and integrity
+   recovers.
 4. **World processes.** When you leave the briefing, settled policies move each
    country's stability, insurgency and leaning. A stable government wears down an
    insurgency, and an insurgency wears down the government.
@@ -47,15 +61,18 @@ would need its own scenario, written from Moscow, not a swap of names.
 
 | Part | Lines | What it holds |
 | --- | --- | --- |
-| `content/` (6 YAML files) | 235 | Prose and turn loop, nations, policy types with their levels and effects, crisis rungs, move and outcome lines, headlines, tunable constants |
-| `codec.py` | 108 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the policy choices on the hub and the questions at the briefing, and a check that generated expressions read only declared names |
-| `rules.py` | 71 | The formulas, as pure functions over numbers |
-| `domain.py` | 412 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
+| `content/` (7 YAML files) | 313 | Prose and turn loop, nations, policy types with their levels and effects, crisis rungs, move and outcome lines, Moscow's reply grammar, headlines, tunable constants |
+| `codec.py` | 112 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the policy choices on the hub and the questions at the briefing, and a check that generated expressions read only declared names |
+| `rules.py` | 105 | The formulas, as pure functions over numbers |
+| `domain.py` | 511 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
 
 Line counts include docstrings and comments. Adding a nation, a crisis rung or a
 headline is a data edit only; so is retuning the game. Part 2 added a policy type,
 insurgency and questioning Moscow's moves for 35 lines of content and about 110
-lines of code, most of it the crisis generalized to either side.
+lines of code, most of it the crisis generalized to either side. Part 3a added
+treaties, sphere of influence, anticipation, Crawford's reply grammar, prestige at
+risk, interest ratings, accidental war, integrity, tension and nastiness for 78
+lines of content and about 140 lines of code.
 
 ## Maintained evidence and limits
 
@@ -77,12 +94,13 @@ persistence, warm process):
 | --- | --- | --- | --- | --- |
 | Part 1 (one policy type, 8 policies) | 45 ms | 55 ms | 35 → 60 ms | 94 ms |
 | Part 2 (two policy types, 16 policies) | 55 ms | 77 ms | 42 → 77 ms | 116 ms |
+| Part 3a (three policy types, 24 policies) | 78 ms | 112 ms | 55 → 106 ms | 164 ms |
 | Crossroads Sponsor First, for scale | 30 ms | 20 ms | | |
 
 A profile puts the cost in the engine, not the world: reopening the ledger for each
 choice is about a third, namespace gathering about a quarter, and planning most
 of the rest, all growing with graph size. Indexing the facade's lookups made no
-measurable difference. Re-measure when adding nations, policy types or long-lived
+measurable difference, and in Part 3a the world's own code is under 1% of the time. Re-measure when adding nations, policy types or long-lived
 state.
 
 Three stand-ins wait on engine contracts, each named in `domain.py`:
@@ -127,4 +145,4 @@ went next.
 - Chris Crawford. Assumptions Underlying the Erasmatron Interactive Storytelling Engine. In Michael Mateas and Phoebe Sengers, editors, *Narrative Intelligence: Papers from the 1999 AAAI Fall Symposium*, number FS-99-01 in AAAI Technical Report, 112–114. North Falmouth, MA, November 1999. AAAI Press. URL: [https://aaai.org/papers/0019-FS99-01-019-assumptions-underlying-the-erasmatron-interactive-storytelling-engine/](https://aaai.org/papers/0019-FS99-01-019-assumptions-underlying-the-erasmatron-interactive-storytelling-engine/).
 - Chris Crawford. *Chris Crawford on Interactive Storytelling*. New Riders, Berkeley, CA, 2005. ISBN 978-0-321-27890-6.
 
-Crawford also published the Pascal source of *Balance of Power: The 1990 Edition* ([bop2.zip](https://www.erasmatazz.com/library/source-code/bop2.zip), 1988). Its country outlines and reply phrase grammar are the reference for this world's planned map and graded replies.
+Crawford also published the Pascal source of *Balance of Power: The 1990 Edition* ([bop2.zip](https://www.erasmatazz.com/library/source-code/bop2.zip), 1988). This world uses data extracted from it, with attribution in each file's header: Moscow's reply grammar and the advisors' interest words (`content/replies.yaml`, `crisis.yaml`, from `NewResrc.r`), and the starting treaties, spheres of influence and superpower tension (`policies.yaml`, `nations.yaml`, from `Init.p`). Its country outlines are the reference for the planned map.

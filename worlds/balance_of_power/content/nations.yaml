@@ -3,7 +3,14 @@
 # alignment runs from -1 (Soviet camp) to +1 (American camp); importance is how
 # much a country is worth in prestige; stability and insurgency run from 0 to 10.
 # `player` names the principal the reader plays; the other is the computer.
+# `sphere` runs from -1 (Soviet sphere of influence) to +1 (American); `tension`
+# is how hostile the superpowers are, 0 to 127.
+#
+# Sphere and tension are derived from Chris Crawford, Balance of Power: The 1990
+# Edition (1988) source, Init.p (DontMess and the starting US-Soviet affinity),
+# https://www.erasmatazz.com/library/source-code/bop2.zip . Used with attribution.
 player: usa
+tension: 80
 principals:
   usa:
     name: the United States
@@ -23,6 +30,7 @@ minors:
     alignment: -0.3
     stability: 4
     insurgency: 3
+    sphere: 0.0
   angola:
     name: Angola
     region: africa
@@ -30,6 +38,7 @@ minors:
     alignment: -0.1
     stability: 3
     insurgency: 4
+    sphere: -0.4
   poland:
     name: Poland
     region: eastern europe
@@ -37,6 +46,7 @@ minors:
     alignment: -0.6
     stability: 5
     insurgency: 1
+    sphere: -1.0
   philippines:
     name: the Philippines
     region: asia
@@ -44,3 +54,4 @@ minors:
     alignment: 0.4
     stability: 5
     insurgency: 3
+    sphere: 0.6

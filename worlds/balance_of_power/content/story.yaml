@@ -24,7 +24,8 @@ scenes:
       hub:
         content: |
           **{{ bop.year }}.** American prestige {{ bop.prestige('usa') }}, Soviet prestige
-          {{ bop.prestige('ussr') }}.
+          {{ bop.prestige('ussr') }}. Superpower tension {{ bop.tension }}, world nastiness
+          {{ bop.nastiness }}, American integrity {{ bop.player.integrity | round | int }}.
           {% for line in bop.report %}
           - {{ line }}
           {% endfor %}
@@ -33,6 +34,7 @@ scenes:
           - **{{ c.name[:1] | upper }}{{ c.name[1:] }}** leans {{ bop.leaning(c) }}, stability {{ c.stability | round(1) }}, insurgency {{ c.insurgency | round(1) }}.
             American aid: {{ bop.policy_text('usa', c, 'economic_aid') }}; arms to rebels: {{ bop.policy_text('usa', c, 'arms_to_insurgents') }}.
             Soviet aid: {{ bop.policy_text('ussr', c, 'economic_aid') }}; arms to rebels: {{ bop.policy_text('ussr', c, 'arms_to_insurgents') }}.
+            Treaties: American {{ bop.policy_text('usa', c, 'treaty') }}, Soviet {{ bop.policy_text('ussr', c, 'treaty') }}.
           {% endfor %}
         actions:
           - text: End the year
@@ -86,6 +88,11 @@ scenes:
           {% endfor %}
 
           {{ bop.rung_text }}
+          {% if not bop.outcome %}
+
+          Prestige at risk: {{ bop.prestige_at_risk }}. Your advisors rate American interest
+          {{ bop.interest('usa') }}, Soviet interest {{ bop.interest('ussr') }}.
+          {% endif %}
         continues:
           - {successor: over, trigger: last, conditions: ["bop.outcome in ('prevailed', 'backed_down')"]}
           - {successor: war, trigger: last, conditions: ["bop.outcome == 'war'"]}
