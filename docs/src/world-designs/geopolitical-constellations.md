@@ -491,6 +491,17 @@ For BoP+ these are new levers rather than deeper versions of the surviving eight
 
 **Revised order.** Part 3 is reading the opponent: anticipation, graded replies, advisors and difficulty, prestige at risk, accidental war, treaties, integrity and nastiness. Part 4 is governments: insurgency, victory, coups and the remaining verbs. Finlandization and readerless play follow.
 
+**Part 3b recovers Crawford's own advisors.** The 1990 Edition source, MIT licensed and with its four 64 × 64 advisor portraits as PNGs in the [bop1990 port](https://github.com/bentlartson/bop1990), already implements advisors with agendas. Each advisor recomputes the importance function (`GImpt`) with a bias that amplifies one factor of the outrage product and discounts another:
+
+| Bias | Amplifies | Discounts |
+| --- | --- | --- |
+| 1 | diplomatic affinity | treaty obligation |
+| 2 | treaty obligation | sphere of influence |
+| 3 | sphere of influence | nerve |
+| 4 | nerve | diplomatic affinity |
+
+Each advisor then speaks one of 32 graded lines (`STR#` 550), from "They will ream us on this one!" to "Nuke 'em!". So 3b is mostly data: four advisor actors bound to Situation Room roles, each with a portrait and a `bias`, nominating a line through the existing dialog machinery. The interest-word noise from 3a (`interest_noise`, Crawford's per-level spread) is the difficulty. BoP+ can give the same mechanism contemporary personas and track records.
+
 **Part 3 also adds the world map**, because the "homework" displays (insurgency, sphere of influence, relations, coup and Finlandization likelihood) are map views in Crawford. Chapter 8 describes how he made the map by hand. He traced it onto graph paper, rescaled it by hand, and read each border into a tape recorder as an origin and a string of grid steps ("Nigeria. Origin at X = 138, Y = 227…"). He then typed those in as compact chain codes such as `NE2N3E`, which routines turned into country outlines. A chain code is essentially an SVG path of relative moves, so:
 
 - **The chain codes survive.** Crawford's [*Balance of Power: The 1990 Edition* source](https://www.erasmatazz.com/library/source-code/bop2.zip) (1988, Pascal) builds every country in `Init.p` from a `TouchDown(x, y)` origin and `Compass('…')` strings. A digit *d* adds *d* − 1 steps of the following letter, and each letter adds one, so `3E` is three steps east. A 60-line converter reproduces all 80 countries (102 outlines, including his enlarged insets of Central America and of Israel and Jordan) as SVG; only Jordan's ring misses closing by a step. Store the result as content: one `{origin, steps}` entry per country in a `map.yaml`. Data extracted from Crawford's source (these outlines, the reply phrase slots, starting country values) is committed as world content with attribution: each extracted file names its origin in a header comment, and the world README credits the source and links the download. The codec lowers it to SVG paths, with shading by any per-country value for the map views. This is a few lines of codec, no binary asset, and a witness that his own data format was never the problem, only the 1984 RAM.
