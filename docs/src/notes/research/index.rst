@@ -9,4 +9,5 @@ future design without defining current StoryTangl contracts.
 
    reading_list
    interactive_narrative_capability_matrix
+   repartee_sprite_animation_poc
    formal_solver_poc/index
