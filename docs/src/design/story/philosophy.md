@@ -489,6 +489,40 @@ of how a thing was made, not of what it has since become.  The observational
 relation needs its readers named: what one walk did not read, another branch
 may.
 
+Templates and the things made from them need four of these relations, each with
+its own owner and its own id:
+
+| Relation | The question | Owner | Id derived from |
+| --- | --- | --- | --- |
+| Definition (content) | what shape: content, roles, conditions? | world | its content, including its children's definitions |
+| Declaration (provenance) | where it was authored, and so where it is admissible? | world | its parent's declaration and its own label |
+| Instance (construction) | which realization of a template? | story | the template, the receiver or anchor, and the existence inputs |
+| Instance child (construction) | which part of that realization? | story | the instance and the child's declaration |
+
+A template works like a function, and an instance is one application of it.
+One lair template can make a lair near each town, with its dragon role cast
+differently each time.  The template decides which bindings are existence
+inputs.  If the dragon is an existence input, each dragon has its own lair; if
+the town is, each town has one lair and the dragon is state inside it.  An
+application with the same existence inputs is the same instance, so
+re-provisioning finds it and reuses it.  Admissibility walks declarations: is
+this template allowed here?  Runtime scope walks instances: what does this
+sit in?
+
+Ids never form a cycle, because each kind of id is derived in only one
+direction.  A definition is derived from its children's definitions, upward.
+A declaration or instance child is derived from its parent's id and its own
+label, downward, and contains no content.  When a member needs locality, it
+refers to its scope by label, resolved at wiring, or by its parent's
+declaration id.  It never refers to its parent's content.
+
+An eagerly built world is the degenerate case.  Every declaration is applied
+once, at its own site, at setup, with no free arguments, so all four relations
+collapse onto the declaration tree.  The engine was built eager-first, and
+single-parent group membership, labels that are paths, and one runtime node
+per template come from that shortcut.  The general model is lazy.  Eager is
+the policy of instantiating every declaration where it is declared.
+
 **Evidence.**  With the same choices and another seed, a world whose chance is in
 state only passes through the same sequence of shape classes, and a world with
 chance in shape does so up to its first shape-deciding draw.  A comparison of two states or walks that states which
