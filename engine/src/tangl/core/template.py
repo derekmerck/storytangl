@@ -439,6 +439,10 @@ class TemplateRegistry(Registry[EntityTemplate]):
         inst = cls(**kwargs)
         namespace = registry_namespace(inst)
         taken: set[UUID] = set()  # one allocation across every top-level item
+        labels = [item.get('label') for item in data]
+        if repeated := sorted({str(label) for label in labels if labels.count(label) > 1}):
+            logger.warning("Top-level templates share labels %s; each is its own declaration",
+                           repeated)
         for item in data:
             item = dict(item)
             factory = TemplateGroup if 'members' in item else EntityTemplate

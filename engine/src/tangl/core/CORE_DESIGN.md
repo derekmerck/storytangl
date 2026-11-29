@@ -465,10 +465,10 @@ questions, and its uid answers the one that fits where it lives:
   occurrence. `allocate_declaration_uid` is the only allocator: a fresh declaration takes the
   lowest occurrence not yet taken in that place, so a slot freed by removal is
   reused (a declaration is its place; `templ_hash` tells a revision apart), and
-  no live declaration is replaced except by `revise()`. Because of that reuse,
-  ids depend on history an order-only script doesn't record: compiling a
-  decompiled registry reproduces its ids until something is removed, and is a
-  fixed point after. It is fixed before the template registers:
+  no live declaration is replaced except by `revise()`. Adding and removing
+  templates in a world, or naming several roots alike, is misuse: it loses
+  nothing (a repeated top-level label logs a warning), but ids after a removal
+  depend on history that an order-only script does not record. It is fixed before the template registers:
   `TemplateGroup.declare(...)` constructs and registers a member with its final id,
   and `registry=` at construction declares in that registry. Nothing is
   registered under a temporary id or re-keyed, so the single-parent rule applies

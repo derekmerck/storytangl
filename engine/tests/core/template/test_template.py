@@ -458,3 +458,23 @@ class TestDeclarationAndDefinitionIds:
         assert house.content_hash() != before[house.uid]  # the parent's shape did
         assert all(t.content_hash() == before[t.uid] for t in (hall, wing, *wing.members()))
         assert "declared_in" not in str(room.get_hashable_content())
+
+    def test_repeated_top_level_roots_both_survive_with_a_warning(self, caplog) -> None:
+        script = [{"label": "root", "members": [{"label": "left"}]},
+                  {"label": "root", "members": [{"label": "right"}]}]
+        with caplog.at_level("WARNING", logger="tangl.core.template"):
+            registry = TemplateRegistry.compile(script)
+        assert "share labels ['root']" in caplog.text
+        assert registry.decompile_all() == script
+
+    def test_redeclaring_a_removed_label_never_replaces_a_survivor(self) -> None:
+        registry = TemplateRegistry()
+        house = TemplateGroup(label="house", payload=Scene(label="house"), registry=registry)
+        first = house.declare(label="room", payload=Block(label="room"))
+        second = house.declare(label="room", payload=Block(label="room"))
+        house.remove_child(first)
+        registry.remove(first.uid)
+        third = house.declare(label="room", payload=Block(label="room"))
+        assert registry.get(second.uid) is second
+        assert third.uid == first.uid  # the freed slot: a declaration is its place
+        assert [m.uid for m in house.members()] == [second.uid, third.uid]
