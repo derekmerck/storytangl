@@ -1,6 +1,7 @@
 # One entry per policy type. Each sponsor holds one policy of each type toward
 # each minor, starting at `initial`. `effects` apply per level per turn once a
-# policy is settled; `hurt_weight` is how much a rival minds each level of change.
+# policy is settled; `alignment` moves toward the sponsor. `hurt_weight` is how
+# much a rival minds each level of change.
 economic_aid:
   title: economic aid
   levels: [none, token, modest, substantial, major, massive]
@@ -11,3 +12,15 @@ economic_aid:
   effects:
     stability: 0.3
     alignment: 0.04
+    insurgency: -0.1
+arms_to_insurgents:
+  title: arms to insurgents
+  levels: [none, small arms, light weapons, heavy weapons, advisers, an army]
+  initial:
+    ussr: {philippines: 1}
+    usa: {nicaragua: 1, angola: 1}
+  hurt_weight: 1.5
+  effects:
+    insurgency: 0.4
+    stability: -0.2
+    alignment: 0.02

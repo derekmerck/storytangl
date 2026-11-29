@@ -5,20 +5,28 @@ The ``bop`` codec lowers ``content/`` into ordinary story data (``codec.py``) an
 
 - the types: every nation is a :class:`BoPCountry`; a superpower is a
   :class:`BoPPrincipal`, which sponsors policies and faces crises; a
-  :class:`BoPPolicy` is a sponsor's standing policy toward one minor, a concept
-  on the graph whose level changes but which is never created at runtime;
+  :class:`BoPPolicy` is a sponsor's standing policy of one type toward one minor,
+  a concept on the graph whose level changes but which is never created at runtime;
 - the ``bop`` facade published into every namespace, which authored conditions,
   effects and text call to read the world and, from effects only, to change it.
 
 Effects run at UPDATE, so every mutation below happens there. Re-entering a
 block without choosing anything changes nothing.
 
+A year runs: the player sets provisional policies; *End the year* hears the
+computer's objections and records its own provisional move; at the briefing the
+player answers objections and may question the computer's move; *Return to the
+Situation Room* settles what is left and runs the world processes.
+
+An incident record names its challenger, respondent, contested nation, policy and
+proposed change. Whoever holds the ball decides; the computer decides by the same
+rule whichever part it plays.
+
 Stand-ins, each to be replaced when its engine contract lands:
 
 - **Which incident a crisis block serves** is pinned in world state when the
-  player receives it, not passed by the call (scoped-donation invocation
-  context).
-- **The rival's crisis reply** is computed inside the player's move rather than
+  player enters it, not passed by the call (scoped-donation invocation context).
+- **The computer's crisis reply** is computed inside the player's move rather than
   as its own automatic step (automatic chains within one turn, asked on #719).
 - **War** jumps to a terminal block; crises are entered by plain jumps, so no
   call is left open (#732 run-ending completion).
@@ -43,6 +51,7 @@ class BoPCountry(Actor):
     importance: float = 0.0
     alignment: float = 0.0
     stability: float = 5.0
+    insurgency: float = 0.0
 
 
 class BoPPrincipal(BoPCountry):
@@ -57,7 +66,7 @@ class BoPPolicy(Node):
     """One sponsor's standing policy of one type toward one minor.
 
     ``pending`` is a provisional change: recorded and challengeable, with no
-    effect until the year ends and it settles.
+    effect until it settles.
     """
 
     policy_type: str
@@ -81,8 +90,11 @@ class Bop:
     def country(self, label: str) -> BoPCountry:
         return self.graph.find_one(Selector(has_kind=BoPCountry, label=label))
 
-    def policy(self, sponsor: str, target: str, ptype: str = "economic_aid") -> BoPPolicy:
+    def policy(self, sponsor: str, target: str, ptype: str) -> BoPPolicy:
         return self.graph.find_one(Selector(has_kind=BoPPolicy, label=f"{sponsor}_{ptype}_{target}"))
+
+    def _policies(self) -> list[BoPPolicy]:
+        return list(self.graph.find_all(Selector(has_kind=BoPPolicy)))
 
     @property
     def minors(self) -> list[BoPCountry]:
@@ -92,8 +104,22 @@ class Bop:
     def principals(self) -> list[BoPPrincipal]:
         return [self.country(label) for label in self.data["nations"]["principals"]]
 
-    def rival(self, principal: BoPPrincipal) -> BoPPrincipal:
-        return next(p for p in self.principals if p is not principal)
+    @property
+    def player(self) -> BoPPrincipal:
+        return self.country(self.data["nations"]["player"])
+
+    @property
+    def computer(self) -> BoPPrincipal:
+        return next(p for p in self.principals if p is not self.player)
+
+    def other(self, principal: BoPPrincipal) -> BoPPrincipal:
+        return self.computer if principal is self.player else self.player
+
+    def _title(self, ptype: str) -> str:
+        return self.data["policies"][ptype]["title"]
+
+    def _level_name(self, ptype: str, level: int) -> str:
+        return self.data["policies"][ptype]["levels"][level]
 
     # -- readouts ----------------------------------------------------------
 
@@ -117,30 +143,26 @@ class Bop:
     def news(self) -> list[str]:
         return self.locals["news"]
 
+    @property
+    def report(self) -> list[str]:
+        """What the world processes did when the last year closed."""
+        return self.locals.get("report", [])
+
     def prestige(self, label: str) -> int:
         side = self.country(label).side
         return rules.prestige([(c.importance, c.alignment) for c in self.minors], side)
 
     def leaning(self, country: BoPCountry) -> str:
-        if country.alignment > 0.15:
-            return f"toward Washington ({country.alignment:+.2f})"
-        if country.alignment < -0.15:
-            return f"toward Moscow ({country.alignment:+.2f})"
-        return f"neutral ({country.alignment:+.2f})"
+        toward = next((p for p in self.principals if country.alignment * p.side > 0.15), None)
+        where = f"toward {toward.short}" if toward else "neutral"
+        return f"{where} ({country.alignment:+.2f})"
 
-    def _level_name(self, ptype: str, level: int) -> str:
-        return self.data["policies"][ptype]["levels"][level]
-
-    def aid_text(self, sponsor: str, country: BoPCountry, ptype: str = "economic_aid") -> str:
+    def policy_text(self, sponsor: str, country: BoPCountry, ptype: str) -> str:
         policy = self.policy(sponsor, country.label, ptype)
         text = self._level_name(ptype, policy.level)
         if policy.pending is not None:
             text += f" (changing to {self._level_name(ptype, policy.pending)})"
         return text
-
-    @property
-    def pending_count(self) -> int:
-        return sum(1 for p in self.graph.find_all(Selector(has_kind=BoPPolicy)) if p.pending is not None)
 
     # -- the policy phase --------------------------------------------------
 
@@ -157,70 +179,117 @@ class Bop:
     def _headline(self, key: str, **names: Any) -> None:
         self.locals["news"] = [*self.news, self.data["news"][key].format(**names)]
 
-    def _settle(self, policy: BoPPolicy) -> None:
+    def _stake(self, policy: BoPPolicy, principal: BoPPrincipal) -> float:
+        """What a proposed change is worth to ``principal``, from its own side of the desk."""
+        target = self.country(policy.target_label)
+        return rules.hurt(policy.pending - policy.level,
+                          self.data["policies"][policy.policy_type]["hurt_weight"],
+                          target.importance, target.alignment, principal.side)
+
+    def _settle(self, policy: BoPPolicy, *, quiet: bool = False) -> None:
         policy.level, policy.pending = policy.pending, None
-        sponsor = self.country(policy.sponsor_label)
-        self._headline("settled", sponsor_short=sponsor.short,
-                       level=self._level_name(policy.policy_type, policy.level),
-                       target=self.country(policy.target_label).name)
+        if not quiet:
+            self._headline("settled", sponsor_short=self.country(policy.sponsor_label).short,
+                           level=self._level_name(policy.policy_type, policy.level),
+                           policy=self._title(policy.policy_type),
+                           target=self.country(policy.target_label).name)
 
     def advance(self) -> None:
-        """End the year: objections, the rival's own move, then world processes."""
+        """End the year: the computer objects, then makes its own provisional move."""
         self.locals["news"] = []
         self.locals["turn_year"] = self.year
-        for policy in list(self.graph.find_all(Selector(has_kind=BoPPolicy))):
-            if policy.pending is None:
+        player, computer = self.player, self.computer
+        for policy in self._policies():
+            if policy.pending is None or policy.sponsor_label != player.label:
                 continue
-            sponsor = self.country(policy.sponsor_label)
-            rival, target = self.rival(sponsor), self.country(policy.target_label)
-            felt = rules.hurt(policy.pending - policy.level,
-                              self.data["policies"][policy.policy_type]["hurt_weight"],
-                              target.importance, target.alignment, rival.side)
-            if policy.pending > policy.level and rules.objects(felt, rival.adventurousness, self.rules):
-                self._open_incident(policy, rival, felt)
+            felt = self._stake(policy, computer)
+            if policy.pending > policy.level and rules.objects(felt, computer.adventurousness, self.rules):
+                self._open(policy, challenger=computer)
+                self._headline("challenged", rival_short=computer.short, sponsor_short=player.short,
+                               policy=self._title(policy.policy_type),
+                               target=self.country(policy.target_label).name)
             else:
                 self._settle(policy)
-        self._rival_move()
-        if self.incident is None:
-            self._finish_turn()
+        self._computer_move()
 
-    def _rival_move(self) -> None:
-        """The Soviets answer American aid where it most threatens them."""
-        ussr = self.country("ussr")
-        contested = [c for c in self.minors
-                     if self.policy("usa", c.label).level > self.policy("ussr", c.label).level
-                     and self.policy("ussr", c.label).level < 5]
-        if contested:
-            target = max(contested, key=lambda c: c.importance)
-            policy = self.policy("ussr", target.label)
-            policy.level += 1
-            self._headline("rival_move", sponsor_short=ussr.short, target=target.name,
-                           level=self._level_name("economic_aid", policy.level))
+    def _computer_move(self) -> None:
+        """The computer arms rebels where the player is winning, else matches the player's aid."""
+        player, computer = self.player, self.computer
 
-    def _finish_turn(self) -> None:
-        effects = self.data["policies"]["economic_aid"]["effects"]
+        def open_to(ptype: str, country: BoPCountry) -> bool:
+            return self.can_adjust(computer.label, country.label, ptype, 1)
+
+        leaning_away = [c for c in self.minors
+                        if c.alignment * player.side > 0 and open_to("arms_to_insurgents", c)]
+        outbid = [c for c in self.minors if open_to("economic_aid", c)
+                  and self.policy(player.label, c.label, "economic_aid").level
+                  > self.policy(computer.label, c.label, "economic_aid").level]
+        ptype, choices = ("arms_to_insurgents", leaning_away) if leaning_away else ("economic_aid", outbid)
+        if choices:
+            target = max(choices, key=lambda c: c.importance)
+            policy = self.policy(computer.label, target.label, ptype)
+            policy.pending = policy.level + 1
+            self._headline("rival_move", sponsor_short=computer.short, policy=self._title(ptype),
+                           target=target.name, level=self._level_name(ptype, policy.pending))
+
+    def can_question(self, sponsor: str, target: str, ptype: str) -> bool:
+        policy = self.policy(sponsor, target, ptype)
+        return (self.incident is None and policy.pending is not None and policy.pending > policy.level
+                and not any(i["policy"] == policy.label and i["year"] == self.turn_year
+                            for i in self.locals["incidents"]))
+
+    def question(self, sponsor: str, target: str, ptype: str) -> None:
+        """The player challenges the computer's move; the computer answers at once."""
+        policy = self.policy(sponsor, target, ptype)
+        incident = self._open(policy, challenger=self.player)
+        self.locals["crisis_id"] = incident["id"]
+        self._log(incident, "question", self.player)
+        self._computer_turn(incident)
+
+    def close_year(self) -> None:
+        """Settle what nobody questioned, then run the world processes."""
+        for policy in self._policies():
+            if policy.pending is not None:
+                self._settle(policy, quiet=True)
+        self.locals["report"] = []
+        news, self.locals["news"] = self.news, []
         for country in self.minors:
-            aid = {p.side: self.policy(p.label, country.label).level for p in self.principals}
-            d_stability, d_alignment = rules.turn_drift(aid, effects)
+            drift = rules.turn_drift([
+                (p.side, self.policy(p.label, country.label, ptype).level, spec["effects"])
+                for p in self.principals for ptype, spec in self.data["policies"].items()])
+            d_insurgency, d_stability = rules.insurgency_pressure(
+                country.insurgency, country.stability, self.rules)
+            country.insurgency = rules.clamp(
+                country.insurgency + drift.get("insurgency", 0) + d_insurgency, 0, 10)
             country.stability = rules.clamp(
-                country.stability + d_stability - self.rules["stability_decay"], 0, 10)
+                country.stability + drift.get("stability", 0) + d_stability
+                - self.rules["stability_decay"], 0, 10)
+            d_alignment = drift.get("alignment", 0)
             country.alignment = rules.clamp(country.alignment + d_alignment, -1, 1)
             if abs(d_alignment) >= self.rules["drift_threshold"]:
-                self._headline("drift_usa" if d_alignment > 0 else "drift_ussr", target=country.name)
+                up, down = sorted(self.principals, key=lambda p: -p.side)
+                self._headline("drift_up" if d_alignment > 0 else "drift_down", target=country.name,
+                               side_up=up.short, side_down=down.short)
+            if country.insurgency >= self.rules["insurgency_alert"]:
+                self._headline("insurgency", target=country.name)
             if country.stability < self.rules["unrest_below"]:
                 self._headline("unrest", target=country.name)
+        self.locals["report"], self.locals["news"] = self.news, news
         self.locals["year"] = self.year + 1
 
     # -- crises ------------------------------------------------------------
 
-    def _open_incident(self, policy: BoPPolicy, rival: BoPPrincipal, felt: float) -> None:
-        sponsor, target = self.country(policy.sponsor_label), self.country(policy.target_label)
-        record = {"id": len(self.locals["incidents"]), "policy": policy.label,
-                  "target": target.label, "year": self.year, "hurt": felt, "rung": self.top_rung,
-                  "status": "open", "log": []}
+    def _open(self, policy: BoPPolicy, *, challenger: BoPPrincipal) -> dict:
+        """Record an incident, with what the change is worth to each side."""
+        respondent = self.country(policy.sponsor_label)
+        record = {"id": len(self.locals["incidents"]), "year": self.year,
+                  "challenger": challenger.label, "respondent": policy.sponsor_label,
+                  "target": policy.target_label, "policy": policy.label,
+                  "policy_type": policy.policy_type, "change": [policy.level, policy.pending],
+                  "stakes": {p.label: self._stake(policy, p) for p in (challenger, respondent)},
+                  "rung": self.top_rung, "status": "open", "log": []}
         self.locals["incidents"] = [*self.locals["incidents"], record]
-        self._headline("challenged", rival_short=rival.short, sponsor_short=sponsor.short,
-                       target=target.name)
+        return record
 
     @property
     def incident(self) -> dict | None:
@@ -275,53 +344,60 @@ class Bop:
     def rung_text(self) -> str:
         return self.rung["text"].format(target=self.crisis_target.name) if self.crisis else ""
 
-    def _update_crisis(self, **changes: Any) -> dict:
+    @property
+    def outcome_text(self) -> str:
         crisis = self.crisis
-        crisis.update(changes)
-        self.locals["incidents"] = list(self.locals["incidents"])
-        return crisis
+        part = "challenger" if crisis["challenger"] == self.player.label else "respondent"
+        return self.data["crisis"]["outcomes"][part][crisis["status"]].format(
+            other=self.computer.short, player=self.player.short, target=self.crisis_target.name,
+            policy=self._title(crisis["policy_type"]))
 
-    def escalate(self) -> None:
-        incident = self._update_crisis(rung=self.crisis["rung"] - 1)
-        incident["log"].append(f"Washington escalates to {self.rung['name']}.")
+    def _log(self, incident: dict, move: str, actor: BoPPrincipal) -> None:
+        incident["log"].append(self.data["crisis"]["log"][move].format(
+            actor=actor.short, other=self.other(actor).short, rung=self._rung(incident["rung"])["name"],
+            policy=self._title(incident["policy_type"]), target=self.country(incident["target"]).name))
+        self.locals["incidents"] = list(self.locals["incidents"])
+
+    def _step_down(self, incident: dict, actor: BoPPrincipal) -> bool:
+        """Climb one rung; return whether that was war."""
+        incident["rung"] -= 1
+        self._log(incident, "escalate", actor)
         if incident["rung"] == 1:
             incident["status"] = "war"
-            return
-        ussr = self.country("ussr")
-        if rules.rival_escalates(incident["hurt"], incident["rung"], self.top_rung,
-                                 ussr.adventurousness, self.rules):
-            incident["rung"] -= 1
-            incident["log"].append(f"Moscow escalates to {self.rung['name']}.")
-            if incident["rung"] == 1:
-                incident["status"] = "war"
+        return incident["status"] == "war"
+
+    def _computer_turn(self, incident: dict) -> None:
+        computer = self.computer
+        if rules.rival_escalates(incident["stakes"][computer.label], incident["rung"], self.top_rung,
+                                 computer.adventurousness, self.rules):
+            self._step_down(incident, computer)
         else:
-            incident["log"].append("Moscow backs down.")
-            self._resolve(incident, "prevailed")
+            self._log(incident, "back_down", computer)
+            self._resolve(incident, winner=self.player)
+
+    def escalate(self) -> None:
+        if not self._step_down(self.crisis, self.player):
+            self._computer_turn(self.crisis)
 
     def back_down(self) -> None:
-        incident = self._update_crisis()
-        incident["log"].append("Washington backs down.")
-        self._resolve(incident, "backed_down")
+        self._log(self.crisis, "back_down", self.player)
+        self._resolve(self.crisis, winner=self.computer)
 
-    def _resolve(self, incident: dict, outcome: str) -> None:
-        incident["status"] = outcome
+    def _resolve(self, incident: dict, *, winner: BoPPrincipal) -> None:
+        incident["status"] = "prevailed" if winner is self.player else "backed_down"
         policy = self.graph.find_one(Selector(has_kind=BoPPolicy, label=incident["policy"]))
-        target, ussr = self.country(incident["target"]), self.country("ussr")
-        winner = 1 if outcome == "prevailed" else -1
+        target, loser = self.country(incident["target"]), self.other(winner)
         stake = rules.stake(incident["rung"], self.top_rung, self.rules)
         for country in self.minors:
             share = 1 if country is target else self.rules["credibility_share"]
-            country.alignment = rules.clamp(country.alignment + winner * stake * share, -1, 1)
+            country.alignment = rules.clamp(country.alignment + winner.side * stake * share, -1, 1)
         step = self.rules["adventure_step"]
-        ussr.adventurousness *= (1 - step) if outcome == "prevailed" else (1 + step)
-        if outcome == "prevailed":
+        self.computer.adventurousness *= (1 - step) if winner is self.player else (1 + step)
+        if winner.label == incident["respondent"]:
             self._settle(policy)
-            self._headline("prevailed", loser_short=ussr.short, target=target.name)
         else:
             policy.pending = None
-            self._headline("prevailed", loser_short=self.country("usa").short, target=target.name)
-        if self.incident is None:
-            self._finish_turn()
+        self._headline("backs_down", loser_short=loser.short, target=target.name)
 
 
 #: This world's own handlers, consulted only for its stories (``get_authorities``).

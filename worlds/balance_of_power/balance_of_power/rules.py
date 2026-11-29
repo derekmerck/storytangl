@@ -54,8 +54,20 @@ def prestige(minors: list[tuple[float, float]], side: int) -> int:
     return round(10 * sum(importance * alignment * side for importance, alignment in minors))
 
 
-def turn_drift(aid_by_side: Mapping[int, int], effects: Mapping[str, float]) -> tuple[float, float]:
-    """Stability and alignment change from one turn of settled aid."""
-    stability = effects["stability"] * sum(aid_by_side.values())
-    alignment = effects["alignment"] * sum(side * level for side, level in aid_by_side.items())
-    return stability, alignment
+def turn_drift(policies: list[tuple[int, int, Mapping[str, float]]]) -> dict[str, float]:
+    """Per-field change from one turn of settled policies, each ``(side, level, effects)``.
+
+    Every effect scales with the policy's level; ``alignment`` also moves toward
+    the sponsor's side.
+    """
+    drift: dict[str, float] = {}
+    for side, level, effects in policies:
+        for field, per_level in effects.items():
+            sign = side if field == "alignment" else 1
+            drift[field] = drift.get(field, 0.0) + per_level * level * sign
+    return drift
+
+
+def insurgency_pressure(insurgency: float, stability: float, rules: Rules) -> tuple[float, float]:
+    """Stable governments wear insurgencies down; insurgencies wear governments down."""
+    return -rules["insurgency_damping"] * stability, -rules["insurgency_drag"] * insurgency
