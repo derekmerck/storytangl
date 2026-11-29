@@ -452,6 +452,38 @@ Chapter 6 lists what he left out:
 
 Memory is no longer the constraint. Trade fits existing structure as a relationship between two countries with a fungible flow. Minor-country wars are a natural many-party crisis for the slotted-episode work.
 
+### Second source: the 1990 Edition and its port
+
+*Compared 2026-11-29: the 1988 Lightspeed Pascal source (`bop2.zip`) against Ben Larson's MIT-licensed Free Pascal [port of v2.08](https://github.com/bentlartson/bop1990). The port keeps Crawford's logic, adds the Windows edition's wording, and restructures the event loops as event handlers.*
+
+**Corrections to the audit above.** The 1990 Edition put back several things the 1985 book describes as cut:
+
+- **Trade** returns as a ninth verb. It is a cheap relations lever that cannot be questioned (`Cri := FALSE`): +8 affinity per level above 3 each year. It is not the GNP-flow model Crawford had abandoned.
+- **Multipolarity and minor-country wars** are the fourth level of play, "Multipolar".
+- **Playing as the USSR** is a menu item (`ChangeSides`).
+
+**Clearer implementations to adopt**, cost S unless noted:
+
+| Mechanism | 1990 implementation | For this world |
+| --- | --- | --- |
+| Computer strategy (`CompuAI`) | For each country and verb: a **need** from the country's state (aid for unpopular friends, military aid for governments under insurgent or Finlandization pressure, destabilization of unpopular unfriendly ones), scaled by **obligation** (affinity + treaty − rival's affinity, negative values amplified by nastiness), capped by **budget** (economic aid by GNP, military aid and interventions by weapons and troops), then **stepped down while it would provoke too much** (`WHILE GImpt > random DO NewVal - 1`) | Replaces Part 2's two-rule Soviet move. One need rule per policy type as data, plus the shared restraint loop. S–M |
+| Annual relations (`events.pas`) | One linear formula over all of a superpower's policies toward a country: economic aid weighted by need, military aid and intervention for the government scaled by the military pressure it is under, treaties by integrity, trade by level, the hostile verbs as fixed penalties | The per-type `effects` map gains a context multiplier, for example `scaled_by: military_pressure` |
+| Minor consent (`MinorRej`) | Each year a minor caps the treaty, troops, economic aid and military aid it will accept from each superpower, from its affinity, that superpower's pugnacity and its integrity. Refusals are news | An availability rule on raising a policy. It is also where **integrity** finally has an effect |
+| News importance | A per-verb weight × the size of the change × √(prestige of both countries); the newspaper is ordered by it | Order and cap the briefing |
+| Levels of play | Beginner, Intermediate, Expert, Multipolar each gate the available verbs and displays, raise starting nastiness and pugnacity, widen the per-game randomization of the starting world, and at Multipolar count minors' own policies | A difficulty is a catalog entry of data switches. Advisor noise (3b) is one of them |
+| Advisors | Biased `GImpt` per advisor, 32 graded lines, four portraits | Part 3b, above |
+| Crisis flow | The port turns Crawford's polling loop into `InitCrisis` plus Question / Back down / Next handlers | Confirms the block-and-action model; nothing to change |
+| Map | The port converts QuickDraw regions to polygons with point-in-polygon hit testing | Confirms the chain-code-to-SVG approach |
+
+**New gaps**, not in the book:
+
+- **Policies cost something.** Ours are free. Crawford caps economic aid by GNP and military aid and interventions by weapons and troops, so a superpower cannot do everything everywhere. This is the budget the attention idea above generalizes. S–M.
+- **Each game starts differently.** Starting values are randomized per game, more widely at higher levels. On seeded dice this is S.
+- **Minors act (Multipolar).** Strong minor governments arm friends and their enemies' rebels, weighted by shared enemies. M.
+- **Background data.** Literacy, calories, infant mortality, civil and political rights, and counts of riots, assassinations and executions. It is display-only flavor for the close-up and map views: content, no rules.
+- **History graphs.** Per-country time series (strength ratio, each side's aid and interventions, up to 23 by level). Needs yearly snapshots in world state; S plus client work.
+- **Undo last turn.** The port has it. Replay at settled choice boundaries (#730) may already cover it.
+
 ### Levers he dropped: new verbs for BoP+
 
 Chapter 8 records how the verb set narrowed. He calls verbs "all-important in game design". His May 1984 list had fourteen:
