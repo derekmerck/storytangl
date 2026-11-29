@@ -522,6 +522,9 @@ collapse onto the declaration tree.  The engine was built eager-first, and
 single-parent group membership, labels that are paths, and one runtime node
 per template come from that shortcut.  The general model is lazy.  Eager is
 the policy of instantiating every declaration where it is declared.
+"Eager-world inheritances" in
+[AFFORDANCE_MODEL.md](../planning/AFFORDANCE_MODEL.md) lists where these
+shortcuts live and the witnesses that fail while they hold.
 
 **Evidence.**  With the same choices and another seed, a world whose chance is in
 state only passes through the same sequence of shape classes, and a world with

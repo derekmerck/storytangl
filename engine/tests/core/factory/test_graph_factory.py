@@ -156,6 +156,35 @@ class TestGraphFactoryMaterialize:
         assert list(root_group.members()) == [start_node]
         assert start_node.has_path("root.start")
 
+    @pytest.mark.xfail(strict=True, raises=ValueError, reason=(
+        "Assumption 3, one runtime node per template: _TemplateIndex.parent_graph_item "
+        "expects exactly one node made from the parent template, so two lairs are "
+        "'ambiguous' instead of each getting its own den."
+    ))
+    def test_child_declaration_is_applied_in_each_parent_instance(self) -> None:
+        """One lair template, a lair near each town; each lair gets its own den.
+
+        The control is the test above: the same subset materialization with one
+        parent instance. See "Eager-world inheritances" in AFFORDANCE_MODEL.md.
+        """
+        template_registry = TemplateRegistry(label="lair_templates")
+        lair = _template_group(registry=template_registry, label="lair")
+        lair.add_child(_node_template(registry=template_registry, label="lair.den"))
+        factory = GraphFactoryTestDouble(label="lair_factory", templates=template_registry)
+        graph = Graph()
+        lairs = [lair.materialize(tags={town}) for town in ("north", "south")]
+        for instance in lairs:
+            graph.add(instance)
+
+        factory.materialize_graph(
+            graph=graph,
+            template_groups=[_TemplateSubset(template_registry, selected_labels={"lair.den"})],
+        )
+
+        dens = [list(instance.members()) for instance in lairs]
+        assert [[den.label for den in members] for members in dens] == [["den"], ["den"]]
+        assert dens[0][0] is not dens[1][0]
+
     def test_predecessor_binding_uses_template_provenance(self) -> None:
         template_registry = TemplateRegistry(label="edge_templates")
         root = _template_group(registry=template_registry, label="root")

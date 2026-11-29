@@ -937,3 +937,89 @@ def test_adventure_hazard_rewrite_survives_repeated_planning_passes() -> None:
 
     up_actions = _movement_actions(hall, "up")
     assert [a.tags for a in up_actions] == [{"dynamic", "sandbox", "movement"}]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Witnesses: re-assembly finds and reuses (assumption 4, strict xfail)
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# The reprojection tests above pin today's contract: each family clears its
+# edges and recreates them, so unchanged inputs mint fresh uids. Under the
+# AFFORDANCE_MODEL idempotence invariant, an application with the same
+# declaration, receiver and existence inputs is the same instance and keeps its
+# uid. Each family below applies one declaration at two receivers where it can
+# (the lair-near-each-town shape) and re-plans. When a family converges, its
+# witness XPASSes; flip the matching reprojection assertion in the same PR.
+# Inventory: "Eager-world inheritances" in AFFORDANCE_MODEL.md.
+
+
+def _menu_family():
+    graph, hub = _enter_menu_hub()
+    return [hub], lambda node: _provision(node, graph), lambda node: _dynamic_actions(
+        node, "dynamic", "fanout", "menu",
+    )
+
+
+def _fanout_affordance_family():
+    from tangl.vm.provision import Affordance
+
+    graph, hub = _enter_menu_hub()
+    return [hub], lambda node: _provision(node, graph), lambda node: [
+        edge for edge in node.edges_out(Selector(has_kind=Affordance))
+        if "fanout" in (edge.tags or set())
+    ]
+
+
+def _sandbox_movement_family():
+    compiled = SandboxSliceCompiler().compile(CHARACTERIZATION_SLICE)
+    graph = compiled.graph
+    return (
+        [compiled.locations["road"], compiled.locations["cave"]],
+        lambda node: _provision(node, graph),
+        lambda node: _dynamic_actions(node, "dynamic", "sandbox", "movement"),
+    )
+
+
+def _game_move_family():
+    graph = Graph(label="rps_witness")
+    arenas = [_RpsBlock(label=f"rps_{town}") for town in ("north", "south")]
+    for arena in arenas:
+        graph.add(arena)
+        arena.game_handler.setup(arena.game)
+    return (
+        arenas,
+        lambda node: provision_game_moves(node, ctx=PhaseCtx(graph=graph, cursor_id=node.uid)),
+        lambda node: _dynamic_actions(node, "dynamic", "fanout", "game"),
+    )
+
+
+def _incremental_family():
+    graph, hub, _colony = _colony_sandbox()
+    return [hub], lambda node: _provision(node, graph), lambda node: _dynamic_actions(
+        node, "dynamic", "sandbox", "incremental",
+    )
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+    "Assumption 4, clear and recreate: the family's projector removes its edges and "
+    "builds new ones, so re-planning unchanged inputs mints fresh uids."
+))
+@pytest.mark.parametrize("family", [
+    pytest.param(_fanout_affordance_family, id="resolver-fanout-affordances"),
+    pytest.param(_menu_family, id="menu-actions"),
+    pytest.param(_sandbox_movement_family, id="sandbox-movement"),
+    pytest.param(_game_move_family, id="game-moves"),
+    pytest.param(_incremental_family, id="sandbox-incremental"),
+])
+def test_replanning_unchanged_inputs_keeps_instance_ids(family) -> None:
+    receivers, plan, projected = family()
+    for receiver in receivers:
+        plan(receiver)
+    before = {receiver.uid: {edge.uid for edge in projected(receiver)} for receiver in receivers}
+    if not all(before.values()):
+        pytest.fail("harness projected nothing; the witness would prove nothing")
+
+    for receiver in receivers:
+        plan(receiver)
+
+    assert {receiver.uid: {edge.uid for edge in projected(receiver)} for receiver in receivers} == before
