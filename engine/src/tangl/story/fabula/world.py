@@ -269,6 +269,7 @@ class World(TraversableGraphFactory):
     metadata: dict[str, Any] = Field(default_factory=dict)
     locals: dict[str, Any] = Field(default_factory=dict)
     entry_template_ids: list[str] = Field(default_factory=list)
+    root_scene_labels: list[str] = Field(default_factory=list)
     source_map: dict[str, Any] = Field(default_factory=dict)
     codec_state: dict[str, Any] = Field(default_factory=dict)
     codec_id: str | None = None
@@ -311,6 +312,7 @@ class World(TraversableGraphFactory):
                 "metadata": getattr(bundle, "metadata", None),
                 "locals": getattr(bundle, "locals", None),
                 "entry_template_ids": getattr(bundle, "entry_template_ids", None),
+                "root_scene_labels": getattr(bundle, "root_scene_labels", None),
                 "source_map": getattr(bundle, "source_map", None),
                 "codec_state": getattr(bundle, "codec_state", None),
                 "codec_id": getattr(bundle, "codec_id", None),

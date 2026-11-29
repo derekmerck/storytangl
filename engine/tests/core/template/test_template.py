@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Iterator
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -235,6 +236,12 @@ class TestEntityTemplateCompileDecompileSerialization:
         assert templ.payload.uid != twin.payload.uid
         assert templ.uid == twin.uid == template_uid(templ.content_hash())
         assert named.uid != templ.uid
+
+    def test_uid_cannot_be_supplied(self) -> None:
+        templ = EntityTemplate(payload=Scene(label="scene-a"))
+        assert EntityTemplate.structure(templ.unstructure()).uid == templ.uid
+        with pytest.raises(ValueError, match="content id"):
+            EntityTemplate(uid=uuid4(), payload=Scene(label="scene-a"))
 
     def test_content_hash_includes_admission_scope(self) -> None:
         plain = EntityTemplate(payload=Scene(label="scene-a"), admission_scope=None)

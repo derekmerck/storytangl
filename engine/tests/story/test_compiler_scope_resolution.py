@@ -408,6 +408,24 @@ class TestCompilerCanonicalSuccessorPolicy:
         assert action.successor_ref == "scene2"
         assert action.successor_is_absolute is True
 
+    def test_reusable_scene_template_is_not_a_root_scene(self) -> None:
+        script = {
+            "label": "reusable_scene_not_root",
+            "metadata": {"start_at": "main.start"},
+            "templates": {"exit": {"kind": "Scene", "title": "Reusable exit"}},
+            "scenes": {"main": {"blocks": {
+                "start": {"content": "Start", "actions": [{"text": "Leave", "successor": "exit"}]},
+                "exit": {"content": "Main exit"},
+            }}},
+        }
+        bundle = StoryCompiler().compile(script)
+        assert bundle.template_registry.find_one(Selector(has_payload_kind=Scene, label="exit"))
+        assert bundle.root_scene_labels == ["main"]
+        action = self._first_wired_action(script, block_label="start")
+        assert action.successor_ref == "main.exit"
+        assert action.successor_is_absolute is False
+        assert action.successor.parent.label == "main"
+
     def test_bare_local_successor_reanchors_to_scene_and_marks_relative(self) -> None:
         script = {
             "label": "compiler_local_ref",

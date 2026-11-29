@@ -455,8 +455,9 @@ Prototypes for node creation — authored once, materialized many times.
 metadata and a `payload: Entity` (the prototype). Materialization clones the payload
 and applies overrides. This separates "what kind of thing to create" from "how to create it."
 
-**A template's id is its content.** A template is a shape, so unless an id is
-given its uid is `uuid5(TEMPLATE_NS, content_hash)` (`template_uid`). The content
+**A template's id is its content.** A template is a shape, so its uid is always
+`uuid5(TEMPLATE_NS, content_hash)` (`template_uid`); a supplied uid that differs
+is rejected, and structuring persisted data re-derives and checks it. The content
 is the template's own label and its payload without instance fields (`uid`,
 `seq`): recompiling an unchanged script reproduces every id, and identical
 declarations share one. A template's place never enters its id: where a

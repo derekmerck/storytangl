@@ -85,6 +85,7 @@ class WorldBuilder:
             metadata=dict(bundle.metadata),
             locals=dict(bundle.locals),
             entry_template_ids=list(bundle.entry_template_ids),
+            root_scene_labels=list(bundle.root_scene_labels),
             source_map=dict(bundle.source_map),
             codec_state=dict(bundle.codec_state),
             codec_id=bundle.codec_id,

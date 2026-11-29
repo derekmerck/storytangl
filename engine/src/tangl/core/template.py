@@ -197,9 +197,14 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
 
     @model_validator(mode="after")
     def _uid_from_content(self) -> Self:
-        # A template is a shape: unless an id is given, its id is its content.
-        if "uid" not in self.model_fields_set:
-            self.__dict__["uid"] = template_uid(self.content_hash())
+        # A template is a shape: its id is its content, always.
+        uid = template_uid(self.content_hash())
+        if "uid" in self.model_fields_set and self.uid != uid:
+            raise ValueError(
+                f"Template uid {self.uid} is not its content id {uid}; "
+                "a template's uid is derived from its content and cannot be supplied"
+            )
+        self.__dict__["uid"] = uid
         return self
 
     def get_label(self):

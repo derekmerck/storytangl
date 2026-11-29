@@ -24,6 +24,7 @@ from tangl.loaders.codecs.twine import (
     TwineCodec,
     _classify_macro,
     _parse_twee,
+    _render_link,
     _slugify,
 )
 
@@ -767,3 +768,19 @@ Inside.
                 story_key=None,
                 codec_state=_simple_codec_state(),
             )
+
+
+def test_render_link_resolves_current_to_its_own_passage() -> None:
+    names = {"hall": "Hall", "current": "Current Events"}
+
+    def link(successor_ref: str) -> str:
+        return _render_link({"text": "Go", "successor_ref": successor_ref},
+                            passage_key="hall", name_by_key=names)
+
+    assert link("current") == "[[Go->Hall]]"
+    assert link("world.current") == "[[Go->Current Events]]"
+    assert link("hall") == "[[Go->Hall]]"
+    with pytest.raises(ValueError, match="no current passage"):
+        link("world.missing")
+    with pytest.raises(ValueError, match="must stay in world scene"):
+        link("other.hall")

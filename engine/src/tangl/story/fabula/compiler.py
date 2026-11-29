@@ -701,6 +701,8 @@ class StoryTemplateBundle:
     - :attr:`template_registry` contains the validated template hierarchy.
     - :attr:`entry_template_ids` lists the template ids used for initial cursor
       resolution.
+    - :attr:`root_scene_labels` names the root scenes (``scenes`` entries and actor
+      episodes) a bare successor name resolves to absolutely, at compile and at wiring.
     - :attr:`issues` stores structured compile diagnostics for later inspection.
     - :attr:`source_map`, :attr:`codec_state`, and :attr:`codec_id` preserve
       compile-time provenance and codec context.
@@ -714,6 +716,7 @@ class StoryTemplateBundle:
     codec_state: dict[str, Any]
     codec_id: str | None
     issues: list[CompileIssue] = field(default_factory=list)
+    root_scene_labels: list[str] = field(default_factory=list)
 
 
 class StoryCompiler:
@@ -1096,6 +1099,7 @@ class StoryCompiler:
             template_registry=registry,
             entry_template_ids=entry_template_ids,
             issues=issues,
+            root_scene_labels=sorted(root_scene_labels),
             source_map=source_map or {},
             codec_state=codec_state or {},
             codec_id=codec_id,

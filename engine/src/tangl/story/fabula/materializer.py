@@ -80,26 +80,20 @@ def qualify_successor_ref(
     return (f"{scene_label}.{ref}" if scene_label else ref), False
 
 
-def root_scene_labels(registry: TemplateRegistry | None) -> set[str]:
-    """Return the scene labels a bare successor name resolves to absolutely."""
-    if registry is None:
-        return set()
-    return {template.label for template in registry.find_all(Selector(has_payload_kind=Scene))}
+def place_action(declaration: Action, receiver: GraphItem) -> dict[str, Any]:
+    """Return the updates that place a declared Action's successor at ``receiver``.
 
-
-def place_action(
-    declaration: Action, receiver: GraphItem, root_scenes: Container[str] | None = None,
-) -> dict[str, Any]:
-    """Return the updates that place a declared Action's successor at ``receiver``."""
+    Root scenes are the set the compiler recorded on the world, so wiring and
+    compile-time diagnostics resolve a bare name the same way.
+    """
     ref = declaration.successor_ref
     if not ref or declaration.successor_is_absolute or ref == "current" or "." in ref:
         return {}
-    if root_scenes is None:
-        root_scenes = root_scene_labels(receiver.graph.template_registry)
+    world = receiver.graph.world
     parent = receiver.parent
     placed, absolute = qualify_successor_ref(
         ref, scene_label=parent.get_label() if parent is not None else None,
-        root_scene_labels=root_scenes,
+        root_scene_labels=world.root_scene_labels if world is not None else (),
     )
     return {"successor_ref": placed, "successor_is_absolute": absolute}
 
@@ -163,13 +157,6 @@ class _MaterializationState:
     codec_id: str | None = None
     bundle_id: str | None = None
     ctx: VmPhaseCtx | None = None
-    _root_scene_labels: set[str] | None = None
-
-    @property
-    def root_scene_labels(self) -> set[str]:
-        if self._root_scene_labels is None:
-            self._root_scene_labels = root_scene_labels(self.template_registry)
-        return self._root_scene_labels
 
 class StoryMaterializer:
     """StoryMaterializer()
@@ -1032,7 +1019,7 @@ class StoryMaterializer:
                 uid=_next_provision_uid(_ctx=state.ctx), predecessor_id=node.uid,
                 label=declaration.label
                 or f"{_EDGE_LABEL_STEM.get(field, field)}_{node.get_label()}_{index}",
-                **place_action(declaration, node, state.root_scene_labels),
+                **place_action(declaration, node),
             )
             state.graph.add(action)
             authored_successor_ref = action.authored_successor_ref
