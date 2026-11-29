@@ -603,9 +603,8 @@ class World(TraversableGraphFactory):
         nodes: list[TraversableNode] = []
         seen_ids: set[UUID] = set()
         for template in entry_templates:
-            template_hash = template.content_hash()
             node = graph.find_one(
-                Selector(has_kind=TraversableNode, templ_hash=template_hash),
+                Selector(has_kind=TraversableNode, templ_id=template.uid),
             )
             if isinstance(node, TraversableNode) and node.uid not in seen_ids:
                 seen_ids.add(node.uid)

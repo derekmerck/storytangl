@@ -104,9 +104,7 @@ def test_frozen_reconciliation_rejects_changed_or_new_binding():
     ledger = Ledger.from_graph(graph, entry_id=far.uid)
     action = next(edge for edge in _offered(far) if edge.text == "Light")
     offer = graph.get(action.offer_id)
-    offer.action_template = EntityTemplate[Action](
-        payload=offer.action_template.payload.evolve(text="A different action"),
-    )
+    offer.action_template = offer.action_template.revise(text="A different action")
     with pytest.raises(ValueError, match="Frozen story cannot bind scoped Action offer"):
         do_provision(far, ctx=ledger.get_frame()._make_ctx())
     with pytest.raises(ValueError):

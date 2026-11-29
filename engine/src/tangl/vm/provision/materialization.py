@@ -95,6 +95,7 @@ def materialize_template_entity(
 
     if not isinstance(provider, Entity):
         raise TypeError("Template materialization must yield Entity-compatible providers")
+    provider.templ_id = template.uid
     provider.templ_hash = _template_hash_value(template)
     return provider
 

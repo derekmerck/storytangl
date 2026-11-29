@@ -263,12 +263,12 @@ not implement their own target materialization path.
 - `initial_cursor_ids` carries one or more story entry points.
 - `wired_node_ids` records which runtime-created traversable nodes have already
   had story topology passes applied.
-- `template_for(entity)` returns the template an entity was made from, by
-  id: the entity's persisted `templ_hash` names the template's content id
-  (`template_uid`), looked up in every authoritative registry, extra
-  registries included. Nothing about template provenance is persisted beyond
-  `templ_hash`, and restore against an unchanged recompiled world rehashes
-  nothing. Template scope groups walk that template's parents.
+- `template_for(entity)` returns the template an entity was made from by its
+  persisted `templ_id`: one id lookup in every authoritative registry, extra
+  registries included. Compiled templates are declarations, so their ids are
+  reproduced by recompiling an unchanged world, and restore hashes and scans
+  nothing. `templ_hash` stays beside it as the revision the entity was made
+  from. Template scope groups walk that template's declared parents.
 
 Action declarations live once on their `BlockTemplate`. A successor written as
 a fixed destination (an inferred `next`, a dotted path, `current`) is template

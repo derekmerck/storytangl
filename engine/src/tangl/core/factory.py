@@ -41,12 +41,12 @@ class _TemplateIndex:
         self.by_identifier: dict[Identifier, list[EntityTemplate]] = defaultdict(list)
         self.hash_by_uid: dict[UUID, Hash] = {}
         self.parent_by_child_uid: dict[UUID, TemplateGroup] = {}
-        self.materialized_by_hash: dict[Hash, list[GraphItem]] = defaultdict(list)
+        self.materialized_by_uid: dict[UUID, list[GraphItem]] = defaultdict(list)
         # Membership keys per identifier, so indexing is O(1) per insert. Many
         # templates share an identifier (a scene label, say), so the old linear
         # ``templ not in matches`` scan was quadratic, and each comparison ran
         # two full content hashes through ``eq_by_content``.
-        self._index_keys: dict[Identifier, set[tuple[type, Hash]]] = defaultdict(set)
+        self._index_keys: dict[Identifier, set[tuple[type, UUID]]] = defaultdict(set)
 
         for templ in self.templates:
             templ_hash = templ.content_hash()
@@ -61,13 +61,9 @@ class _TemplateIndex:
                     self.parent_by_child_uid.setdefault(member_id, templ)
 
     def _index_identifier(self, identifier: Identifier, templ: EntityTemplate) -> None:
-        # ``(class, content hash)`` is exactly what template equality compares
-        # (``eq_by_content``: same class and same content hash), so this keeps
-        # the old dedup semantics without re-hashing on every comparison.
-        templ_hash = self.hash_by_uid.get(templ.uid)
-        if templ_hash is None:
-            templ_hash = templ.content_hash()
-        key = (type(templ), templ_hash)
+        # A template's uid is its identity: a declaration's place, or a
+        # definition's content. Identical declarations stay distinct.
+        key = (type(templ), templ.uid)
         seen = self._index_keys[identifier]
         if key not in seen:
             seen.add(key)
@@ -129,15 +125,15 @@ class _TemplateIndex:
         return (templ for templ in self.templates if templ.has_kind(Edge))
 
     def remember_materialized(self, templ: EntityTemplate, item: GraphItem) -> None:
-        self.materialized_by_hash[self.template_hash(templ)].append(item)
+        self.materialized_by_uid[templ.uid].append(item)
 
     def parent_graph_item(self, templ: EntityTemplate, *, graph: Graph) -> GraphItem | None:
         parent = self.parent_template(templ)
         if parent is None:
             return None
-        matches = self.materialized_by_hash.get(self.template_hash(parent), [])
+        matches = self.materialized_by_uid.get(parent.uid, [])
         if not matches:
-            matches = list(graph.find_all(Selector(templ_hash=self.template_hash(parent))))
+            matches = list(graph.find_all(Selector(templ_id=parent.uid)))
         if not matches:
             return None
         return _resolve_single_match(
@@ -170,7 +166,7 @@ class _TemplateIndex:
         return _resolve_single_match(
             [
                 item
-                for item in self.materialized_by_hash[self.template_hash(templ)]
+                for item in self.materialized_by_uid[templ.uid]
                 if isinstance(item, Node)
             ],
             description,

@@ -24,10 +24,9 @@ import logging
 from fnmatch import fnmatch
 import re
 
-from pydantic import Field, PrivateAttr, model_validator
+from pydantic import Field, model_validator
 
 from tangl.type_hints import Hash, UnstructuredData, Identifier
-from .bases import is_identifier
 from .entity import Entity
 from .selector import Selector
 from .registry import Registry, HierarchicalGroup, RegistryAware
@@ -45,8 +44,17 @@ TEMPLATE_NS = UUID("6d1f3c52-5c0e-5b8f-9a51-7a0c2e4b8d13")
 
 
 def template_uid(content_hash: Hash) -> UUID:
-    """Return the id of the template whose content hashes to ``content_hash``."""
+    """Return the definition id of the template whose content hashes to ``content_hash``."""
     return uuid5(TEMPLATE_NS, content_hash.hex())
+
+
+def declaration_uid(declared_in: UUID, label: str, occurrence: int = 0) -> UUID:
+    """Return the id of the ``occurrence``-th template declared as ``label`` in ``declared_in``.
+
+    Authors may repeat a label among siblings (the compiler reports it); each
+    repetition is its own declaration, so the address counts them.
+    """
+    return uuid5(declared_in, label if occurrence == 0 else f"{label}\x00{occurrence}")
 
 
 class _ScopeExpansionLimitError(ValueError):
@@ -193,41 +201,54 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
     # Excluded from pydantic model_dump; generic unstructurable recursion handles payload.
     admission_scope: str | None = None
     # Optional target-context scope gate for provisioning admission.
-    _content_hash: Hash | None = PrivateAttr(None)
+    declared_in: UUID | None = None
+    # The declaration this template is a member of (``TEMPLATE_NS`` for a root
+    # group); ``None`` for a definition placed in no hierarchy.
 
     @model_validator(mode="after")
-    def _uid_from_content(self) -> Self:
-        # A template is a shape: its id is its content, always.
+    def _uid_from_identity(self) -> Self:
+        # A declaration's id is its place, assigned when it joins its group
+        # (see ``TemplateGroup.add_member``) and persisted with it. A
+        # definition's id is its content, so a supplied one must match.
+        supplied = "uid" in self.model_fields_set
+        if self.declared_in is not None:
+            if not supplied:
+                self.__dict__["uid"] = declaration_uid(self.declared_in, self.get_label())
+            return self
         uid = template_uid(self.content_hash())
-        if "uid" in self.model_fields_set and self.uid != uid:
+        if supplied and self.uid != uid:
             raise ValueError(
-                f"Template uid {self.uid} is not its content id {uid}; "
-                "a template's uid is derived from its content and cannot be supplied"
+                f"Template uid {self.uid} is not its content id {uid}; a definition's uid "
+                "is derived from its content and cannot be supplied"
             )
         self.__dict__["uid"] = uid
         return self
+
+    def revise(self, **payload_updates) -> Self:
+        """Return this template with a revised payload and its id re-derived.
+
+        Templates are shapes: revise one by replacement, not by mutating its
+        payload in place. A definition gets a new id; a declaration keeps its id
+        and carries a new ``content_hash``.
+        """
+        data = self.unstructure()
+        data.pop("uid")
+        data["payload"] = self.payload.evolve(**payload_updates)
+        return self.structure(data)
 
     def get_label(self):
         """Return template label, falling back to a payload-derived label."""
         return self.label or f"from-{self.payload.get_label()}"
 
     def get_hashable_content(self):
-        """Use the template's name and generic payload data as its content."""
+        """Use generic payload data as content; where it is declared is not content."""
         payload = self.payload.unstructure()
         for f in NONGENERIC_FIELDS:
             payload.pop(f, None)
         return {
-            "label": self.label,
             "payload": payload,
             "admission_scope": self.admission_scope,
         }
-
-    @is_identifier
-    def content_hash(self) -> Hash:
-        """Return the content hash, computed once: templates are frozen shapes."""
-        if self._content_hash is None:
-            self._content_hash = super().content_hash()
-        return self._content_hash
 
     @classmethod
     def from_entity(cls, entity: Entity):
@@ -289,7 +310,8 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
                 )
         if not preserve_uid:
             updates.setdefault('uid', uuid4())  # create a new uid if not provided
-            updates['templ_hash'] = self.content_hash()  # indicate origin
+            updates['templ_id'] = self.uid  # which template made it
+            updates['templ_hash'] = self.content_hash()  # which revision of it
         else:
             updates.pop('uid', None)  # exact copy, discard any override uid
         return self.payload.evolve(**updates)
@@ -436,6 +458,53 @@ class TemplateGroup(EntityTemplate, HierarchicalGroup):
     # inject member defaults into members when structuring from payload, and exclude
     # matching values from members when they are unstructured as payloads.
 
+    @model_validator(mode="before")
+    @classmethod
+    def _root_declaration(cls, data: Any) -> Any:
+        # A group is a declaration; until it joins a parent it is a root.
+        if isinstance(data, dict) and data.get("declared_in") is None:
+            data = {**data, "declared_in": TEMPLATE_NS}
+        return data
+
+    def get_hashable_content(self):
+        """A group's shape includes its members' shapes, in order."""
+        return {
+            **super().get_hashable_content(),
+            "members": [member.content_hash() for member in self.members()],
+        }
+
+    def add_member(self, item: EntityTemplate) -> None:
+        """Add ``item`` as a declaration in this group, re-keying its subtree."""
+        if item.parent is not None:
+            item.parent.remove_child(item)
+        label = item.get_label()
+        occurrence = sum(1 for member in self.members() if member.get_label() == label)
+        self._declare(item, self.uid, occurrence)
+        super().add_member(item)
+
+    @staticmethod
+    def _declare(item: EntityTemplate, declared_in: UUID, occurrence: int) -> None:
+        uid = declaration_uid(declared_in, item.get_label(), occurrence)
+        children = list(item.members()) if isinstance(item, TemplateGroup) else []
+        if uid != item.uid:
+            registry = item.registry
+            if registry.members.get(uid, item) is not item:
+                raise ValueError(
+                    f"Two templates are declared as {item.get_label()!r} in {declared_in}"
+                )
+            registry.members.pop(item.uid, None)
+            item.__dict__["uid"] = uid
+            registry.members[uid] = item
+        item.__dict__["declared_in"] = declared_in
+        item.model_fields_set.add("declared_in")
+        if children:
+            seen: dict[str, int] = {}
+            for child in children:
+                label = child.get_label()
+                TemplateGroup._declare(child, uid, seen.get(label, 0))
+                seen[label] = seen.get(label, 0) + 1
+            item.member_ids[:] = [child.uid for child in children]
+
     @classmethod
     def compile(cls, data: UnstructuredData, _ctx=None) -> Iterator[EntityTemplate]:
         """Flatten a tree-ir payload into flat templates.
@@ -447,30 +516,43 @@ class TemplateGroup(EntityTemplate, HierarchicalGroup):
         direct root template for a payload subtree. Parent calls `child_id = yield from ...`.
         """
 
-        def _flatten(subtree: UnstructuredData) -> Iterator[EntityTemplate]:
+        def _declared(templ: EntityTemplate, declared_in: UUID | None, occurrence: int):
+            if declared_in is not None and occurrence:
+                templ.__dict__["uid"] = declaration_uid(declared_in, templ.get_label(), occurrence)
+            return templ
+
+        def _flatten(
+            subtree: UnstructuredData, declared_in: UUID | None, occurrence: int = 0,
+        ) -> Iterator[EntityTemplate]:
             subtree = dict(subtree)
             members = subtree.pop('members', None)
 
             # If this node has members, it is a TemplateGroup.
             if members is not None:
-                member_ids: list[Any] = []
-                for child in members or []:
-                    child_id = yield from _flatten(child)
-                    member_ids.append(child_id)
-
                 # IMPORTANT: `member_ids` belong to the TemplateGroup record (HierarchicalGroup),
-                # not the payload. Payload stays "near-native".
-                group = cls.structure({'payload': subtree, 'member_ids': member_ids}, _ctx=_ctx)
+                # not the payload. Payload stays "near-native". Members are declared in
+                # the group, so the group's id comes first.
+                group = _declared(cls.structure(
+                    {'payload': subtree, 'declared_in': declared_in}, _ctx=_ctx,
+                ), declared_in, occurrence)
+                seen: dict[Any, int] = {}
+                for child in members or []:
+                    label = child.get('label')
+                    child_id = yield from _flatten(child, group.uid, seen.get(label, 0))
+                    seen[label] = seen.get(label, 0) + 1
+                    group.member_ids.append(child_id)
                 yield group
                 return group.uid
 
             # Otherwise this node is a plain EntityTemplate.
-            templ = EntityTemplate.structure({'payload': subtree}, _ctx=_ctx)
+            templ = _declared(EntityTemplate.structure(
+                {'payload': subtree, 'declared_in': declared_in}, _ctx=_ctx,
+            ), declared_in, occurrence)
             yield templ
             return templ.uid
 
         # Delegate to the nested generator.
-        yield from _flatten(data)
+        yield from _flatten(data, None)
 
     def decompile(self, generify: bool = True) -> UnstructuredData:
         """Decompile this group and recursively inline child member script entries."""

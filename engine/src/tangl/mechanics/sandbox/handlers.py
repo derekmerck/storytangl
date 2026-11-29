@@ -2514,10 +2514,8 @@ def declare_sandbox_wait(*, caller, ctx, **_kw):
             or declaration.payload != payload
             or declaration.ui_hints != hints
         ):
-            offer.action_template = EntityTemplate[Action](
-                payload=declaration.evolve(
-                    text=wait_text, payload=payload, ui_hints=hints, availability=availability,
-                ),
+            offer.action_template = offer.action_template.revise(
+                text=wait_text, payload=payload, ui_hints=hints, availability=availability,
             )
     return None
 

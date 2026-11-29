@@ -8,7 +8,6 @@ from pydantic import Field, PrivateAttr, model_validator
 
 from tangl.core import Entity, EntityTemplate, Selector, TemplateRegistry
 from tangl.core.bases import HasState
-from tangl.core.template import template_uid
 from tangl.presentation.dispatch import presentation_dispatch
 from tangl.vm import TraversableGraph
 
@@ -226,10 +225,10 @@ class StoryGraph(TraversableGraph, HasState):
         return None
 
     def template_for(self, entity: Entity) -> EntityTemplate | None:
-        """Return the template ``entity`` was made from; its ``templ_hash`` names the id."""
-        if entity.templ_hash is None:
+        """Return the template ``entity`` was made from, by its persisted ``templ_id``."""
+        if entity.templ_id is None:
             return None
-        return self.find_template(template_uid(entity.templ_hash))
+        return self.find_template(entity.templ_id)
 
     def is_runtime_wired_node(self, node: Any) -> bool:
         """Return whether runtime topology has already been wired for ``node``."""

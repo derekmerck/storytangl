@@ -455,18 +455,32 @@ Prototypes for node creation — authored once, materialized many times.
 metadata and a `payload: Entity` (the prototype). Materialization clones the payload
 and applies overrides. This separates "what kind of thing to create" from "how to create it."
 
-**A template's id is its content.** A template is a shape, so its uid is always
-`uuid5(TEMPLATE_NS, content_hash)` (`template_uid`); a supplied uid that differs
-is rejected, and structuring persisted data re-derives and checks it. The content
-is the template's own label and its payload without instance fields (`uid`,
-`seq`): recompiling an unchanged script reproduces every id, and identical
-declarations share one. A template's place never enters its id: where a
-declaration is used is supplied at runtime by the entity or edge made from it.
-Content never names another template by uid, so editing one template changes
-no other template's id. Templates are frozen, so the hash is computed once.
-A materialized entity's `templ_hash` therefore names its template's id.
-`Snapshot` keeps the payload uid in its content, since that uid is what it
-recreates.
+**Declaration and definition ids** (#692). A template answers two identity
+questions, and its uid answers the one that fits where it lives:
+
+- A **declaration** is a template registered as a member of a `TemplateGroup`:
+  where it was authored, and so where it is admissible. Its uid is
+  `declaration_uid(declared_in, label)`, which is `uuid5(parent declaration id, label)`;
+  a repeated sibling label adds its occurrence. A root group is declared under
+  `TEMPLATE_NS`. `add_member` assigns the id (re-keying the subtree) and records
+  `declared_in`, so the single-parent rule applies to declarations and is correct.
+- A **definition** is a template placed in no hierarchy, such as the Action
+  templates inside a `BlockTemplate` or a runtime offer's template. Its uid is
+  `uuid5(TEMPLATE_NS, content_hash)` (`template_uid`). A supplied uid that differs
+  is rejected, so a stale id fails at the constructor-form boundary.
+
+`content_hash` is a template's shape: its payload without instance fields
+(`uid`, `seq`) and, for a group, its members' hashes in order. Where it is
+declared is not part of it, so two identical declarations under different parents
+are two declarations of one definition. The hash is computed when asked, never
+cached, so it is always the revision check. Templates are shapes: change one with
+`revise()`, which re-derives its id (a definition gets a new id, a declaration keeps
+its place), not by mutating its payload in place. Neither id names another template
+by its content, so editing one template changes no other template's id.
+
+A materialized entity persists `templ_id` (its template's uid) and `templ_hash`
+(the revision it was made from). `Snapshot` keeps the payload uid in its content,
+since that uid is what it recreates.
 
 **TemplateRegistry is the world's script.** The full ordered set of templates available
 during a story session. Provisioners receive it in scoped chunks (closest template scope

@@ -590,6 +590,7 @@ class UpdateCloneProvisioner:
             uid=_next_provision_uid(_ctx=_ctx),
             **dict(updates),
         )
+        clone.templ_id = reference.templ_id
         clone.templ_hash = reference.templ_hash
         return clone
 

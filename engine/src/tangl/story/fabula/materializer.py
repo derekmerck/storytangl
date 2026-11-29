@@ -350,7 +350,7 @@ class StoryMaterializer:
                     has_payload_kind=GraphItem, has_identifier=scene.owner_ref,
                 )))
                 owners = [owner for template in templates for owner in state.graph.find_all(Selector(
-                    has_kind=GraphItem, templ_hash=template.content_hash(),
+                    has_kind=GraphItem, templ_id=template.uid,
                 ))]
                 if ".roles." in scene.owner_ref:
                     scene_label, role_label = scene.owner_ref.rsplit(".roles.", 1)
@@ -359,7 +359,7 @@ class StoryMaterializer:
                     ))
                     for template in declaring_templates:
                         for declaring_scene in state.graph.find_all(Selector(
-                            has_kind=Scene, templ_hash=template.content_hash(),
+                            has_kind=Scene, templ_id=template.uid,
                         )):
                             owners.extend(declaring_scene.edges_out(Selector(
                                 has_kind=Role, label=role_label,
@@ -565,9 +565,9 @@ class StoryMaterializer:
         template = self._find_template_for_path(graph=graph, reference=reference)
         if isinstance(template, EntityTemplate):
             selector = (
-                Selector(has_kind=kind, templ_hash=template.content_hash())
+                Selector(has_kind=kind, templ_id=template.uid)
                 if kind is not None
-                else Selector(templ_hash=template.content_hash())
+                else Selector(templ_id=template.uid)
             )
             found = graph.find_one(selector)
             if isinstance(found, GraphItem):

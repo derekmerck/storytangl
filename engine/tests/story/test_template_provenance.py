@@ -55,18 +55,19 @@ def test_restore_against_recompiled_world_finds_every_template_by_id(monkeypatch
     assert set(recompiled.keys()) == set(world.templates.keys())
     monkeypatch.setitem(world.__dict__, "templates", recompiled)
 
-    def no_hashing(self):
-        pytest.fail("restore or realization hashed a template")
+    def no_template_work(*_args, **_kwargs):
+        pytest.fail("restore hashed or scanned templates")
 
     with monkeypatch.context() as patch:
-        patch.setattr(EntityTemplate, "get_hashable_content", no_hashing)
+        # Restore is one id lookup per entity: no hashing, no registry scans.
+        patch.setattr(EntityTemplate, "get_hashable_content", no_template_work)
+        patch.setattr(TemplateRegistry, "find_all", no_template_work)
         restored = Ledger.structure(Json.deserialize(saved))
         graph = restored.graph
         found = {uid: graph.template_for(graph.get(uid)) for uid in expected}
-        # Realizing a block from a compiled template does not rehash it either.
-        restored.resolve_choice(_action(graph, "Go").uid)
-        restored.resolve_choice(_action(graph, "Onward").uid)
     assert all(found[uid] is recompiled.get(template_id) for uid, template_id in expected.items())
+    restored.resolve_choice(_action(graph, "Go").uid)
+    restored.resolve_choice(_action(graph, "Onward").uid)
     assert restored.cursor.label == "room"
 
 
@@ -169,3 +170,31 @@ def test_unchanged_service_choices_do_no_template_work(tmp_path: Path, monkeypat
                       if isinstance(fragment, ChoiceFragment) and fragment.available)
         envelope = service.resolve_choice(user_id=user, request=DirectEdgeRequest(edge_id=choice.edge_id))
     assert counts == [0, 0, 0]
+
+
+def test_identical_declarations_in_two_scenes_stay_two_declarations() -> None:
+    hub = {"content": "Hub", "actions": [{"text": "Go", "successor": "y"}]}
+    script = {"label": "two_declarations", "metadata": {"start_at": "a.x"}, "scenes": {
+        "a": {"blocks": {"x": hub, "y": {"content": "A-Y",
+                                         "actions": [{"text": "Cross", "successor": "b.x"}]}}},
+        "b": {"blocks": {"x": hub, "y": {"content": "B-Y"}}},
+    }}
+    _, template = _block_templates(script)
+    a_x, b_x = template("a.x"), template("b.x")
+    assert a_x.content_hash() == b_x.content_hash()  # one definition
+    assert a_x.uid != b_x.uid  # two declarations
+    assert (a_x.parent.label, b_x.parent.label) == ("a", "b")
+
+    world = World.from_script_data(script_data=script)
+    for mode in (InitMode.EAGER, InitMode.LAZY):
+        graph = world.create_story(f"s_{mode.value}", init_mode=mode).graph
+        ledger = Ledger.from_graph(graph)
+        trail = []
+        for text in ("Go", "Cross", "Go"):
+            action = next(edge for edge in ledger.cursor.edges_out(Selector(has_kind=Action))
+                          if edge.text == text)
+            ledger.resolve_choice(action.uid)
+            trail.append(ledger.cursor.content)
+        assert trail == ["A-Y", "Hub", "B-Y"], mode
+        for block in graph.find_all(Selector(has_kind=Block, label="x")):
+            assert graph.template_for(block).parent.label == block.parent.label

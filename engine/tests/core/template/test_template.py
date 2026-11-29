@@ -235,7 +235,7 @@ class TestEntityTemplateCompileDecompileSerialization:
         named = EntityTemplate(label="castle.scene-a", payload=Scene(label="scene-a"))
         assert templ.payload.uid != twin.payload.uid
         assert templ.uid == twin.uid == template_uid(templ.content_hash())
-        assert named.uid != templ.uid
+        assert named.uid == templ.uid  # a definition's name is not its shape
 
     def test_uid_cannot_be_supplied(self) -> None:
         templ = EntityTemplate(payload=Scene(label="scene-a"))
@@ -326,3 +326,75 @@ class TestTemplateGroupAndRegistry:
     def test_template_group_member_defaults_field(self) -> None:
         grp = TemplateGroup(payload=Scene(label="group"), member_defaults={"kind": Scene})
         assert grp.member_defaults == {"kind": Scene}
+
+
+class TestDeclarationAndDefinitionIds:
+    """Hierarchy members are declarations (placed); everything else is a definition."""
+
+    @staticmethod
+    def _rooms(left_child: str, right_child: str) -> list[dict]:
+        return [
+            {"label": "left", "members": [
+                {"label": "room", "members": [{"label": left_child}]}]},
+            {"label": "right", "members": [
+                {"label": "room", "members": [{"label": right_child}]}]},
+        ]
+
+    def test_groups_with_different_children_both_survive(self) -> None:
+        script = self._rooms("left-only", "right-only")
+        registry = TemplateRegistry.compile(script)
+        rooms = [t for t in registry.values() if t.payload.label == "room"]
+        assert len(rooms) == 2
+        assert rooms[0].content_hash() != rooms[1].content_hash()
+        assert registry.decompile_all() == script
+
+    def test_identical_declarations_both_survive_under_their_own_parents(self) -> None:
+        script = self._rooms("bed", "bed")
+        registry = TemplateRegistry.compile(script)
+        rooms = [t for t in registry.values() if t.payload.label == "room"]
+        assert len(rooms) == 2 and rooms[0].uid != rooms[1].uid
+        assert rooms[0].content_hash() == rooms[1].content_hash()
+        assert {room.parent.payload.label for room in rooms} == {"left", "right"}
+        assert registry.decompile_all() == script
+        recompiled = TemplateRegistry.compile(script)
+        assert set(recompiled.keys()) == set(registry.keys())
+
+    def test_add_child_declares_the_subtree_in_its_parent(self) -> None:
+        registry = TemplateRegistry()
+        left = TemplateGroup(label="left", payload=Scene(label="left"), registry=registry)
+        right = TemplateGroup(label="right", payload=Scene(label="right"), registry=registry)
+        rooms = []
+        for parent in (left, right):
+            room = TemplateGroup(label="room", payload=Scene(label="room"), registry=registry)
+            bed = EntityTemplate(label="bed", payload=Block(label="bed"), registry=registry)
+            room.add_child(bed)
+            parent.add_child(room)  # re-keys room and bed under their place
+            rooms.append(room)
+        assert len(registry) == 6
+        assert rooms[0].uid != rooms[1].uid
+        assert [room.parent for room in rooms] == [left, right]
+        assert all(registry.get(room.member_ids[0]).declared_in == room.uid for room in rooms)
+        restored = TemplateRegistry.structure(registry.unstructure())
+        assert set(restored.keys()) == set(registry.keys())
+
+    def test_definition_is_replaced_not_mutated(self) -> None:
+        template = EntityTemplate(payload=Block(label="room", content="Before"))
+        before = template.uid
+        revised = template.revise(content="After")
+        assert template.payload.content == "Before" and template.uid == before
+        assert revised.uid == template_uid(revised.content_hash()) != before
+        assert EntityTemplate.structure(revised.unstructure()).uid == revised.uid
+        assert revised.materialize().content == "After"
+
+        template.payload.content = "Mutated"  # unsupported: the id no longer matches
+        assert template_uid(template.content_hash()) != template.uid
+        with pytest.raises(ValueError, match="content id"):
+            EntityTemplate.structure(template.unstructure())
+
+    def test_declaration_revision_keeps_its_place(self) -> None:
+        registry = TemplateRegistry()
+        root = TemplateGroup(label="root", payload=Scene(label="root"), registry=registry)
+        room = EntityTemplate(label="room", payload=Block(label="room"), registry=registry)
+        root.add_child(room)
+        revised = room.revise(content="After")
+        assert revised.uid == room.uid and revised.content_hash() != room.content_hash()
