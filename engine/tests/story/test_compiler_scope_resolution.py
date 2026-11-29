@@ -28,7 +28,7 @@ from tangl.core import EntityTemplate, Selector, TemplateRegistry
 from tangl.core.template import TemplateGroup
 from tangl.story import InitMode, World
 from tangl.story.concepts import Actor
-from tangl.story.episode import Block, Scene
+from tangl.story.episode import Action, Block, Scene
 from tangl.story.fabula import StoryCompiler, StoryMaterializer
 from tangl.story.fabula.script_manager import ScriptManager
 from tangl.story.story_graph import StoryGraph
@@ -100,11 +100,9 @@ class TestScriptManager38ScopeGroups:
             for item in groups[0]
         }
         # The cursor's own template (intro.start) should lead
-        own_tmpl_uid = graph.template_by_entity_id.get(cursor.uid)
-        registry = graph.template_registry
-        own_tmpl = registry.get(own_tmpl_uid) if own_tmpl_uid and registry is not None else None
-        if own_tmpl is not None:
-            assert own_tmpl.get_label() in first_group_labels or own_tmpl in groups[0]
+        own_tmpl = graph.template_for(cursor)
+        assert own_tmpl is not None
+        assert own_tmpl.get_label() in first_group_labels
 
     def test_all_registry_templates_appear_in_some_group(self) -> None:
         _, result = _world_and_graph()
@@ -126,7 +124,7 @@ class TestScriptManager38ScopeGroups:
         _, result = _world_and_graph()
         graph = result.graph
         cursor = graph.get(graph.initial_cursor_id)
-        lineage = graph.template_lineage_by_entity_id.get(cursor.uid, [])
+        lineage = [template.uid for template in graph.template_for(cursor).ancestors]
 
         groups = graph.get_template_scope_groups(cursor)
         group_heads = [
@@ -371,6 +369,12 @@ class TestCompilerCanonicalSuccessorPolicy:
         assert block_templ.action_specs["actions"]
         return block_templ.action_specs["actions"][0]
 
+    @staticmethod
+    def _first_wired_action(script: dict, *, block_label: str) -> Action:
+        graph = World.from_script_data(script_data=script).create_story("wired").graph
+        block = graph.find_one(Selector(has_kind=Block, label=block_label))
+        return next(block.edges_out(Selector(has_kind=Action)))
+
     def test_bare_root_scene_successor_remains_bare_and_marks_absolute(self) -> None:
         script = {
             "label": "compiler_root_scene_ref",
@@ -399,7 +403,47 @@ class TestCompilerCanonicalSuccessorPolicy:
 
         assert action_spec["authored_successor_ref"] == "scene2"
         assert action_spec["successor_ref"] == "scene2"
-        assert action_spec["successor_is_absolute"] is True
+        assert action_spec["successor_is_absolute"] is False
+        action = self._first_wired_action(script, block_label="block1")
+        assert action.successor_ref == "scene2"
+        assert action.successor_is_absolute is True
+
+    def test_scene_named_like_its_world_keeps_the_world_root(self) -> None:
+        script = {
+            "label": "hub", "metadata": {"start_at": "other.start"},
+            "scenes": {
+                "other": {"blocks": {"start": {"content": "Other",
+                                               "actions": [{"text": "Go", "successor": "hub"}]}}},
+                "hub": {"blocks": {"start": {"content": "Hub"}}},
+            },
+        }
+        compiler = StoryCompiler()
+        bundle = compiler.compile(script)
+        registry = bundle.template_registry
+        roots = [t for t in registry.values() if t.parent is None]
+        assert [root.get_label() for root in roots] == ["hub"]
+        assert {child.get_label() for child in roots[0].members()} == {"other", "hub"}
+        assert set(compiler.decompile(bundle)["scenes"]) == {"other", "hub"}
+        recompiled = compiler.compile(compiler.decompile(bundle))
+        assert set(recompiled.template_registry.keys()) == set(registry.keys())
+
+    def test_reusable_scene_template_is_not_a_root_scene(self) -> None:
+        script = {
+            "label": "reusable_scene_not_root",
+            "metadata": {"start_at": "main.start"},
+            "templates": {"exit": {"kind": "Scene", "title": "Reusable exit"}},
+            "scenes": {"main": {"blocks": {
+                "start": {"content": "Start", "actions": [{"text": "Leave", "successor": "exit"}]},
+                "exit": {"content": "Main exit"},
+            }}},
+        }
+        bundle = StoryCompiler().compile(script)
+        assert bundle.template_registry.find_one(Selector(has_payload_kind=Scene, label="exit"))
+        assert bundle.root_scene_labels == ["main"]
+        action = self._first_wired_action(script, block_label="start")
+        assert action.successor_ref == "main.exit"
+        assert action.successor_is_absolute is False
+        assert action.successor.parent.label == "main"
 
     def test_bare_local_successor_reanchors_to_scene_and_marks_relative(self) -> None:
         script = {
@@ -424,8 +468,10 @@ class TestCompilerCanonicalSuccessorPolicy:
         action_spec = self._first_action_spec(script, block_id="scene1.block1")
 
         assert action_spec["authored_successor_ref"] == "block2"
-        assert action_spec["successor_ref"] == "scene1.block2"
-        assert action_spec["successor_is_absolute"] is False
+        assert action_spec["successor_ref"] == "block2"
+        action = self._first_wired_action(script, block_label="block1")
+        assert action.successor_ref == "scene1.block2"
+        assert action.successor_is_absolute is False
 
     def test_duplicate_root_scene_labels_record_compile_issue(self) -> None:
         script = {

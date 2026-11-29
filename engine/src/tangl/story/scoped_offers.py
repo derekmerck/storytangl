@@ -70,8 +70,17 @@ def _scoped_offers(receiver: Block, *, ctx: VmPhaseCtx) -> dict[UUID, ScopedActi
     return {offer.candidate.uid: offer.candidate for offer in offers}
 
 
-def _target(offer: ScopedActionOffer, receiver: Block) -> TraversableNode | None:
+def _declaration(offer: ScopedActionOffer, receiver: Block) -> Action:
+    """Return the offer's declaration with its successor placed at ``receiver``."""
+    from .fabula.materializer import place_action
+
     declaration = offer.action_template.payload
+    placed = place_action(declaration, receiver)
+    return declaration.model_copy(update=placed) if placed else declaration
+
+
+def _target(offer: ScopedActionOffer, receiver: Block) -> TraversableNode | None:
+    declaration = _declaration(offer, receiver)
     if declaration.successor_id is not None:
         return receiver.graph.get(declaration.successor_id)
     if declaration.successor_ref == "current":
@@ -149,7 +158,7 @@ def project_scoped_action_offers(
 
                 from .fabula.materializer import action_destination_requirement
 
-                requirement = action_destination_requirement(offer.action_template.payload)
+                requirement = action_destination_requirement(_declaration(offer, caller))
                 latent = Resolver.from_ctx(ctx).preview_requirement(requirement, _ctx=ctx).viable
             if ((action is not None and action.templ_hash != offer.action_template.content_hash())
                     or (target is not None and (action is None or action.successor_id != target.uid))
@@ -185,8 +194,8 @@ def project_scoped_action_offers(
     for offer_id, offer in offers.items():
         if offer_id not in actions:
             target = _target(offer, caller)
+            declaration = _declaration(offer, caller)
             if target is None:
-                declaration = offer.action_template.payload
                 if not declaration.successor_ref:
                     continue
                 from .fabula.materializer import action_destination_requirement
@@ -199,6 +208,8 @@ def project_scoped_action_offers(
                 uid=_next_provision_uid(_ctx=ctx),
                 predecessor_id=caller.uid,
                 successor_id=target.uid if target is not None else None,
+                successor_ref=declaration.successor_ref,
+                successor_is_absolute=declaration.successor_is_absolute,
                 offer_id=offer.uid,
             )
             caller.graph.add(action, _ctx=ctx)

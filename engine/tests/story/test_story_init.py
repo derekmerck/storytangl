@@ -633,9 +633,9 @@ def test_story_graph_template_lineage_is_nearest_first() -> None:
     cursor = graph.get(graph.initial_cursor_id)
     assert cursor is not None
 
-    lineage = graph.template_lineage_by_entity_id.get(cursor.uid, [])
-    assert lineage
-    assert lineage[0] == graph.template_by_entity_id[cursor.uid]
+    template = graph.template_for(cursor)
+    assert template is not None and template.payload.label == cursor.label
+    assert template.ancestors[0] is template and len(template.ancestors) > 1
 
 
 def test_scene_finalize_container_contract_is_idempotent() -> None:
@@ -668,11 +668,7 @@ def test_story_graph_template_scope_groups_follow_lineage_order() -> None:
     groups = graph.get_template_scope_groups(cursor)
     assert groups
 
-    lineage = [
-        templ_id
-        for templ_id in graph.template_lineage_by_entity_id.get(cursor.uid, [])
-        if graph.template_registry is not None and graph.template_registry.get(templ_id) is not None
-    ]
+    lineage = [template.uid for template in graph.template_for(cursor).ancestors]
     group_heads = [getattr(group[0], "uid", None) for group in groups if group]
     assert group_heads[: len(lineage)] == lineage
 

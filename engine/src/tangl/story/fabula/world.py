@@ -269,6 +269,7 @@ class World(TraversableGraphFactory):
     metadata: dict[str, Any] = Field(default_factory=dict)
     locals: dict[str, Any] = Field(default_factory=dict)
     entry_template_ids: list[str] = Field(default_factory=list)
+    root_scene_labels: list[str] = Field(default_factory=list)
     source_map: dict[str, Any] = Field(default_factory=dict)
     codec_state: dict[str, Any] = Field(default_factory=dict)
     codec_id: str | None = None
@@ -311,6 +312,7 @@ class World(TraversableGraphFactory):
                 "metadata": getattr(bundle, "metadata", None),
                 "locals": getattr(bundle, "locals", None),
                 "entry_template_ids": getattr(bundle, "entry_template_ids", None),
+                "root_scene_labels": getattr(bundle, "root_scene_labels", None),
                 "source_map": getattr(bundle, "source_map", None),
                 "codec_state": getattr(bundle, "codec_state", None),
                 "codec_id": getattr(bundle, "codec_id", None),
@@ -601,9 +603,8 @@ class World(TraversableGraphFactory):
         nodes: list[TraversableNode] = []
         seen_ids: set[UUID] = set()
         for template in entry_templates:
-            template_hash = template.content_hash()
             node = graph.find_one(
-                Selector(has_kind=TraversableNode, templ_hash=template_hash),
+                Selector(has_kind=TraversableNode, templ_id=template.uid),
             )
             if isinstance(node, TraversableNode) and node.uid not in seen_ids:
                 seen_ids.add(node.uid)
@@ -654,7 +655,6 @@ class World(TraversableGraphFactory):
                 template_groups=self._seed_template_groups(seed_entry_templates),
             )
 
-        graph.rebuild_template_lineage(self.templates)
         state = materializer.make_state(
             graph=graph,
             mode=init_mode,

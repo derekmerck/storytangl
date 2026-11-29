@@ -94,7 +94,7 @@ def test_wait_retains_replaces_and_retires_via_shared_offers(monkeypatch):
     replacement = _wait(road)
     assert replacement.uid != first.uid
     assert replacement.offer_id == offer.uid
-    assert offer.action_template.uid == template_uid
+    assert offer.action_template.uid != template_uid  # a revision is a new shape
     assert replacement.text == "Pause here"
     assert replacement.payload["sandbox_time_cost"]["duration"] == 3
     with pytest.raises(ValueError):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Iterator
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -16,6 +17,7 @@ from tangl.core.template import (
     Snapshot,
     TemplateGroup,
     TemplateRegistry,
+    template_uid,
 )
 
 from ..conftest import Block, Scene, SpecialScene
@@ -220,10 +222,26 @@ class TestEntityTemplateCompileDecompileSerialization:
         restored = EntityTemplate.structure(templ.unstructure())
         assert restored == templ
 
-    def test_content_hash_from_payload(self) -> None:
+    def test_content_hash_from_generic_payload(self) -> None:
         templ = EntityTemplate(payload=Scene(label="scene-a"))
-        assert templ.get_hashable_content()["payload"] == templ.payload.unstructure()
+        payload = templ.payload.unstructure()
+        payload.pop("uid")
+        assert templ.get_hashable_content()["payload"] == payload
         assert templ.get_hashable_content()["admission_scope"] is None
+
+    def test_uid_is_content_id(self) -> None:
+        templ = EntityTemplate(payload=Scene(label="scene-a"))
+        twin = EntityTemplate(payload=Scene(label="scene-a"))
+        named = EntityTemplate(label="castle.scene-a", payload=Scene(label="scene-a"))
+        assert templ.payload.uid != twin.payload.uid
+        assert templ.uid == twin.uid == template_uid(templ.content_hash())
+        assert named.uid == templ.uid  # a definition's name is not its shape
+
+    def test_uid_cannot_be_supplied(self) -> None:
+        templ = EntityTemplate(payload=Scene(label="scene-a"))
+        assert EntityTemplate.structure(templ.unstructure()).uid == templ.uid
+        with pytest.raises(ValueError, match="content id"):
+            EntityTemplate(uid=uuid4(), payload=Scene(label="scene-a"))
 
     def test_content_hash_includes_admission_scope(self) -> None:
         plain = EntityTemplate(payload=Scene(label="scene-a"), admission_scope=None)
@@ -308,3 +326,155 @@ class TestTemplateGroupAndRegistry:
     def test_template_group_member_defaults_field(self) -> None:
         grp = TemplateGroup(payload=Scene(label="group"), member_defaults={"kind": Scene})
         assert grp.member_defaults == {"kind": Scene}
+
+
+class TestDeclarationAndDefinitionIds:
+    """Hierarchy members are declarations (placed); everything else is a definition."""
+
+    @staticmethod
+    def _rooms(left_child: str, right_child: str) -> list[dict]:
+        return [
+            {"label": "left", "members": [
+                {"label": "room", "members": [{"label": left_child}]}]},
+            {"label": "right", "members": [
+                {"label": "room", "members": [{"label": right_child}]}]},
+        ]
+
+    def test_groups_with_different_children_both_survive(self) -> None:
+        script = self._rooms("left-only", "right-only")
+        registry = TemplateRegistry.compile(script)
+        rooms = [t for t in registry.values() if t.payload.label == "room"]
+        assert len(rooms) == 2
+        assert rooms[0].content_hash() != rooms[1].content_hash()
+        assert registry.decompile_all() == script
+
+    def test_identical_declarations_both_survive_under_their_own_parents(self) -> None:
+        script = self._rooms("bed", "bed")
+        registry = TemplateRegistry.compile(script)
+        rooms = [t for t in registry.values() if t.payload.label == "room"]
+        assert len(rooms) == 2 and rooms[0].uid != rooms[1].uid
+        assert rooms[0].content_hash() == rooms[1].content_hash()
+        assert {room.parent.payload.label for room in rooms} == {"left", "right"}
+        assert registry.decompile_all() == script
+        recompiled = TemplateRegistry.compile(script)
+        assert set(recompiled.keys()) == set(registry.keys())
+
+    def test_declare_registers_members_with_their_final_ids(self) -> None:
+        registry = TemplateRegistry()
+        left = TemplateGroup(label="left", payload=Scene(label="left"), registry=registry)
+        right = TemplateGroup(label="right", payload=Scene(label="right"), registry=registry)
+        registered = []
+        real_add = TemplateRegistry.add
+
+        def watched(self, value, _ctx=None):
+            registered.append(value.uid)
+            real_add(self, value, _ctx=_ctx)
+
+        rooms = []
+        TemplateRegistry.add = watched
+        try:
+            for parent in (left, right):
+                room = parent.declare(TemplateGroup, label="room", payload=Scene(label="room"))
+                room.declare(label="bed", payload=Block(label="bed"))
+                rooms.append(room)
+        finally:
+            TemplateRegistry.add = real_add
+        assert len(registry) == 6 and set(registered) <= set(registry.keys())
+        assert rooms[0].uid != rooms[1].uid
+        assert [room.parent for room in rooms] == [left, right]
+        assert all(registry.get(room.member_ids[0]).declared_in == room.uid for room in rooms)
+        restored = TemplateRegistry.structure(registry.unstructure())
+        assert set(restored.keys()) == set(registry.keys())
+
+    def test_revising_a_repeated_declaration_keeps_its_occurrence(self) -> None:
+        registry = TemplateRegistry.compile([
+            {"label": "house", "members": [{"label": "room"}, {"label": "room"}]},
+        ])
+        house = next(t for t in registry.values() if t.payload.label == "house")
+        first, second = house.members()
+        assert first.uid != second.uid
+        registry.add(second.revise(tags={"edited"}))
+        assert [t.uid for t in house.members()] == [first.uid, second.uid]
+        assert registry.get(first.uid) is first
+        assert registry.get(second.uid).payload.tags == {"edited"}
+
+    def test_names_registered_for_one_definition_stay_two_declarations(self) -> None:
+        registry = TemplateRegistry(label="shared")
+        left = EntityTemplate(label="left", payload=Block(label="room"), registry=registry)
+        right = EntityTemplate(label="right", payload=Block(label="room"), registry=registry)
+        assert registry.find_one(Selector(label="left")) is left
+        assert registry.find_one(Selector(label="right")) is right
+        assert left.content_hash() == right.content_hash()  # one definition
+        assert left.uid != right.uid  # two declarations
+
+    def test_registry_refuses_to_lose_a_differently_named_template(self) -> None:
+        registry = TemplateRegistry()
+        left = EntityTemplate(label="left", payload=Block(label="room"))
+        right = EntityTemplate(label="right", payload=Block(label="room"))
+        registry.add(left)
+        with pytest.raises(ValueError, match="would lose"):
+            registry.add(right)
+        assert registry.get(left.uid) is left
+
+    def test_definition_is_replaced_not_mutated(self) -> None:
+        template = EntityTemplate(payload=Block(label="room", content="Before"))
+        before = template.uid
+        revised = template.revise(content="After")
+        assert template.payload.content == "Before" and template.uid == before
+        assert revised.uid == template_uid(revised.content_hash()) != before
+        assert EntityTemplate.structure(revised.unstructure()).uid == revised.uid
+        assert revised.materialize().content == "After"
+
+        template.payload.content = "Mutated"  # unsupported: the id no longer matches
+        assert template_uid(template.content_hash()) != template.uid
+        with pytest.raises(ValueError, match="content id"):
+            EntityTemplate.structure(template.unstructure())
+
+    def test_declaration_revision_keeps_its_place(self) -> None:
+        registry = TemplateRegistry()
+        root = TemplateGroup(label="root", payload=Scene(label="root"), registry=registry)
+        room = EntityTemplate(label="room", payload=Block(label="room"), registry=registry)
+        root.add_child(room)
+        revised = room.revise(content="After")
+        assert revised.uid == room.uid and revised.content_hash() != room.content_hash()
+
+    def test_ids_never_cycle(self) -> None:
+        """Hashes derive upward and declaration ids downward, so a child edit stays local."""
+        registry = TemplateRegistry.compile([
+            {"label": "house", "members": [
+                {"label": "room"},
+                {"label": "hall"},
+                {"label": "wing", "members": [{"label": "bed"}]},
+            ]},
+        ])
+        house = next(t for t in registry.values() if t.payload.label == "house")
+        room, hall, wing = house.members()
+        before = {t.uid: t.content_hash() for t in registry.values()}
+        ids = set(registry.keys())
+
+        registry.add(room.revise(tags={"edited"}))  # replace one declaration
+
+        assert set(registry.keys()) == ids  # no id moved, the parent's included
+        assert house.content_hash() != before[house.uid]  # the parent's shape did
+        assert all(t.content_hash() == before[t.uid] for t in (hall, wing, *wing.members()))
+        assert "declared_in" not in str(room.get_hashable_content())
+
+    def test_repeated_top_level_roots_both_survive_with_a_warning(self, caplog) -> None:
+        script = [{"label": "root", "members": [{"label": "left"}]},
+                  {"label": "root", "members": [{"label": "right"}]}]
+        with caplog.at_level("WARNING", logger="tangl.core.template"):
+            registry = TemplateRegistry.compile(script)
+        assert "share labels ['root']" in caplog.text
+        assert registry.decompile_all() == script
+
+    def test_redeclaring_a_removed_label_never_replaces_a_survivor(self) -> None:
+        registry = TemplateRegistry()
+        house = TemplateGroup(label="house", payload=Scene(label="house"), registry=registry)
+        first = house.declare(label="room", payload=Block(label="room"))
+        second = house.declare(label="room", payload=Block(label="room"))
+        house.remove_child(first)
+        registry.remove(first.uid)
+        third = house.declare(label="room", payload=Block(label="room"))
+        assert registry.get(second.uid) is second
+        assert third.uid == first.uid  # the freed slot: a declaration is its place
+        assert [m.uid for m in house.members()] == [second.uid, third.uid]

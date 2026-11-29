@@ -18,15 +18,16 @@ Notes
 """
 from __future__ import annotations
 
+from collections.abc import Container
 from typing import Optional, Iterator, TypeVar, Generic, Type, Self, Any
-from uuid import uuid4
+from uuid import UUID, uuid4, uuid5
 import logging
 from fnmatch import fnmatch
 import re
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
-from tangl.type_hints import UnstructuredData, Identifier
+from tangl.type_hints import Hash, UnstructuredData, Identifier
 from .entity import Entity
 from .selector import Selector
 from .registry import Registry, HierarchicalGroup, RegistryAware
@@ -40,6 +41,41 @@ ET = TypeVar("ET", bound=Entity)
 NONGENERIC_FIELDS = {'uid', 'seq'}  # discarded when decompiling to script
 _BRACE_RE = re.compile(r"\{([^{}]+)\}")
 MAX_SCOPE_BRACE_EXPANSIONS = 256
+TEMPLATE_NS = UUID("6d1f3c52-5c0e-5b8f-9a51-7a0c2e4b8d13")
+
+
+def template_uid(content_hash: Hash) -> UUID:
+    """Return the definition id of the template whose content hashes to ``content_hash``."""
+    return uuid5(TEMPLATE_NS, content_hash.hex())
+
+
+def registry_namespace(registry: Registry) -> UUID:
+    """Return the root declaration id for templates registered by name in ``registry``."""
+    return uuid5(TEMPLATE_NS, registry.label) if registry.label else TEMPLATE_NS
+
+
+def allocate_declaration_uid(declared_in: UUID, label: str, taken: Container[UUID]) -> UUID:
+    """Allocate a fresh declaration of ``label`` in ``declared_in``.
+
+    Every fresh declaration takes the lowest occurrence whose id is not in
+    ``taken`` (the registry, or what a compile has allocated so far): this is
+    the only allocator. A declaration is its place, so a slot freed by removal
+    is reused by the next declaration of that label there; ``templ_hash`` still
+    tells a revision apart. Replacing a live declaration is ``revise()`` only.
+    """
+    occurrence = 0
+    while (uid := declaration_uid(declared_in, label, occurrence)) in taken:
+        occurrence += 1
+    return uid
+
+
+def declaration_uid(declared_in: UUID, label: str, occurrence: int = 0) -> UUID:
+    """Return the id of the ``occurrence``-th template declared as ``label`` in ``declared_in``.
+
+    Authors may repeat a label among siblings (the compiler reports it); each
+    repetition is its own declaration, so the address counts them.
+    """
+    return uuid5(declared_in, label if occurrence == 0 else f"{label}\x00{occurrence}")
 
 
 class _ScopeExpansionLimitError(ValueError):
@@ -186,15 +222,68 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
     # Excluded from pydantic model_dump; generic unstructurable recursion handles payload.
     admission_scope: str | None = None
     # Optional target-context scope gate for provisioning admission.
+    declared_in: UUID | None = None
+    # Where this template is declared: its group, or the namespace of the registry
+    # it was registered in by name. ``None`` for a definition that is never
+    # registered by name (an Action template inside a Block, a runtime offer's).
+
+    def __init__(self, registry=None, **kwargs) -> None:
+        # Registered by name at construction: a fresh declaration in that
+        # registry, allocated its final id before it registers.
+        declare = registry is not None and kwargs.get("declared_in") is None and "uid" not in kwargs
+        if declare:
+            kwargs["declared_in"] = namespace = registry_namespace(registry)
+        super().__init__(**kwargs)
+        if declare:
+            self.__dict__["uid"] = allocate_declaration_uid(
+                namespace, self.get_label(), registry.members,
+            )
+        if registry is not None:
+            registry.add(self)
+
+    @model_validator(mode="after")
+    def _uid_from_identity(self) -> Self:
+        # A declaration's id is its place, fixed at construction (see
+        # ``TemplateGroup.declare``) and persisted with it. A definition's id
+        # is its content, so a supplied one must match.
+        supplied = "uid" in self.model_fields_set
+        if self.declared_in is not None:
+            if not supplied:
+                self.__dict__["uid"] = declaration_uid(self.declared_in, self.get_label())
+            return self
+        uid = template_uid(self.content_hash())
+        if supplied and self.uid != uid:
+            raise ValueError(
+                f"Template uid {self.uid} is not its content id {uid}; a definition's uid "
+                "is derived from its content and cannot be supplied"
+            )
+        self.__dict__["uid"] = uid
+        return self
+
+    def revise(self, **payload_updates) -> Self:
+        """Return this template with a revised payload and its id re-derived.
+
+        Templates are shapes: revise one by replacement, not by mutating its
+        payload in place. A definition gets a new id; a declaration keeps its id
+        and carries a new ``content_hash``.
+        """
+        data = self.unstructure()
+        if self.declared_in is None:
+            data.pop("uid")  # a definition's id is its content; a declaration keeps its place
+        data["payload"] = self.payload.evolve(**payload_updates)
+        return self.structure(data)
 
     def get_label(self):
         """Return template label, falling back to a payload-derived label."""
         return self.label or f"from-{self.payload.get_label()}"
 
     def get_hashable_content(self):
-        """Use payload constructor-form data as template content identity."""
+        """Use generic payload data as content; where it is declared is not content."""
+        payload = self.payload.unstructure()
+        for f in NONGENERIC_FIELDS:
+            payload.pop(f, None)
         return {
-            "payload": self.payload.unstructure(),
+            "payload": payload,
             "admission_scope": self.admission_scope,
         }
 
@@ -258,7 +347,8 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
                 )
         if not preserve_uid:
             updates.setdefault('uid', uuid4())  # create a new uid if not provided
-            updates['templ_hash'] = self.content_hash()  # indicate origin
+            updates['templ_id'] = self.uid  # which template made it
+            updates['templ_hash'] = self.content_hash()  # which revision of it
         else:
             updates.pop('uid', None)  # exact copy, discard any override uid
         return self.payload.evolve(**updates)
@@ -283,10 +373,17 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
         return data
 
     @classmethod
-    def compile(cls, data: UnstructuredData, _ctx=None) -> Self:
+    def compile(
+        cls, data: UnstructuredData, _ctx=None, declared_in: UUID | None = None,
+        taken: set[UUID] | None = None,
+    ) -> Self:
         """Compile author-facing payload script data into a template record."""
         # Convenience for `structure(payload=<unstructured entity>)`
-        return cls.structure({'payload': data}, _ctx=_ctx)
+        templ = cls.structure({'payload': data, 'declared_in': declared_in}, _ctx=_ctx)
+        if declared_in is not None and taken is not None:
+            templ.__dict__["uid"] = allocate_declaration_uid(declared_in, templ.get_label(), taken)
+            taken.add(templ.uid)
+        return templ
 
 class TemplateRegistry(Registry[EntityTemplate]):
     """Registry of templates with convenience materialization and authoring helpers.
@@ -309,6 +406,19 @@ class TemplateRegistry(Registry[EntityTemplate]):
         [<Entity:abc>, <Entity:def>]
     """
 
+    def add(self, value: EntityTemplate, _ctx=None) -> None:
+        """Register ``value``; a held id is replaced only by its own revision."""
+        existing = self.members.get(value.uid)
+        if existing is not None and existing is not value and (
+            existing.get_label() != value.get_label()
+            or existing.declared_in != value.declared_in
+        ):
+            raise ValueError(
+                f"Template {value.get_label()!r} has the same id as "
+                f"{existing.get_label()!r}; registering it would lose the other"
+            )
+        super().add(value, _ctx=_ctx)
+
     def materialize_one(self, selector: Selector = None, sort_key=None, update: dict = None) -> Optional[ET]:
         """Materialize the first matching template, or ``None`` when not found."""
         templ = self.find_one(selector=selector, sort_key=sort_key)
@@ -327,10 +437,16 @@ class TemplateRegistry(Registry[EntityTemplate]):
         """Compile top-level script list into a flat template registry."""
         # this is 'registry = compile(script)' when script is a list of top-level template groups.
         inst = cls(**kwargs)
+        namespace = registry_namespace(inst)
+        taken: set[UUID] = set()  # one allocation across every top-level item
+        labels = [item.get('label') for item in data]
+        if repeated := sorted({str(label) for label in labels if labels.count(label) > 1}):
+            logger.warning("Top-level templates share labels %s; each is its own declaration",
+                           repeated)
         for item in data:
             item = dict(item)
             factory = TemplateGroup if 'members' in item else EntityTemplate
-            template = factory.compile(data=item, _ctx=_ctx)
+            template = factory.compile(data=item, _ctx=_ctx, declared_in=namespace, taken=taken)
             if isinstance(template, Iterator):
                 # Factory may yield multiple items.
                 for t in template:
@@ -405,8 +521,40 @@ class TemplateGroup(EntityTemplate, HierarchicalGroup):
     # inject member defaults into members when structuring from payload, and exclude
     # matching values from members when they are unstructured as payloads.
 
+    @model_validator(mode="before")
     @classmethod
-    def compile(cls, data: UnstructuredData, _ctx=None) -> Iterator[EntityTemplate]:
+    def _root_declaration(cls, data: Any) -> Any:
+        # A group's content changes with its members, so it is always a
+        # declaration; one built without a parent or registry is its own root.
+        if isinstance(data, dict) and data.get("declared_in") is None:
+            data = {**data, "declared_in": TEMPLATE_NS}
+        return data
+
+    def get_hashable_content(self):
+        """A group's shape includes its members' shapes, in order."""
+        return {
+            **super().get_hashable_content(),
+            "members": [member.content_hash() for member in self.members()],
+        }
+
+    def declare(self, kind: type[EntityTemplate] | None = None, **kwargs) -> EntityTemplate:
+        """Construct a member declared in this group and register it with its final id.
+
+        The id comes from :func:`allocate_declaration_uid`.
+        """
+        item = (kind or EntityTemplate)(declared_in=self.uid, **kwargs)
+        item.__dict__["uid"] = allocate_declaration_uid(
+            self.uid, item.get_label(), self.registry.members,
+        )
+        self.registry.add(item)
+        self.add_member(item)
+        return item
+
+    @classmethod
+    def compile(
+        cls, data: UnstructuredData, _ctx=None, declared_in: UUID = TEMPLATE_NS,
+        taken: set[UUID] | None = None,
+    ) -> Iterator[EntityTemplate]:
         """Flatten a tree-ir payload into flat templates.
 
         This yields templates in *depth-first* order (children first), while still
@@ -416,30 +564,40 @@ class TemplateGroup(EntityTemplate, HierarchicalGroup):
         direct root template for a payload subtree. Parent calls `child_id = yield from ...`.
         """
 
-        def _flatten(subtree: UnstructuredData) -> Iterator[EntityTemplate]:
+        taken = set() if taken is None else taken
+
+        def _declared(templ: EntityTemplate, declared_in: UUID) -> EntityTemplate:
+            templ.__dict__["uid"] = allocate_declaration_uid(declared_in, templ.get_label(), taken)
+            taken.add(templ.uid)
+            return templ
+
+        def _flatten(subtree: UnstructuredData, declared_in: UUID) -> Iterator[EntityTemplate]:
             subtree = dict(subtree)
             members = subtree.pop('members', None)
 
             # If this node has members, it is a TemplateGroup.
             if members is not None:
-                member_ids: list[Any] = []
-                for child in members or []:
-                    child_id = yield from _flatten(child)
-                    member_ids.append(child_id)
-
                 # IMPORTANT: `member_ids` belong to the TemplateGroup record (HierarchicalGroup),
-                # not the payload. Payload stays "near-native".
-                group = cls.structure({'payload': subtree, 'member_ids': member_ids}, _ctx=_ctx)
+                # not the payload. Payload stays "near-native". Members are declared in
+                # the group, so the group's id comes first.
+                group = _declared(cls.structure(
+                    {'payload': subtree, 'declared_in': declared_in}, _ctx=_ctx,
+                ), declared_in)
+                for child in members or []:
+                    child_id = yield from _flatten(child, group.uid)
+                    group.member_ids.append(child_id)
                 yield group
                 return group.uid
 
             # Otherwise this node is a plain EntityTemplate.
-            templ = EntityTemplate.structure({'payload': subtree}, _ctx=_ctx)
+            templ = _declared(EntityTemplate.structure(
+                {'payload': subtree, 'declared_in': declared_in}, _ctx=_ctx,
+            ), declared_in)
             yield templ
             return templ.uid
 
         # Delegate to the nested generator.
-        yield from _flatten(data)
+        yield from _flatten(data, declared_in)
 
     def decompile(self, generify: bool = True) -> UnstructuredData:
         """Decompile this group and recursively inline child member script entries."""
@@ -467,6 +625,10 @@ class Snapshot(EntityTemplate):
         >>> e is not ee and e == ee  # preserves uid
         True
     """
+
+    def get_hashable_content(self):
+        """An exact copy's content includes the payload uid it recreates."""
+        return self.payload.unstructure()
 
     def materialize(self, preserve_uid: bool = True, **updates) -> ET:
         """Materialize exact copy semantics; reject updates and uid replacement flags."""

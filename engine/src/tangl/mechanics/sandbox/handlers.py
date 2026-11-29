@@ -2504,7 +2504,7 @@ def declare_sandbox_wait(*, caller, ctx, **_kw):
             tags={"dynamic", "sandbox", "wait"}, ui_hints=hints, availability=availability,
         )
         add_local_action_offer(
-            caller, EntityTemplate[Action](uid=_next_provision_uid(_ctx=ctx), payload=declaration),
+            caller, EntityTemplate[Action](payload=declaration),
             ctx=ctx, label="sandbox_wait_offer",
         )
     else:
@@ -2514,11 +2514,8 @@ def declare_sandbox_wait(*, caller, ctx, **_kw):
             or declaration.payload != payload
             or declaration.ui_hints != hints
         ):
-            offer.action_template = EntityTemplate[Action](
-                uid=offer.action_template.uid,
-                payload=declaration.evolve(
-                    text=wait_text, payload=payload, ui_hints=hints, availability=availability,
-                ),
+            offer.action_template = offer.action_template.revise(
+                text=wait_text, payload=payload, ui_hints=hints, availability=availability,
             )
     return None
 

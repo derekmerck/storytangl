@@ -25,7 +25,7 @@ class BlockTemplate(TemplateGroup):
             **super().get_hashable_content(),
             "action_specs": self.action_specs,
             "action_templates": {
-                field: [item.unstructure() for item in templates]
+                field: [item.get_hashable_content() for item in templates]
                 for field, templates in self.action_templates.items()
             },
         }

@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 from typing import Any, Callable, Iterable, Mapping
 
-from tangl.core import Edge, EntityTemplate, Node, Selector, TemplateRegistry
+from tangl.core import Edge, Node, Selector
 from tangl.media.media_resource import MediaDep, MediaResourceInventoryTag as MediaRIT
 from tangl.vm import (
     Dependency,
@@ -150,8 +150,6 @@ class ScriptGraphReport:
 @dataclass(slots=True)
 class _ProjectionContext:
     graph: StoryGraph
-    template_registry: TemplateRegistry | None
-    template_by_hash: dict[bytes, EntityTemplate]
 
 
 @dataclass(slots=True)
@@ -226,11 +224,6 @@ def project_story_graph(
     processors: Iterable[ProjectedGraphProcessor] = (),
 ) -> ProjectedGraph:
     """Project one live :class:`StoryGraph` into a filtered deterministic graph view."""
-
-    if graph.template_registry is not None and (
-        not graph.template_by_entity_id or not graph.template_lineage_by_entity_id
-    ):
-        graph.rebuild_template_lineage()
 
     resolved_selector = selector or structural_selector()
     selected_items = list(graph.find_all(selector=resolved_selector))
@@ -1232,17 +1225,7 @@ def render_basic_svg(report: ScriptGraphReport) -> str:
 
 
 def _projection_context(graph: StoryGraph) -> _ProjectionContext:
-    template_registry = graph.template_registry
-    template_by_hash: dict[bytes, EntityTemplate] = {}
-    if template_registry is not None:
-        for template in template_registry.values():
-            if isinstance(template, EntityTemplate):
-                template_by_hash[template.content_hash()] = template
-    return _ProjectionContext(
-        graph=graph,
-        template_registry=template_registry,
-        template_by_hash=template_by_hash,
-    )
+    return _ProjectionContext(graph=graph)
 
 
 def _project_selected_items(
@@ -1438,28 +1421,8 @@ def _edge_seed_sort_key(seed: _EdgeSeed) -> tuple[int, str, str, str, str, str, 
 
 
 def _template_label_for_entity(*, entity: Any, context: _ProjectionContext) -> str | None:
-    entity_uid = getattr(entity, "uid", None)
-    if entity_uid is None or context.template_registry is None:
-        return None
-
-    template_uid = context.graph.template_by_entity_id.get(entity_uid)
-    if template_uid is not None:
-        template = context.template_registry.get(template_uid)
-        if isinstance(template, EntityTemplate):
-            return template.get_label()
-
-    lineage = context.graph.template_lineage_by_entity_id.get(entity_uid, [])
-    for template_uid in lineage:
-        template = context.template_registry.get(template_uid)
-        if isinstance(template, EntityTemplate):
-            return template.get_label()
-
-    templ_hash = getattr(entity, "templ_hash", None)
-    if isinstance(templ_hash, bytes):
-        template = context.template_by_hash.get(templ_hash)
-        if isinstance(template, EntityTemplate):
-            return template.get_label()
-    return None
+    template = context.graph.template_for(entity)
+    return template.get_label() if template is not None else None
 
 
 def _qualified_kind(value: Any) -> str | None:
@@ -1525,13 +1488,9 @@ def _scene_group_id(*, scene: Scene, projected_graph: ProjectedGraph) -> str:
     if projected_id is not None:
         return f"scene:{projected_id}"
 
-    template_registry = getattr(getattr(scene, "graph", None), "template_registry", None)
-    context = _ProjectionContext(
-        graph=scene.graph,
-        template_registry=template_registry,
-        template_by_hash={},
+    template_label = _template_label_for_entity(
+        entity=scene, context=_ProjectionContext(graph=scene.graph),
     )
-    template_label = _template_label_for_entity(entity=scene, context=context)
     if template_label:
         return f"scene:{template_label}"
     path = _path_for_entity(scene)

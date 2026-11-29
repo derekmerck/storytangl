@@ -263,9 +263,20 @@ not implement their own target materialization path.
 - `initial_cursor_ids` carries one or more story entry points.
 - `wired_node_ids` records which runtime-created traversable nodes have already
   had story topology passes applied.
-- `template_by_entity_id` and `template_lineage_by_entity_id` are rebuildable
-  runtime provenance maps derived from `templ_hash` plus the authoritative
-  template registry.
+- `template_for(entity)` returns the template an entity was made from by its
+  persisted `templ_id`: one id lookup in every authoritative registry, extra
+  registries included. Compiled templates are declarations, so their ids are
+  reproduced by recompiling an unchanged world, and restore hashes and scans
+  nothing. `templ_hash` stays beside it as the revision the entity was made
+  from. Template scope groups walk that template's declared parents.
+
+Action declarations live once on their `BlockTemplate`. A successor written as
+a fixed destination (an inferred `next`, a dotted path, `current`) is template
+content as written. A bare name defers to scope, so it stays bare in the
+template and `qualify_successor_ref` places it when the Action is wired at its
+receiver: a root scene of that name wins, otherwise it names a sibling in the
+receiver's scene. Synthesized Action labels are also given at wiring, so two
+identical declarations in different places are one template.
 
 `StoryGraph.world` is a convenience property over the bound factory when the
 factory is a `World`. The factory is the authority; the graph is the per-story

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import Field, PrivateAttr, model_validator
 
-from tangl.core import EntityTemplate, Selector, TemplateRegistry
+from tangl.core import Entity, EntityTemplate, Selector, TemplateRegistry
 from tangl.core.bases import HasState
 from tangl.presentation.dispatch import presentation_dispatch
 from tangl.vm import TraversableGraph
@@ -61,8 +61,6 @@ class StoryGraph(TraversableGraph, HasState):
     world_ref: Any | None = Field(default=None, exclude=True, validation_alias="world")
     story_id: UUID | None = Field(default=None, exclude=True)
     story_resources: Any | None = Field(default=None, exclude=True)
-    template_by_entity_id: dict[UUID, UUID] = Field(default_factory=dict, exclude=True)
-    template_lineage_by_entity_id: dict[UUID, list[UUID]] = Field(default_factory=dict, exclude=True)
     wired_node_ids: set[UUID] = Field(default_factory=set, exclude=True)
 
     _world_override: Any = PrivateAttr(default=None)
@@ -136,8 +134,6 @@ class StoryGraph(TraversableGraph, HasState):
             self._world_override = self.world_ref
         if self.story_id is None:
             self.story_id = self.uid
-        if not self.template_by_entity_id and not self.template_lineage_by_entity_id:
-            self.rebuild_template_lineage()
         return self
 
     def get_story_locals(self) -> dict[str, Any]:
@@ -177,9 +173,6 @@ class StoryGraph(TraversableGraph, HasState):
 
     def get_template_scope_groups(self, caller) -> list[list[object]]:
         """Return template groups ordered from closest template scope outward."""
-        caller_uid = getattr(caller, "uid", None)
-        lineage = self.template_lineage_by_entity_id.get(caller_uid, [])
-
         registry = self._template_registry()
         if registry is None:
             return []
@@ -198,14 +191,13 @@ class StoryGraph(TraversableGraph, HasState):
             if bucket:
                 groups.append(bucket)
 
-        for template_id in lineage:
-            template = registry.get(template_id)
-            if template is None:
-                continue
+        template = self.template_for(caller) if caller is not None else None
+        while template is not None:
             values: list[object] = [template]
             if hasattr(template, "members"):
                 values.extend(list(template.members()))
             add_group(values)
+            template = template.parent
 
         add_group(registry.values())
 
@@ -218,51 +210,25 @@ class StoryGraph(TraversableGraph, HasState):
                     add_group(values())
         return groups
 
-    @staticmethod
-    def template_lineage_ids_for_template(template: Any) -> list[UUID]:
-        """Return template lineage from nearest scope outward."""
-        lineage: list[UUID] = []
-        current = template
-        while current is not None:
-            uid = getattr(current, "uid", None)
-            if isinstance(uid, UUID):
-                lineage.append(uid)
-            current = getattr(current, "parent", None)
-        return lineage
+    def _template_registries(self) -> list[TemplateRegistry]:
+        world = self.world
+        if world is not None:
+            return list(world.get_template_scope_groups(graph=self))
+        registry = self._template_registry()
+        return [registry] if registry is not None else []
 
-    def record_runtime_template(self, entity: Any, template: Any) -> None:
-        """Stamp template provenance for a runtime-created entity when possible."""
-        entity_uid = getattr(entity, "uid", None)
-        template_uid = getattr(template, "uid", None)
-        if not isinstance(entity_uid, UUID) or not isinstance(template_uid, UUID):
-            return
+    def find_template(self, template_id: UUID) -> EntityTemplate | None:
+        """Return the template with ``template_id`` from any authoritative registry."""
+        for registry in self._template_registries():
+            if (template := registry.get(template_id)) is not None:
+                return template
+        return None
 
-        self.template_by_entity_id[entity_uid] = template_uid
-        self.template_lineage_by_entity_id[entity_uid] = self.template_lineage_ids_for_template(
-            template
-        )
-
-    def rebuild_template_lineage(self, registry: TemplateRegistry | None = None) -> None:
-        """Rebuild runtime template lineage from templ_hash provenance."""
-        registry = registry or self._template_registry()
-        if registry is None:
-            return
-
-        template_by_hash: dict[bytes, EntityTemplate] = {}
-        for template in registry.values():
-            if isinstance(template, EntityTemplate):
-                template_by_hash[template.content_hash()] = template
-
-        self.template_by_entity_id.clear()
-        self.template_lineage_by_entity_id.clear()
-        for entity in self.values():
-            templ_hash = getattr(entity, "templ_hash", None)
-            if not isinstance(templ_hash, bytes):
-                continue
-            template = template_by_hash.get(templ_hash)
-            if template is None:
-                continue
-            self.record_runtime_template(entity, template)
+    def template_for(self, entity: Entity) -> EntityTemplate | None:
+        """Return the template ``entity`` was made from, by its persisted ``templ_id``."""
+        if entity.templ_id is None:
+            return None
+        return self.find_template(entity.templ_id)
 
     def is_runtime_wired_node(self, node: Any) -> bool:
         """Return whether runtime topology has already been wired for ``node``."""

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any, Self
+from uuid import UUID
 
 from pydantic import Field
 
@@ -64,8 +65,10 @@ class Entity(Unstructurable, HasIdentity, HasNamespace):
         Ambient context helpers for hook propagation.
     """
 
+    templ_id: UUID | None = None
+    """Id of the template this entity was materialized from, if any."""
     templ_hash: Hash | None = Field(default=None, json_schema_extra={"is_identifier": True})
-    """Optional provenance hash of the template used to materialize this entity."""
+    """Content hash of that template when it materialized this entity (its revision)."""
 
     def is_instance(self, kind: type | tuple[type, ...]) -> bool:
         """Legacy alias for ``has_kind``."""

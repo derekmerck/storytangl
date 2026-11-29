@@ -671,28 +671,34 @@ def _render_twee(
         ":: StoryData\n" + json.dumps(story_data, indent=2, sort_keys=True),
     ]
     name_by_key = {key: passage["name"] for key, passage in passages.items()}
-    for passage in passages.values():
+    for key, passage in passages.items():
         header = f":: {passage['name']}"
         if passage["tags"]:
             header += " [" + " ".join(passage["tags"]) + "]"
         if passage["meta"]:
             header += " " + json.dumps(passage["meta"], sort_keys=True, separators=(",", ":"))
         body_parts = [passage["content"].strip()] if passage["content"].strip() else []
-        links = [_render_link(action, name_by_key=name_by_key) for action in passage["actions"]]
+        links = [_render_link(action, passage_key=key, name_by_key=name_by_key)
+                 for action in passage["actions"]]
         if links:
             body_parts.append("\n".join(links))
         sections.append(header + ("\n" + "\n\n".join(body_parts) if body_parts else ""))
     return "\n\n".join(sections) + "\n"
 
 
-def _render_link(action: dict[str, Any], *, name_by_key: dict[str, str]) -> str:
+def _render_link(
+    action: dict[str, Any], *, passage_key: str, name_by_key: dict[str, str],
+) -> str:
     successor_ref = action["successor_ref"]
-    if not successor_ref.startswith("world."):
+    # ``current`` is the passage the action is on; a bare name defers to the world scene.
+    target_key = (
+        passage_key if successor_ref == "current" else successor_ref.removeprefix("world.")
+    )
+    if "." in target_key:
         raise ValueError(
             "Lossless Twee action successor must stay in world scene: "
             f"{successor_ref!r}.",
         )
-    target_key = successor_ref.removeprefix("world.")
     target_name = name_by_key.get(target_key)
     if target_name is None:
         raise ValueError(
