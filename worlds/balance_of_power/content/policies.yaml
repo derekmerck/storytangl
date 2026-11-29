@@ -26,7 +26,8 @@ arms_to_insurgents:
     alignment: 0.02
 treaty:
   title: treaty ties
-  # Starting treaties from Crawford's BoP2 Init.p (SetStance), with attribution.
+  # Starting treaties from Crawford's BoP2 Init.p (SetStance).
+  # Copyright (c) 1988 Chris Crawford, MIT License; see CRAWFORD_LICENSE.txt.
   levels: [none, diplomatic relations, trade relations, military bases, conventional defense, nuclear defense]
   initial:
     usa: {poland: 1, philippines: 4}

@@ -8,7 +8,8 @@
 #
 # Sphere and tension are derived from Chris Crawford, Balance of Power: The 1990
 # Edition (1988) source, Init.p (DontMess and the starting US-Soviet affinity),
-# https://www.erasmatazz.com/library/source-code/bop2.zip . Used with attribution.
+# https://www.erasmatazz.com/library/source-code/bop2.zip .
+# Copyright (c) 1988 Chris Crawford, MIT License; see CRAWFORD_LICENSE.txt.
 player: usa
 tension: 80
 principals:

@@ -2,7 +2,8 @@
 #
 # Source: Chris Crawford, Balance of Power: The 1990 Edition (1988), Pascal
 # source NewResrc.r, STR 704-793, published at
-# https://www.erasmatazz.com/library/source-code/bop2.zip . Used with attribution.
+# https://www.erasmatazz.com/library/source-code/bop2.zip .
+# Copyright (c) 1988 Chris Crawford, MIT License; see CRAWFORD_LICENSE.txt.
 #
 # Each line is a list of slots read in order. `graded` picks by how firmly
 # Moscow means it, from 0 (mildest) up; `any` picks one at random. Keys are
