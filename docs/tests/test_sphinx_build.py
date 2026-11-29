@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -7,8 +8,10 @@ import pytest
 pytest.importorskip("sphinx")
 # Third-party extensions named in docs/src/conf.py. A venv installed before one of
 # them joined the dev group skips here instead of failing; `poetry install` fixes it.
+# Only absence skips: an installed extension that fails to load still fails the build.
 for _extension in ("myst_parser", "sphinx_markdown_builder", "sphinxcontrib.bibtex"):
-    pytest.importorskip(_extension, reason=f"{_extension} not installed; run `poetry install`")
+    if find_spec(_extension) is None:
+        pytest.skip(f"{_extension} not installed; run `poetry install`", allow_module_level=True)
 from sphinx.cmd.build import build_main
 
 

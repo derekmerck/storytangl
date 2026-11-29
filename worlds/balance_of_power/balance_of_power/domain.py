@@ -284,7 +284,7 @@ class Bop:
                   "challenger": challenger.label, "respondent": policy.sponsor_label,
                   "target": policy.target_label, "policy": policy.label,
                   "policy_type": policy.policy_type, "change": [policy.level, policy.pending],
-                  "hurt": felt, "rung": 9, "status": "open", "log": []}
+                  "hurt": felt, "rung": self.top_rung, "status": "open", "log": []}
         self.locals["incidents"] = [*self.locals["incidents"], record]
         return record
 
@@ -299,7 +299,7 @@ class Bop:
 
     @property
     def incident_opening(self) -> str:
-        return self._rung(9)["text"].format(target=self.incident_target.name) if self.incident else ""
+        return self._rung(self.top_rung)["text"].format(target=self.incident_target.name) if self.incident else ""
 
     def enter_crisis(self) -> None:
         """Pin the incident the player is receiving, so the crisis keeps it through its outcome."""
@@ -319,6 +319,11 @@ class Bop:
     @property
     def crisis_target(self) -> BoPCountry | None:
         return self.country(self.crisis["target"]) if self.crisis else None
+
+    @property
+    def top_rung(self) -> int:
+        """The opening rung: the ladder is as tall as ``crisis.yaml`` makes it."""
+        return max(int(number) for number in self.data["crisis"]["rungs"])
 
     def _rung(self, number: int) -> dict:
         # Persisted JSON keeps mapping keys as strings.
@@ -360,7 +365,8 @@ class Bop:
 
     def _computer_turn(self, incident: dict) -> None:
         computer = self.computer
-        if rules.rival_escalates(incident["hurt"], incident["rung"], computer.adventurousness, self.rules):
+        if rules.rival_escalates(incident["hurt"], incident["rung"], self.top_rung,
+                                 computer.adventurousness, self.rules):
             self._step_down(incident, computer)
         else:
             self._log(incident, "back_down", computer)
@@ -378,7 +384,7 @@ class Bop:
         incident["status"] = "prevailed" if winner is self.player else "backed_down"
         policy = self.graph.find_one(Selector(has_kind=BoPPolicy, label=incident["policy"]))
         target, loser = self.country(incident["target"]), self.other(winner)
-        stake = rules.stake(incident["rung"], self.rules)
+        stake = rules.stake(incident["rung"], self.top_rung, self.rules)
         for country in self.minors:
             share = 1 if country is target else self.rules["credibility_share"]
             country.alignment = rules.clamp(country.alignment + winner.side * stake * share, -1, 1)

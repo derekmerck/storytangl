@@ -29,22 +29,24 @@ def objects(hurt_felt: float, adventurousness: float, rules: Rules) -> bool:
     return hurt_felt * adventurousness >= rules["challenge_threshold"]
 
 
-def rival_escalates(hurt_felt: float, rung: int, adventurousness: float, rules: Rules) -> bool:
+def rival_escalates(hurt_felt: float, rung: int, top: int, adventurousness: float,
+                    rules: Rules) -> bool:
     """Whether the rival climbs another rung rather than backing down.
 
     Resolve grows with what is at stake and the rival's nerve. Dread grows as the
-    ladder nears war, and the bluff that tempts an early escalation fades.
+    ladder nears war (rung 1), and the bluff that tempts an early escalation fades.
+    ``top`` is the opening rung.
     """
-    severity = (9 - rung) / 8
+    severity = (top - rung) / (top - 1)
     resolve = hurt_felt * adventurousness
     bluff = rules["bluff"] * (1 - severity)
     dread = rules["war_dread"] * severity
     return resolve + bluff > dread
 
 
-def stake(rung: int, rules: Rules) -> float:
+def stake(rung: int, top: int, rules: Rules) -> float:
     """Alignment the loser of a crisis surrenders, growing with every rung climbed."""
-    return rules["stake_per_rung"] * (10 - rung)
+    return rules["stake_per_rung"] * (top + 1 - rung)
 
 
 def prestige(minors: list[tuple[float, float]], side: int) -> int:

@@ -1,5 +1,6 @@
 """Balance of Power through discovery, the Service, and JSON persistence."""
 from pathlib import Path
+import shutil
 from uuid import UUID
 
 import pytest
@@ -27,8 +28,9 @@ PREVAIL = [*OPEN_CRISIS, "Stand firm: escalate to a formal protest",
 class Game:
     """Drive one story by choice text, as a reader would."""
 
-    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(world_registry, "get_world_dirs", lambda: [WORLDS])
+    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                 worlds: Path = WORLDS) -> None:
+        monkeypatch.setattr(world_registry, "get_world_dirs", lambda: [worlds])
         world_registry.clear_discovered_world_registries()
         World.clear_instances()
         self.service = ServiceManager(PersistenceManagerFactory.json_file(base_path=tmp_path))
@@ -141,7 +143,8 @@ def test_json_restore_mid_crisis_continues_the_same_incident(tmp_path, monkeypat
     assert incident["rung"] == 5 and len(incident["log"]) == 4
 
 
-def test_codec_refuses_an_undeclared_name():
+def test_codec_refuses_an_undeclared_name(monkeypatch):
+    monkeypatch.syspath_prepend(str(WORLDS / "balance_of_power"))
     from balance_of_power.codec import _check_names
 
     with pytest.raises(ValueError, match="undeclared"):
@@ -252,3 +255,15 @@ def test_arms_to_rebels_raise_insurgency_over_a_year(tmp_path, monkeypatch):
             return _bop(session.ledger).country("angola").insurgency
 
     assert angola("Raise arms to insurgents to Angola") > angola()
+
+
+def test_the_ladder_is_as_tall_as_the_content_makes_it(tmp_path, monkeypatch):
+    worlds = tmp_path / "worlds"
+    shutil.copytree(WORLDS / "balance_of_power", worlds / "balance_of_power")
+    crisis = worlds / "balance_of_power" / "content" / "crisis.yaml"
+    crisis.write_text(crisis.read_text().replace(
+        "rungs:\n", 'rungs:\n  "10": {name: a quiet word, text: "A quiet word about {target}."}\n', 1))
+    game = Game(tmp_path / "store", monkeypatch, worlds).play(*OPEN_CRISIS)
+    assert "Stand firm: escalate to a diplomatic note" in game.choices()
+    with game.ledger() as session:
+        assert _bop(session.ledger).locals["incidents"][0]["rung"] == 10
