@@ -41,7 +41,7 @@ four contested nations, then end the year:
 | `content/` (6 YAML files) | 200 | Prose and turn loop, nations, policy levels and effects, crisis rungs, headlines, tunable constants |
 | `codec.py` | 96 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, one pair of policy choices per minor, and a check that generated expressions read only declared names |
 | `rules.py` | 59 | The formulas, as pure functions over numbers |
-| `domain.py` | 320 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
+| `domain.py` | 327 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
 
 Line counts include docstrings and comments. Adding a nation, a crisis rung or a
 headline is a data edit only; so is retuning the game.
@@ -56,6 +56,13 @@ headline is a data edit only; so is retuning the game.
   through the real CLI.
 
 This is local Service, JSON and CLI evidence only.
+
+**Responsiveness** (2026-11-29, one M-series laptop, Service with JSON file
+persistence, warm process): creating the story takes about 45 ms; a choice takes a
+median of about 50 ms, rising slowly from about 35 ms in the first year to about
+60 ms by the eighth (worst seen 94 ms). Crossroads Sponsor First measures about
+20 ms per choice the same way. Re-measure when adding nations, policy types or
+long-lived state.
 
 Three stand-ins wait on engine contracts, each named in `domain.py`:
 

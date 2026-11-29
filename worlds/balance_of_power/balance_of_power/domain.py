@@ -28,8 +28,8 @@ from __future__ import annotations
 from typing import Any
 
 from tangl.core import Node, Selector
+from tangl.core.behavior import BehaviorRegistry, DispatchLayer
 from tangl.story import Actor
-from tangl.story.dispatch import on_gather_ns
 from tangl.vm import TraversableNode
 
 from . import rules
@@ -306,12 +306,19 @@ class Bop:
             self._finish_turn()
 
 
-@on_gather_ns(wants_caller_kind=TraversableNode, wants_exact_kind=False)
+#: This world's own handlers, consulted only for its stories (``get_authorities``).
+bop_dispatch = BehaviorRegistry(label="balance_of_power", default_dispatch_layer=DispatchLayer.AUTHOR)
+
+
+@bop_dispatch.register(task="gather_ns", wants_caller_kind=TraversableNode, wants_exact_kind=False)
 def contribute_bop(*, caller: TraversableNode, **_kw: object) -> dict[str, Bop]:
     """Publish the facade wherever a Balance of Power story is being read."""
-    if "bop_data" not in caller.graph.locals:
-        return {}
     return {"bop": Bop(caller.graph)}
+
+
+def get_authorities() -> list[BehaviorRegistry]:
+    """Scope this world's handlers to its own stories."""
+    return [bop_dispatch]
 
 
 def get_story_codecs() -> dict[str, BopCodec]:

@@ -11,7 +11,7 @@ Rules = Mapping[str, float]
 
 
 def clamp(value: float, low: float, high: float) -> float:
-    return max(low, min(high, value))
+    return float(max(low, min(high, value)))
 
 
 def hurt(delta: int, hurt_weight: float, importance: float, alignment: float, side: int) -> float:

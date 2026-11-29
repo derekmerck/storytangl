@@ -145,3 +145,16 @@ def test_codec_refuses_an_undeclared_name():
     story = {"scenes": {"world": {"blocks": {"hub": {"actions": [{"conditions": ["usa.ready"]}]}}}}}
     with pytest.raises(ValueError, match="undeclared"):
         _check_names(story)
+
+
+def test_a_full_term_reaches_the_verdict(tmp_path, monkeypatch):
+    """Eight years, with stability pinned at its ceiling along the way."""
+    year = ["End the year", "Return to the Situation Room"]
+    game = Game(tmp_path, monkeypatch).play(
+        "Take the oath of office",
+        *["Raise economic aid to Angola", *year] * 3, *year * 5, "Leave office")
+    assert any("History will remember" in getattr(f, "content", "")
+               for f in game.envelope.fragments)
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        assert bop.over and max(c.stability for c in bop.minors) == 10.0
