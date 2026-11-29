@@ -20,49 +20,69 @@ Or replay the maintained witness: `run_script worlds/balance_of_power/cli_witnes
 
 ## What you play
 
-You are the US President, 1989–1996. Each year you raise or cut economic aid to
-four contested nations, then end the year:
+You are the US President, 1989–1996. Each year you set two kinds of policy toward
+four contested nations, economic aid to the government and arms to its
+insurgents, then end the year:
 
 1. **Objections.** Moscow weighs each change by how much it hurts (the size of
    the change, the country's importance, and how far it sits in the Soviet camp).
    Small changes slip through. Large ones draw a challenge.
-2. **Crisis.** A nine-rung ladder from a diplomatic note to nuclear war. You
-   stand firm or back down; Moscow answers by its resolve, a bluff that fades as
-   the crisis worsens, and a dread that grows. Backing down countermands your
-   policy and emboldens Moscow. Winning lets it stand and costs the Soviets nerve.
-3. **World processes.** Settled aid moves each country's stability and leaning,
-   and Moscow raises its own aid where yours most threatens it.
-4. **Verdict.** Prestige is a projection over relations, never a stored score.
+2. **Moscow's move.** The Soviets arm rebels where the country is leaning your
+   way, or else match your aid. At the briefing you may question that move.
+3. **Crisis.** A nine-rung ladder from a diplomatic note to nuclear war, played
+   the same way whether Moscow challenged you or you challenged Moscow. Whoever
+   holds the ball stands firm or backs down; Moscow decides by its resolve, a bluff
+   that fades as the crisis worsens, and a dread that grows. The loser's policy
+   change is withdrawn, the winner's stands, and Moscow's nerve grows or shrinks.
+4. **World processes.** When you leave the briefing, settled policies move each
+   country's stability, insurgency and leaning. A stable government wears down an
+   insurgency, and an insurgency wears down the government.
+5. **Verdict.** Prestige is a projection over relations, never a stored score.
+
+The prose is written from the American side of the desk. Playing the Soviet side
+would need its own scenario, written from Moscow, not a swap of names.
 
 ## What is data and what is code
 
 | Part | Lines | What it holds |
 | --- | --- | --- |
-| `content/` (6 YAML files) | 200 | Prose and turn loop, nations, policy levels and effects, crisis rungs, headlines, tunable constants |
-| `codec.py` | 96 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, one pair of policy choices per minor, and a check that generated expressions read only declared names |
-| `rules.py` | 59 | The formulas, as pure functions over numbers |
-| `domain.py` | 327 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
+| `content/` (6 YAML files) | 235 | Prose and turn loop, nations, policy types with their levels and effects, crisis rungs, move and outcome lines, headlines, tunable constants |
+| `codec.py` | 108 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the policy choices on the hub and the questions at the briefing, and a check that generated expressions read only declared names |
+| `rules.py` | 71 | The formulas, as pure functions over numbers |
+| `domain.py` | 412 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
 
 Line counts include docstrings and comments. Adding a nation, a crisis rung or a
-headline is a data edit only; so is retuning the game.
+headline is a data edit only; so is retuning the game. Part 2 added a policy type,
+insurgency and questioning Moscow's moves for 35 lines of content and about 110
+lines of code, most of it the crisis generalized to either side.
 
 ## Maintained evidence and limits
 
 - [Service/JSON tests](../../engine/tests/loaders/test_balance_of_power_world.py):
   winning, backing down, a change that slips through, war over Poland, one incident
-  record per challenged change, replanning the hub without side effects, and JSON
-  restore in the middle of a crisis.
+  record per challenged change, a queued incident waiting for the entered one, war
+  with another queued, questioning a Soviet move, two incidents with opposite roles
+  sharing the crisis scene across a JSON restore, arms raising insurgency,
+  replanning the hub without side effects, mid-crisis JSON restore and a full term.
 - [CLI witness](../../apps/cli/tests/test_world_cli_witnesses.py): one full year
-  through the real CLI.
+  through the real CLI, answering an objection and questioning a Soviet move.
 
 This is local Service, JSON and CLI evidence only.
 
 **Responsiveness** (2026-11-29, one M-series laptop, Service with JSON file
-persistence, warm process): creating the story takes about 45 ms; a choice takes a
-median of about 50 ms, rising slowly from about 35 ms in the first year to about
-60 ms by the eighth (worst seen 94 ms). Crossroads Sponsor First measures about
-20 ms per choice the same way. Re-measure when adding nations, policy types or
-long-lived state.
+persistence, warm process):
+
+| Version | Create | Choice, median over a full term | First → eighth year | Worst |
+| --- | --- | --- | --- | --- |
+| Part 1 (one policy type, 8 policies) | 45 ms | 55 ms | 35 → 60 ms | 94 ms |
+| Part 2 (two policy types, 16 policies) | 55 ms | 77 ms | 42 → 77 ms | 116 ms |
+| Crossroads Sponsor First, for scale | 30 ms | 20 ms | | |
+
+A profile puts the cost in the engine, not the world: reopening the ledger for each
+choice is about a third, namespace gathering about a quarter, and planning most
+of the rest, all growing with graph size. Indexing the facade's lookups made no
+measurable difference. Re-measure when adding nations, policy types or long-lived
+state.
 
 Three stand-ins wait on engine contracts, each named in `domain.py`:
 
@@ -86,8 +106,9 @@ full. Even so, his first pass very likely took hundreds of hours rather than ten
 minutes, and most of the difference is that the engine already had the seams this
 world needed.
 
-**Later parts:** a second policy type and Soviet policies you can question;
-insurgency and coups; readerless play. *Balance of Power Plus* will be a sibling
+**Later parts:** coups when an insurgency wins (government rebinds while the
+Nation persists); readerless play; doctrines that own crises once custody exposure
+lands. *Balance of Power Plus* will be a sibling
 world with its own rules module and its own contemporary events content, while
 this world keeps its 1980s setting.
 

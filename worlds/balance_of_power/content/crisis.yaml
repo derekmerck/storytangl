@@ -1,12 +1,25 @@
 # The escalation ladder, from the first diplomatic note (9) to war (1). Whoever
 # holds the ball either backs down or escalates one rung.
 rungs:
-  "9": {name: a diplomatic note, text: "A Soviet note protests the change in American policy toward {target}."}
-  "8": {name: a formal protest, text: "Moscow lodges a formal protest and recalls its ambassador for consultations."}
-  "7": {name: public denunciation, text: "Pravda denounces American meddling in {target}. The story leads the evening news."}
-  "6": {name: a trade embargo threat, text: "The Kremlin threatens to suspend grain purchases and cultural exchanges."}
-  "5": {name: military maneuvers, text: "Warsaw Pact forces begin unscheduled maneuvers. The press speaks of a crisis."}
+  "9": {name: a diplomatic note, text: "A note protests the change in policy toward {target}."}
+  "8": {name: a formal protest, text: "A formal protest is lodged and an ambassador recalled for consultations."}
+  "7": {name: public denunciation, text: "The state press denounces foreign meddling in {target}. The story leads the evening news."}
+  "6": {name: a trade embargo threat, text: "Grain purchases and cultural exchanges are threatened."}
+  "5": {name: military maneuvers, text: "Forces begin unscheduled maneuvers. The press speaks of a crisis."}
   "4": {name: DEFCON 4, text: "Strategic forces move to heightened readiness. Embassies burn papers."}
   "3": {name: DEFCON 3, text: "Bombers are dispersed to alternate fields. The hotline is silent."}
   "2": {name: DEFCON 2, text: "Missile crews are ordered to their stations. This is one step from the end."}
   "1": {name: nuclear war, text: "The missiles fly."}
+# One line per move in a crisis, about whichever principal made it.
+log:
+  question: "{actor} questions {other}'s {policy} to {target}."
+  escalate: "{actor} escalates to {rung}."
+  back_down: "{actor} backs down."
+# What the player reads when a crisis ends, by the player's part in it.
+outcomes:
+  respondent:
+    prevailed: "{other} blinks. The objection is withdrawn, and your {policy} to {target} stands. Capitals around the world take note."
+    backed_down: "You withdraw the change. The crisis over {target} ends, and the world concludes that {player} can be made to yield."
+  challenger:
+    prevailed: "{other} blinks and withdraws its {policy} to {target}. Capitals around the world take note."
+    backed_down: "You let the matter drop. {other}'s {policy} to {target} stands, and its nerve grows."

@@ -1,7 +1,9 @@
 # Principals are superpowers: they sponsor policies and face each other in crises.
 # Minors are contested: they move through world processes, not crisis decisions.
 # alignment runs from -1 (Soviet camp) to +1 (American camp); importance is how
-# much a country is worth in prestige; stability runs from 0 to 10.
+# much a country is worth in prestige; stability and insurgency run from 0 to 10.
+# `player` names the principal the reader plays; the other is the computer.
+player: usa
 principals:
   usa:
     name: the United States
@@ -20,21 +22,25 @@ minors:
     importance: 3
     alignment: -0.3
     stability: 4
+    insurgency: 3
   angola:
     name: Angola
     region: africa
     importance: 2
     alignment: -0.1
     stability: 3
+    insurgency: 4
   poland:
     name: Poland
     region: eastern europe
     importance: 6
     alignment: -0.6
     stability: 5
+    insurgency: 1
   philippines:
     name: the Philippines
     region: asia
     importance: 4
     alignment: 0.4
     stability: 5
+    insurgency: 3

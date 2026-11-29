@@ -11,3 +11,6 @@ adventure_step: 0.15      # how much a rival's nerve grows when you back down
 stability_decay: 0.4      # stability lost each turn without support
 drift_threshold: 0.05     # alignment change worth a headline
 unrest_below: 2.0
+insurgency_damping: 0.08  # insurgency lost per point of stability each turn
+insurgency_drag: 0.1      # stability lost per point of insurgency each turn
+insurgency_alert: 6.0     # insurgency worth a headline

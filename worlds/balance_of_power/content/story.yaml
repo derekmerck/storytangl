@@ -1,5 +1,6 @@
-# The authored frame: prose and the turn loop. The `bop` codec adds the nations,
-# their policies, and one pair of policy choices per minor to `world.hub`.
+# The authored frame: prose and the turn loop, written from the American side of
+# the desk. The `bop` codec adds the nations, their policies, the policy choices
+# on `world.hub` and the questions on `world.briefing`.
 label: balance_of_power
 
 scenes:
@@ -24,10 +25,14 @@ scenes:
         content: |
           **{{ bop.year }}.** American prestige {{ bop.prestige('usa') }}, Soviet prestige
           {{ bop.prestige('ussr') }}.
+          {% for line in bop.report %}
+          - {{ line }}
+          {% endfor %}
 
           {% for c in bop.minors %}
-          - **{{ c.name[:1] | upper }}{{ c.name[1:] }}** leans {{ bop.leaning(c) }}, stability {{ c.stability | round(1) }}.
-            American aid: {{ bop.aid_text('usa', c) }}. Soviet aid: {{ bop.aid_text('ussr', c) }}.
+          - **{{ c.name[:1] | upper }}{{ c.name[1:] }}** leans {{ bop.leaning(c) }}, stability {{ c.stability | round(1) }}, insurgency {{ c.insurgency | round(1) }}.
+            American aid: {{ bop.policy_text('usa', c, 'economic_aid') }}; arms to rebels: {{ bop.policy_text('usa', c, 'arms_to_insurgents') }}.
+            Soviet aid: {{ bop.policy_text('ussr', c, 'economic_aid') }}; arms to rebels: {{ bop.policy_text('ussr', c, 'arms_to_insurgents') }}.
           {% endfor %}
         actions:
           - text: End the year
@@ -47,6 +52,9 @@ scenes:
           {% if bop.incident %}
 
           The Soviet ambassador is waiting outside. {{ bop.incident_opening }}
+          {% else %}
+
+          You may question any Soviet move before the year closes.
           {% endif %}
         actions:
           - text: "Receive the Soviet ambassador about {{ bop.incident_target.name if bop.incident_target }}"
@@ -56,6 +64,7 @@ scenes:
           - text: Return to the Situation Room
             successor: hub
             conditions: ["not bop.incident"]
+            effects: ["bop.close_year()"]
 
       verdict:
         content: |
@@ -78,32 +87,21 @@ scenes:
 
           {{ bop.rung_text }}
         continues:
-          - {successor: prevailed, trigger: last, conditions: ["bop.outcome == 'prevailed'"]}
-          - {successor: backed_down, trigger: last, conditions: ["bop.outcome == 'backed_down'"]}
+          - {successor: over, trigger: last, conditions: ["bop.outcome in ('prevailed', 'backed_down')"]}
           - {successor: war, trigger: last, conditions: ["bop.outcome == 'war'"]}
         actions:
           - text: "Stand firm: escalate to {{ bop.next_rung.name }}"
             successor: stand
             conditions: ["not bop.outcome"]
             effects: ["bop.escalate()"]
-          - text: Back down and withdraw the change
+          - text: Back down
             successor: stand
             conditions: ["not bop.outcome"]
             effects: ["bop.back_down()"]
 
-      prevailed:
+      over:
         content: |
-          Moscow blinks. The Soviets withdraw their objection, and the new American
-          policy toward {{ bop.crisis_target.name }} stands. Capitals around the
-          world take note.
-        actions:
-          - text: Return to the briefing
-            successor: world.briefing
-
-      backed_down:
-        content: |
-          You withdraw the change. The crisis over {{ bop.crisis_target.name }}
-          ends, and the world concludes that Washington can be made to yield.
+          {{ bop.outcome_text }}
         actions:
           - text: Return to the briefing
             successor: world.briefing

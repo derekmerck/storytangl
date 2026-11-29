@@ -360,7 +360,7 @@ One policy, one cause, one incident, its legal responses, the opponent's policy,
 
 *Consumer policy, not engine:* per-cause incident identity (confirmed by #719, "event-occurrence identity remains a separate consumer concern"), attention held across incidents, and policy history read back through `Ledger.get_slice()`.
 
-**Status:** Part 1 shipped as [`worlds/balance_of_power`](https://github.com/derekmerck/storytangl/tree/main/worlds/balance_of_power); its README records the content/code split and the three stand-ins.
+**Status:** Part 1 shipped as [`worlds/balance_of_power`](https://github.com/derekmerck/storytangl/tree/main/worlds/balance_of_power); its README records the content/code split and the three stand-ins. Part 2 adds arms to insurgents, insurgency as a world process, and questioning the computer's moves: incident records now name challenger, respondent, contested nation, policy and proposed change, and one crisis scene serves either direction. A playable counter-side scenario is deliberately out of scope: it needs prose written from the other side of the desk, not a name swap.
 
 **Done when:** a Service/CLI witness runs t0–t7 of the semantic trace above with the human as USA; a second challenge to a different policy opens a second incident record while the first stays closed; re-entering the hub without advancing changes nothing; JSON restore mid-crisis continues the same incident.
 
