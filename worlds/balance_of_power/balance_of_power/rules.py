@@ -69,13 +69,6 @@ def grade(value: float, step: float, levels: int) -> int:
     return int(clamp(value // step, 0, levels - 1))
 
 
-def prestige_at_risk(target_importance: float, other_importances: list[float], cede: float,
-                     rules: Rules) -> int:
-    """Prestige lost by backing down now: the contested country's leaning, and a share of every other's."""
-    others = sum(other_importances) * rules["credibility_share"]
-    return round(10 * cede * (target_importance + others))
-
-
 def stake(rung: int, top: int, rules: Rules) -> float:
     """Alignment the loser of a crisis surrenders, growing with every rung climbed."""
     return rules["stake_per_rung"] * (top + 1 - rung)

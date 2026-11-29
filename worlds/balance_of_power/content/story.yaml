@@ -115,6 +115,6 @@ scenes:
 
       war:
         content: |
-          Neither side would back down. {{ bop.rung_text }}
+          {{ bop.war_text }}
 
           There is no verdict of history, because there is no one left to write it.

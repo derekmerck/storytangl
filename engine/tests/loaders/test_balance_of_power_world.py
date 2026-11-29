@@ -348,5 +348,42 @@ def test_an_accident_can_start_the_war(tmp_path, monkeypatch):
     game = Game(tmp_path / "store", monkeypatch, worlds).play(
         *OPEN_CRISIS, "Stand firm: escalate to a formal protest")
     assert "a flock of geese" in _texts(game)
+    assert "Nobody chose this war." in _texts(game) and "Neither side" not in _texts(game)
     with game.ledger() as session:
         assert session.ledger.cursor.label == "war"
+
+
+def test_prestige_at_risk_is_what_backing_down_costs(tmp_path, monkeypatch):
+    """Near the bounds the preview must clamp as settlement does (Poland leans hard to Moscow)."""
+    year = ["Return to the briefing", "Return to the Situation Room"]
+    game = Game(tmp_path, monkeypatch).play(
+        "Take the oath of office", "Raise economic aid to Poland", "End the year",
+        "Receive the Soviet ambassador about Poland", "Stand firm: escalate to a formal protest",
+        "Stand firm: escalate to a trade embargo threat", "Stand firm: escalate to DEFCON 4",
+        "Back down", *year, "Raise economic aid to Poland", "End the year",
+        "Receive the Soviet ambassador about Poland", "Stand firm: escalate to a formal protest",
+        "Stand firm: escalate to a trade embargo threat")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        shown, before = bop.prestige_at_risk, bop.prestige("usa")
+    game.play("Back down")
+    with game.ledger() as session:
+        assert before - _bop(session.ledger).prestige("usa") == shown
+
+
+def test_objections_weigh_one_treaty_snapshot(tmp_path, monkeypatch):
+    """Cutting a treaty in the same year must not change the stake of another proposal."""
+    def stakes(order: str):
+        worlds = _copy_world(tmp_path / order)
+        if order == "treaty_first":
+            policies = worlds / "balance_of_power" / "content" / "policies.yaml"
+            text = policies.read_text()
+            head, treaty = text.split("treaty:\n", 1)
+            policies.write_text("treaty:\n" + treaty.rstrip() + "\n" + head)
+        game = Game(tmp_path / order / "store", monkeypatch, worlds).play(
+            "Take the oath of office", "Raise economic aid to Poland", "Cut treaty ties to Poland",
+            "End the year")
+        with game.ledger() as session:
+            return _bop(session.ledger).locals["incidents"][0]["stakes"]
+
+    assert stakes("aid_first") == stakes("treaty_first")

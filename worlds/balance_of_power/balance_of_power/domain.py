@@ -216,13 +216,14 @@ class Bop:
         self.locals["news"] = []
         self.locals["turn_year"] = self.year
         player, computer = self.player, self.computer
-        for policy in self._policies():
-            if policy.pending is None or policy.sponsor_label != player.label:
-                continue
-            own, other = self._stake(policy, computer), self._stake(policy, player)
-            if policy.pending > policy.level and rules.objects(own, other, self._nerve(computer),
-                                                                 self.rules):
-                self._open(policy, challenger=computer)
+        # Weigh every proposal against the same settled world before any of them settles.
+        proposals = [(policy, {p.label: self._stake(policy, p) for p in (computer, player)})
+                     for policy in self._policies()
+                     if policy.pending is not None and policy.sponsor_label == player.label]
+        for policy, stakes in proposals:
+            if policy.pending > policy.level and rules.objects(
+                    stakes[computer.label], stakes[player.label], self._nerve(computer), self.rules):
+                self._open(policy, challenger=computer, stakes=stakes)
                 self._headline("challenged", rival_short=computer.short, sponsor_short=player.short,
                                policy=self._title(policy.policy_type),
                                target=self.country(policy.target_label).name)
@@ -301,14 +302,16 @@ class Bop:
 
     # -- crises ------------------------------------------------------------
 
-    def _open(self, policy: BoPPolicy, *, challenger: BoPPrincipal) -> dict:
+    def _open(self, policy: BoPPolicy, *, challenger: BoPPrincipal,
+              stakes: dict[str, float] | None = None) -> dict:
         """Record an incident, with what the change is worth to each side."""
         respondent = self.country(policy.sponsor_label)
+        stakes = stakes or {p.label: self._stake(policy, p) for p in (challenger, respondent)}
         record = {"id": len(self.locals["incidents"]), "year": self.year,
                   "challenger": challenger.label, "respondent": policy.sponsor_label,
                   "target": policy.target_label, "policy": policy.label,
                   "policy_type": policy.policy_type, "change": [policy.level, policy.pending],
-                  "stakes": {p.label: self._stake(policy, p) for p in (challenger, respondent)},
+                  "stakes": stakes,
                   "rung": self.top_rung, "status": "open", "log": []}
         self.locals["incidents"] = [*self.locals["incidents"], record]
         if challenger is self.computer:
@@ -379,11 +382,21 @@ class Bop:
 
     @property
     def prestige_at_risk(self) -> int:
-        """What backing down now would cost the player in prestige."""
-        crisis, target = self.crisis, self.crisis_target
-        cede = rules.stake(crisis["rung"], self.top_rung, self.rules)
-        others = [c.importance for c in self.minors if c is not target]
-        return rules.prestige_at_risk(target.importance, others, cede, self.rules)
+        """What backing down now would cost the player: the same projection settlement applies."""
+        side = self.player.side
+        before = rules.prestige([(c.importance, c.alignment) for c in self.minors], side)
+        after = rules.prestige([(c.importance, a) for c, a in
+                                self._settled_alignments(self.crisis, winner=self.computer)], side)
+        return before - after
+
+    def _settled_alignments(self, incident: dict, *, winner: BoPPrincipal
+                            ) -> list[tuple[BoPCountry, float]]:
+        """Each minor's leaning once ``winner`` takes the crisis, clamped as settlement clamps it."""
+        target = self.country(incident["target"])
+        stake = rules.stake(incident["rung"], self.top_rung, self.rules)
+        return [(c, rules.clamp(c.alignment + winner.side * stake
+                                * (1 if c is target else self.rules["credibility_share"]), -1, 1))
+                for c in self.minors]
 
     def interest(self, label: str) -> str:
         """The advisors' word for how much ``label`` cares about the open crisis."""
@@ -391,6 +404,11 @@ class Bop:
         error = (2 * self._rand(crisis["id"], "interest", label) - 1) * self.rules["interest_noise"]
         return words[rules.grade(abs(crisis["stakes"][label] + error), self.rules["interest_step"],
                                  len(words))]
+
+    @property
+    def war_text(self) -> str:
+        """How the war began: a standoff nobody broke, or an accident nobody chose."""
+        return self.data["crisis"]["endings"][self.crisis.get("cause", "standoff")]
 
     @property
     def outcome_text(self) -> str:
@@ -438,7 +456,7 @@ class Bop:
                 self._say(incident, "war")
         elif self._rand(incident["id"], "accident", rung) < rules.accident_chance(
                 rung, self.tension, self.rules):
-            incident["status"] = "war"
+            incident["status"], incident["cause"] = "war", "accident"
             incident["log"].append(self.data["crisis"]["accident"])
         return incident["status"] == "war"
 
@@ -474,13 +492,11 @@ class Bop:
         incident["status"] = "prevailed" if winner is self.player else "backed_down"
         policy = self.graph.find_one(Selector(has_kind=BoPPolicy, label=incident["policy"]))
         target, loser = self.country(incident["target"]), self.other(winner)
-        stake = rules.stake(incident["rung"], self.top_rung, self.rules)
         sphere_shift = self.rules["sphere_step"] * (self.top_rung + 1 - incident["rung"])
         target.sphere = rules.clamp(target.sphere + winner.side * sphere_shift, -1, 1)
         loser.integrity = max(1.0, loser.integrity - 2 * self._reputation(incident, loser))
-        for country in self.minors:
-            share = 1 if country is target else self.rules["credibility_share"]
-            country.alignment = rules.clamp(country.alignment + winner.side * stake * share, -1, 1)
+        for country, alignment in self._settled_alignments(incident, winner=winner):
+            country.alignment = alignment
         step = self.rules["adventure_step"]
         self.computer.adventurousness *= (1 - step) if winner is self.player else (1 + step)
         if winner.label == incident["respondent"]:
