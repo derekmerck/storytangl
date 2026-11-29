@@ -216,7 +216,7 @@ class Bop:
     def _open_incident(self, policy: BoPPolicy, rival: BoPPrincipal, felt: float) -> None:
         sponsor, target = self.country(policy.sponsor_label), self.country(policy.target_label)
         record = {"id": len(self.locals["incidents"]), "policy": policy.label,
-                  "target": target.label, "year": self.year, "hurt": felt, "rung": 9,
+                  "target": target.label, "year": self.year, "hurt": felt, "rung": self.top_rung,
                   "status": "open", "log": []}
         self.locals["incidents"] = [*self.locals["incidents"], record]
         self._headline("challenged", rival_short=rival.short, sponsor_short=sponsor.short,
@@ -233,7 +233,7 @@ class Bop:
 
     @property
     def incident_opening(self) -> str:
-        return self._rung(9)["text"].format(target=self.incident_target.name) if self.incident else ""
+        return self._rung(self.top_rung)["text"].format(target=self.incident_target.name) if self.incident else ""
 
     def enter_crisis(self) -> None:
         """Pin the incident the player is receiving, so the crisis keeps it through its outcome."""
@@ -253,6 +253,11 @@ class Bop:
     @property
     def crisis_target(self) -> BoPCountry | None:
         return self.country(self.crisis["target"]) if self.crisis else None
+
+    @property
+    def top_rung(self) -> int:
+        """The opening rung: the ladder is as tall as ``crisis.yaml`` makes it."""
+        return max(int(number) for number in self.data["crisis"]["rungs"])
 
     def _rung(self, number: int) -> dict:
         # Persisted JSON keeps mapping keys as strings.
@@ -283,7 +288,8 @@ class Bop:
             incident["status"] = "war"
             return
         ussr = self.country("ussr")
-        if rules.rival_escalates(incident["hurt"], incident["rung"], ussr.adventurousness, self.rules):
+        if rules.rival_escalates(incident["hurt"], incident["rung"], self.top_rung,
+                                 ussr.adventurousness, self.rules):
             incident["rung"] -= 1
             incident["log"].append(f"Moscow escalates to {self.rung['name']}.")
             if incident["rung"] == 1:
@@ -302,7 +308,7 @@ class Bop:
         policy = self.graph.find_one(Selector(has_kind=BoPPolicy, label=incident["policy"]))
         target, ussr = self.country(incident["target"]), self.country("ussr")
         winner = 1 if outcome == "prevailed" else -1
-        stake = rules.stake(incident["rung"], self.rules)
+        stake = rules.stake(incident["rung"], self.top_rung, self.rules)
         for country in self.minors:
             share = 1 if country is target else self.rules["credibility_share"]
             country.alignment = rules.clamp(country.alignment + winner * stake * share, -1, 1)

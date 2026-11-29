@@ -1,5 +1,6 @@
-# The escalation ladder, from the first diplomatic note (9) to war (1). Whoever
-# holds the ball either backs down or escalates one rung.
+# The escalation ladder, from the first diplomatic note (the highest number) to
+# war (1). Whoever holds the ball either backs down or escalates one rung. Add or
+# remove rungs freely; the crisis opens at the highest.
 rungs:
   "9": {name: a diplomatic note, text: "A Soviet note protests the change in American policy toward {target}."}
   "8": {name: a formal protest, text: "Moscow lodges a formal protest and recalls its ambassador for consultations."}
