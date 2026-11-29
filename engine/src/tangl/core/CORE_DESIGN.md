@@ -461,8 +461,14 @@ questions, and its uid answers the one that fits where it lives:
 - A **declaration** is a template registered by name: a member of a
   `TemplateGroup`, or a template registered in a `TemplateRegistry`, whose
   namespace (`registry_namespace`, from the registry label) is then its root. Its
-  uid is `declaration_uid(declared_in, label)`, which is `uuid5(declared_in, label)`, and a repeated
-  label adds its occurrence. It is fixed before the template registers:
+  uid is `declaration_uid(declared_in, label, occurrence)`, which is `uuid5(declared_in, label)` for the first
+  occurrence. `allocate_declaration_uid` is the only allocator: a fresh declaration takes the
+  lowest occurrence not yet taken in that place, so a slot freed by removal is
+  reused (a declaration is its place; `templ_hash` tells a revision apart), and
+  no live declaration is replaced except by `revise()`. Because of that reuse,
+  ids depend on history an order-only script doesn't record: compiling a
+  decompiled registry reproduces its ids until something is removed, and is a
+  fixed point after. It is fixed before the template registers:
   `TemplateGroup.declare(...)` constructs and registers a member with its final id,
   and `registry=` at construction declares in that registry. Nothing is
   registered under a temporary id or re-keyed, so the single-parent rule applies
