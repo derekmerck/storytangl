@@ -390,6 +390,114 @@ ladder:                                 # rule-set owned, shared by all crises
   responses: [escalate, back_down]
 ~~~
 
+## Gap audit against the book
+
+*Re-read 2026-11-29 against Parts 1 and 2 of [`worlds/balance_of_power`](https://github.com/derekmerck/storytangl/tree/main/worlds/balance_of_power). Chapter numbers refer to the 1986 book {cite}`crawford_balance_1986`; its equations are printed as images that the text extraction drops, so the forms below are reconstructed from Crawford's prose.*
+
+**Cost key.** **S** = a few small rules functions plus data, through seams that already exist. **M** = new per-country state and a world process of its own. **E** = waits on an engine contract.
+
+### Reading the opponent (next: Part 3)
+
+Crawford's crisis is a reading game: the player judges resolve from advisors, reply wording and stakes, after "doing your homework" on the world. Parts 1–2 give the player none of these signals. This cluster is the widest-reaching, because the same pattern (concepts nominating a view, a handler deciding how to show it) serves Salon Season, Prom Week and any later constellation.
+
+| Mechanism (chapter) | Crawford | Ours | Cost |
+| --- | --- | --- | --- |
+| Outrage with anticipation (5) | Outrage multiplies Hurt by diplomatic affinity, sphere of influence, adventurousness, prestige value and treaty obligation. The computer computes it for both sides and sums them into Outrage Excess: it stands firm when it cares more than you do | Resolve is Hurt × adventurousness; no estimate of the player's stake | S, once sphere and obligation exist |
+| Bluff, noise, bias (5) | A bluff term that shrinks with CrisisLevel; a random term averaging about 16; a fixed −36 so the player can sometimes bluff the computer | Bluff and dread, deterministic | S (seeded noise) |
+| Reply wording (appendix; BoP2 `NewResrc.r` STR 712–735) | The tone of each reply leaks resolve. Replies are assembled from phrase slots: a slot marked `1` is graded on a five-step intensity scale ("does not wish … sees no reason … has no intention … refuses … categorically refuses"), and a slot marked `2` picks a synonym at random ("The USSR", "The Soviet government", "The Politburo") | One fixed text per rung | S: the same slot grammar as data, graded by the decision margin, with seeded synonym choice |
+| Advisors (5, 7, appendix) | Advisors rate each side's interest in words ("low", "insignificant", "moderate"); at Expert level they are "next to useless" | None | S: advisor actors with `noise` and `bias`, nominating an assessment |
+| Prestige at risk (appendix) | Shown, and "deliberately but slightly randomized" | Not shown | S |
+| Accidental nuclear war (5, 7) | A chance at DefCon 3 and below, larger when superpower tension is high; standing firm raises tension | War only at rung 1 | S (seeded; one tension value) |
+| Close-up and map displays (7, appendix) | Close-up per country (prestige value and your score there, sphere, treaties, relations, government wing, insurgency state) plus map views of insurgency, sphere, relations, coup and Finlandization likelihood | Hub summary of leaning, stability, insurgency and policy levels | S (readouts and content) |
+| Levels of play (8) | Four levels; the book says only that Expert makes the advisors unreliable | None | S, as a choice of advisor cast |
+
+### Consequences and reputation (Part 3, alongside)
+
+| Mechanism | Crawford | Ours | Cost |
+| --- | --- | --- | --- |
+| Backing down (5) | The loser pays prestige in proportion to its Outrage, loses sphere of influence over the contested country and loses pugnacity | Loser pays alignment in proportion to the rung; computer adventurousness moves | S |
+| Nastiness (4, 5) | A world mood raised by interventions and standing firm, lowered only by time; it raises the computer's boldness | None | S |
+| Integrity (4) | 0–128. Rises when you stand firm for a client and recovers +5 a year; falls in proportion to the treaty obligation when a treaty partner's government falls | None | S, once treaties exist |
+| Prestige (1, 5) | Mostly a projection over relations, but crises also move it directly ("eat the 20-point loss") | Pure projection | Design question: keep pure projection and let crisis outcomes move relations, or add a direct crisis term |
+
+### Governments and world processes (Part 4: governments)
+
+| Mechanism | Crawford | Ours | Cost |
+| --- | --- | --- | --- |
+| Insurgency (2) | Government power and insurgency power, each from soldiers and weapons in balance. Each side inflicts a quarter of its strength on the other each year. The power ratio sets the state: peace > 512 > terrorism > 32 > guerrilla war > 2 > civil war > 1 > rebel victory. Recruitment depends on population, a fixed Maturity value per country and the insurgency's success; weapons shipped to rebels count double | One insurgency scalar against stability | M |
+| Victory (2) | Government Wing flips sign and shifts toward an intervening benefactor; popularity resets with extremism; relations reset from political compatibility plus past aid × 8 | None | S once insurgency is M. This is where the government rebinds while the Nation persists |
+| Coups (3) | Consumer, investment and military pressures allocate GNP; popularity = last year + consumer improvement + a small extremism bonus − 3 (expected growth). A coup fires when popularity falls below the destabilization level. Wing flips, popularity refreshes, the army weakens, and relations move with the ideological shift | None (stability stands in for popularity) | M. Crawford withheld his budget convergence algorithm, so use a simplified allocation |
+| Finlandization (4) | Military excess over the insurgency; power each superpower can project (contiguity, bases in a neighbour, or 5,000 marines); expected support from the other superpower = obligation × integrity; probability from defensive strength, adventurousness, pugnacity, nastiness and diplomatic pressure | None | M. Needs adjacency data and troop counts |
+
+### The policy verbs
+
+Crawford has eight policy types. Parts 1–2 have two: economic aid and arms to insurgents. The rest are data plus a Hurt rule each, once the process they feed exists:
+
+- **Military aid to the government:** feeds government power. S.
+- **Intervention for the government or the rebels:** troops, the largest Hurt. S, with insurgency M.
+- **Destabilization:** feeds the coup threshold. S, with coups M.
+- **Treaties:** six levels, with obligations no relations 0, diplomatic 16, trade 32, military bases 64, conventional defense 96, nuclear defense 128. S. Unblocks integrity and outrage.
+- **Diplomatic pressure:** feeds Finlandization. S, with Finlandization M.
+
+Hurt follows three rules: magnitude, the country's vulnerability, and the verb's intrinsic weight. Helping the rival's friend also counts as hurt. S.
+
+### Cut by Crawford, available to BoP+
+
+Chapter 6 lists what he left out:
+
+- **Trade:** he researched trade between all 3,844 pairs of the game's nations, entered it from a sheet of graph paper, and tore it out in October 1984 when it cost 7,688 bytes of RAM. He also judged it "a second-order tactic".
+- **Multipolarity:** a 62 × 62 affinity matrix, also cut for RAM. He restored it in the second edition and found it "made the game more complicated without substantially altering the gameplay".
+- **Minor-country wars:** treaties dragging superpowers in, his examples being 1914 and Korea.
+- **Arms control, human rights and positive initiatives.**
+
+Memory is no longer the constraint. Trade fits existing structure as a relationship between two countries with a fungible flow. Minor-country wars are a natural many-party crisis for the slotted-episode work.
+
+### Levers he dropped: new verbs for BoP+
+
+Chapter 8 records how the verb set narrowed. He calls verbs "all-important in game design". His May 1984 list had fourteen:
+
+- arms to insurgents, shelter to insurgents;
+- economic aid, military aid, weapons sales;
+- trade embargo;
+- intervention, mutual defense treaty, summit meetings, military demonstrations;
+- declaring war, blockade;
+- diplomatic relations, level of rhetoric.
+
+His July proposal had ten:
+
+- military spending, consumer spending, trade access of another country;
+- arms to insurgents, economic aid, military aid;
+- intervention, mutual defense treaty;
+- declaring war, declaring diplomatic warmth.
+
+The final eight are economic aid, military aid, arms to insurgents, intervention for either side, destabilization, treaties and diplomatic pressure. Dropped with them were the variables credibility, moral leadership, resolve and confidence (only trustworthiness survived, as Integrity), plus insurgent popular support and government oppressiveness.
+
+For BoP+ these are new levers rather than deeper versions of the surviving eight. Each fits an existing seam:
+
+| Dropped lever | Shape here | Cost |
+| --- | --- | --- |
+| Summit meeting | A two-principal episode that lowers tension and nastiness: a slotted episode with no contested minor, and the "positive initiatives" Crawford also left out | S, mostly content |
+| Military demonstration | Intimidation outside a crisis, feeding Finlandization pressure and the rival's reading of your resolve | S, with Finlandization M |
+| Blockade, and other crisis moves | Crawford's own critique is that his crises have "an assembly-line blandness": escalate or back down, nothing like the Cuban blockade. Nation-owned crises (a Cuban missile crisis with Cuba-specific moves) are donated options on the crisis, the scoped-offer path this brief already plans | S per move, once crises are donated |
+| Rhetoric, diplomatic warmth | Public statements that move outrage and credibility without moving resources. BoP+'s "inured to propaganda" theme lives here, together with agenda-driven advisors | S |
+| Shelter for insurgents | Sanctuary in a neighbour, feeding insurgent recruitment and projectable power | S, with insurgency and Finlandization M |
+| Weapons sales | A fungible transfer between wallets, earning revenue rather than spending aid | S |
+| Trade embargo, trade access | A trade flow between two countries feeding GNP growth: a relationship with a fungible quantity on it | M (needs the coup model's GNP) |
+| Military and consumer spending | The player's own budget, the same three-way pressure model Crawford gives minors | M |
+| Declaring war | Minor-country wars that drag their patrons in through treaties: a many-party crisis | M |
+| Credibility, resolve, oppressiveness, popular support | Further reputation and government variables on the same concepts | S each |
+
+**Finding.** About two thirds of the gaps are S: data plus a few rules functions through the facade, the codec and the existing UPDATE handlers. The M items are the three government processes, each a self-contained world process over new per-country state. No gap needs a new engine contract beyond those already listed above. The one cross-cutting need is **reproducible randomness** (Crawford's noise terms and accidental war): seed it from the incident, rung and actor so that replay and JSON restore stay deterministic.
+
+**Revised order.** Part 3 is reading the opponent: anticipation, graded replies, advisors and difficulty, prestige at risk, accidental war, treaties, integrity and nastiness. Part 4 is governments: insurgency, victory, coups and the remaining verbs. Finlandization and readerless play follow.
+
+**Part 3 also adds the world map**, because the "homework" displays (insurgency, sphere of influence, relations, coup and Finlandization likelihood) are map views in Crawford. Chapter 8 describes how he made the map by hand. He traced it onto graph paper, rescaled it by hand, and read each border into a tape recorder as an origin and a string of grid steps ("Nigeria. Origin at X = 138, Y = 227…"). He then typed those in as compact chain codes such as `NE2N3E`, which routines turned into country outlines. A chain code is essentially an SVG path of relative moves, so:
+
+- **The chain codes survive.** Crawford's [*Balance of Power: The 1990 Edition* source](https://www.erasmatazz.com/library/source-code/bop2.zip) (1988, Pascal) builds every country in `Init.p` from a `TouchDown(x, y)` origin and `Compass('…')` strings. A digit *d* adds *d* − 1 steps of the following letter, and each letter adds one, so `3E` is three steps east. A 60-line converter reproduces all 80 countries (102 outlines, including his enlarged insets of Central America and of Israel and Jordan) as SVG; only Jordan's ring misses closing by a step. Store the result as content: one `{origin, steps}` entry per country in a `map.yaml`. Data extracted from Crawford's source (these outlines, the reply phrase slots, starting country values) is committed as world content with attribution: each extracted file names its origin in a header comment, and the world README credits the source and links the download. The codec lowers it to SVG paths, with shading by any per-country value for the map views. This is a few lines of codec, no binary asset, and a witness that his own data format was never the problem, only the 1984 RAM.
+- **Otherwise**, use the map bitmap printed in the book for looks, as a shipped image named in the world README, and keep the map views as text.
+
+BoP+ needs a contemporary map anyway, with today's borders and countries, and should take it from a modern vector source simplified to SVG. It should not be hand-digitized again.
+
 ## Follow-on consumer: Prom Week social situations
 
 The second-domain experiment is tracked separately in [#665](https://github.com/derekmerck/storytangl/issues/665) (deferred, not part of #654's first playable proof); it is also a concrete candidate for the still-parked [Project Deikto #643](https://github.com/derekmerck/storytangl/issues/643).
