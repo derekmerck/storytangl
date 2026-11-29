@@ -48,6 +48,17 @@ def template_uid(content_hash: Hash) -> UUID:
     return uuid5(TEMPLATE_NS, content_hash.hex())
 
 
+def registry_namespace(registry: Registry) -> UUID:
+    """Return the root declaration id for templates registered by name in ``registry``."""
+    return uuid5(TEMPLATE_NS, registry.label) if registry.label else TEMPLATE_NS
+
+
+def _set_declaration_uid(templ: EntityTemplate, declared_in: UUID, occurrence: int) -> None:
+    # Before registration only: a repeated label's occurrence is part of its address.
+    if occurrence:
+        templ.__dict__["uid"] = declaration_uid(declared_in, templ.get_label(), occurrence)
+
+
 def declaration_uid(declared_in: UUID, label: str, occurrence: int = 0) -> UUID:
     """Return the id of the ``occurrence``-th template declared as ``label`` in ``declared_in``.
 
@@ -202,14 +213,31 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
     admission_scope: str | None = None
     # Optional target-context scope gate for provisioning admission.
     declared_in: UUID | None = None
-    # The declaration this template is a member of (``TEMPLATE_NS`` for a root
-    # group); ``None`` for a definition placed in no hierarchy.
+    # Where this template is declared: its group, or the namespace of the registry
+    # it was registered in by name. ``None`` for a definition that is never
+    # registered by name (an Action template inside a Block, a runtime offer's).
+
+    def __init__(self, registry=None, **kwargs) -> None:
+        # Registered by name at construction: declared in that registry, with
+        # its final id (a repeated name counts its occurrence) before it registers.
+        declare = registry is not None and kwargs.get("declared_in") is None and "uid" not in kwargs
+        if declare:
+            kwargs["declared_in"] = namespace = registry_namespace(registry)
+        super().__init__(**kwargs)
+        if declare:
+            label = self.get_label()
+            _set_declaration_uid(self, namespace, sum(
+                1 for templ in registry.values()
+                if templ.declared_in == namespace and templ.get_label() == label
+            ))
+        if registry is not None:
+            registry.add(self)
 
     @model_validator(mode="after")
     def _uid_from_identity(self) -> Self:
-        # A declaration's id is its place, assigned when it joins its group
-        # (see ``TemplateGroup.add_member``) and persisted with it. A
-        # definition's id is its content, so a supplied one must match.
+        # A declaration's id is its place, fixed at construction (see
+        # ``TemplateGroup.declare``) and persisted with it. A definition's id
+        # is its content, so a supplied one must match.
         supplied = "uid" in self.model_fields_set
         if self.declared_in is not None:
             if not supplied:
@@ -232,7 +260,8 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
         and carries a new ``content_hash``.
         """
         data = self.unstructure()
-        data.pop("uid")
+        if self.declared_in is None:
+            data.pop("uid")  # a definition's id is its content; a declaration keeps its place
         data["payload"] = self.payload.evolve(**payload_updates)
         return self.structure(data)
 
@@ -336,10 +365,12 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
         return data
 
     @classmethod
-    def compile(cls, data: UnstructuredData, _ctx=None) -> Self:
+    def compile(
+        cls, data: UnstructuredData, _ctx=None, declared_in: UUID | None = None,
+    ) -> Self:
         """Compile author-facing payload script data into a template record."""
         # Convenience for `structure(payload=<unstructured entity>)`
-        return cls.structure({'payload': data}, _ctx=_ctx)
+        return cls.structure({'payload': data, 'declared_in': declared_in}, _ctx=_ctx)
 
 class TemplateRegistry(Registry[EntityTemplate]):
     """Registry of templates with convenience materialization and authoring helpers.
@@ -362,6 +393,18 @@ class TemplateRegistry(Registry[EntityTemplate]):
         [<Entity:abc>, <Entity:def>]
     """
 
+    def add(self, value: EntityTemplate, _ctx=None) -> None:
+        """Register ``value``; refuse to overwrite a differently named template."""
+        existing = self.members.get(value.uid)
+        if existing is not None and existing is not value and (
+            existing.get_label() != value.get_label()
+        ):
+            raise ValueError(
+                f"Template {value.get_label()!r} has the same id as "
+                f"{existing.get_label()!r}; registering it would lose the other"
+            )
+        super().add(value, _ctx=_ctx)
+
     def materialize_one(self, selector: Selector = None, sort_key=None, update: dict = None) -> Optional[ET]:
         """Materialize the first matching template, or ``None`` when not found."""
         templ = self.find_one(selector=selector, sort_key=sort_key)
@@ -380,10 +423,11 @@ class TemplateRegistry(Registry[EntityTemplate]):
         """Compile top-level script list into a flat template registry."""
         # this is 'registry = compile(script)' when script is a list of top-level template groups.
         inst = cls(**kwargs)
+        namespace = registry_namespace(inst)
         for item in data:
             item = dict(item)
             factory = TemplateGroup if 'members' in item else EntityTemplate
-            template = factory.compile(data=item, _ctx=_ctx)
+            template = factory.compile(data=item, _ctx=_ctx, declared_in=namespace)
             if isinstance(template, Iterator):
                 # Factory may yield multiple items.
                 for t in template:
@@ -461,7 +505,8 @@ class TemplateGroup(EntityTemplate, HierarchicalGroup):
     @model_validator(mode="before")
     @classmethod
     def _root_declaration(cls, data: Any) -> Any:
-        # A group is a declaration; until it joins a parent it is a root.
+        # A group's content changes with its members, so it is always a
+        # declaration; one built without a parent or registry is its own root.
         if isinstance(data, dict) and data.get("declared_in") is None:
             data = {**data, "declared_in": TEMPLATE_NS}
         return data
@@ -473,40 +518,24 @@ class TemplateGroup(EntityTemplate, HierarchicalGroup):
             "members": [member.content_hash() for member in self.members()],
         }
 
-    def add_member(self, item: EntityTemplate) -> None:
-        """Add ``item`` as a declaration in this group, re-keying its subtree."""
-        if item.parent is not None:
-            item.parent.remove_child(item)
+    def declare(self, kind: type[EntityTemplate] | None = None, **kwargs) -> EntityTemplate:
+        """Construct a member declared in this group and register it with its final id.
+
+        The id is ``declaration_uid(self.uid, label, occurrence)``, where the
+        occurrence counts earlier members with the same label.
+        """
+        item = (kind or EntityTemplate)(declared_in=self.uid, **kwargs)
         label = item.get_label()
         occurrence = sum(1 for member in self.members() if member.get_label() == label)
-        self._declare(item, self.uid, occurrence)
-        super().add_member(item)
-
-    @staticmethod
-    def _declare(item: EntityTemplate, declared_in: UUID, occurrence: int) -> None:
-        uid = declaration_uid(declared_in, item.get_label(), occurrence)
-        children = list(item.members()) if isinstance(item, TemplateGroup) else []
-        if uid != item.uid:
-            registry = item.registry
-            if registry.members.get(uid, item) is not item:
-                raise ValueError(
-                    f"Two templates are declared as {item.get_label()!r} in {declared_in}"
-                )
-            registry.members.pop(item.uid, None)
-            item.__dict__["uid"] = uid
-            registry.members[uid] = item
-        item.__dict__["declared_in"] = declared_in
-        item.model_fields_set.add("declared_in")
-        if children:
-            seen: dict[str, int] = {}
-            for child in children:
-                label = child.get_label()
-                TemplateGroup._declare(child, uid, seen.get(label, 0))
-                seen[label] = seen.get(label, 0) + 1
-            item.member_ids[:] = [child.uid for child in children]
+        _set_declaration_uid(item, self.uid, occurrence)
+        self.registry.add(item)
+        self.add_member(item)
+        return item
 
     @classmethod
-    def compile(cls, data: UnstructuredData, _ctx=None) -> Iterator[EntityTemplate]:
+    def compile(
+        cls, data: UnstructuredData, _ctx=None, declared_in: UUID = TEMPLATE_NS,
+    ) -> Iterator[EntityTemplate]:
         """Flatten a tree-ir payload into flat templates.
 
         This yields templates in *depth-first* order (children first), while still
@@ -516,13 +545,12 @@ class TemplateGroup(EntityTemplate, HierarchicalGroup):
         direct root template for a payload subtree. Parent calls `child_id = yield from ...`.
         """
 
-        def _declared(templ: EntityTemplate, declared_in: UUID | None, occurrence: int):
-            if declared_in is not None and occurrence:
-                templ.__dict__["uid"] = declaration_uid(declared_in, templ.get_label(), occurrence)
+        def _declared(templ: EntityTemplate, declared_in: UUID, occurrence: int):
+            _set_declaration_uid(templ, declared_in, occurrence)
             return templ
 
         def _flatten(
-            subtree: UnstructuredData, declared_in: UUID | None, occurrence: int = 0,
+            subtree: UnstructuredData, declared_in: UUID, occurrence: int = 0,
         ) -> Iterator[EntityTemplate]:
             subtree = dict(subtree)
             members = subtree.pop('members', None)
@@ -552,7 +580,7 @@ class TemplateGroup(EntityTemplate, HierarchicalGroup):
             return templ.uid
 
         # Delegate to the nested generator.
-        yield from _flatten(data, None)
+        yield from _flatten(data, declared_in)
 
     def decompile(self, generify: bool = True) -> UnstructuredData:
         """Decompile this group and recursively inline child member script entries."""

@@ -458,24 +458,29 @@ and applies overrides. This separates "what kind of thing to create" from "how t
 **Declaration and definition ids** (#692). A template answers two identity
 questions, and its uid answers the one that fits where it lives:
 
-- A **declaration** is a template registered as a member of a `TemplateGroup`:
-  where it was authored, and so where it is admissible. Its uid is
-  `declaration_uid(declared_in, label)`, which is `uuid5(parent declaration id, label)`;
-  a repeated sibling label adds its occurrence. A root group is declared under
-  `TEMPLATE_NS`. `add_member` assigns the id (re-keying the subtree) and records
-  `declared_in`, so the single-parent rule applies to declarations and is correct.
-- A **definition** is a template placed in no hierarchy, such as the Action
+- A **declaration** is a template registered by name: a member of a
+  `TemplateGroup`, or a template registered in a `TemplateRegistry`, whose
+  namespace (`registry_namespace`, from the registry label) is then its root. Its
+  uid is `declaration_uid(declared_in, label)`, which is `uuid5(declared_in, label)`, and a repeated
+  label adds its occurrence. It is fixed before the template registers:
+  `TemplateGroup.declare(...)` constructs and registers a member with its final id,
+  and `registry=` at construction declares in that registry. Nothing is
+  registered under a temporary id or re-keyed, so the single-parent rule applies
+  to declarations and holds. A group built with neither is a root under `TEMPLATE_NS`.
+- A **definition** is a template never registered by name, such as the Action
   templates inside a `BlockTemplate` or a runtime offer's template. Its uid is
   `uuid5(TEMPLATE_NS, content_hash)` (`template_uid`). A supplied uid that differs
   is rejected, so a stale id fails at the constructor-form boundary.
+- `TemplateRegistry.add` refuses a template whose id is already held by one with
+  another name, rather than losing it.
 
 `content_hash` is a template's shape: its payload without instance fields
 (`uid`, `seq`) and, for a group, its members' hashes in order. Where it is
 declared is not part of it, so two identical declarations under different parents
 are two declarations of one definition. The hash is computed when asked, never
 cached, so it is always the revision check. Templates are shapes: change one with
-`revise()`, which re-derives its id (a definition gets a new id, a declaration keeps
-its place), not by mutating its payload in place. Neither id names another template
+`revise()`, which re-derives a definition's id and keeps a declaration's uid,
+occurrence included, not by mutating its payload in place. Neither id names another template
 by its content, so editing one template changes no other template's id.
 
 A materialized entity persists `templ_id` (its template's uid) and `templ_hash`

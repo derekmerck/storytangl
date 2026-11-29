@@ -408,6 +408,25 @@ class TestCompilerCanonicalSuccessorPolicy:
         assert action.successor_ref == "scene2"
         assert action.successor_is_absolute is True
 
+    def test_scene_named_like_its_world_keeps_the_world_root(self) -> None:
+        script = {
+            "label": "hub", "metadata": {"start_at": "other.start"},
+            "scenes": {
+                "other": {"blocks": {"start": {"content": "Other",
+                                               "actions": [{"text": "Go", "successor": "hub"}]}}},
+                "hub": {"blocks": {"start": {"content": "Hub"}}},
+            },
+        }
+        compiler = StoryCompiler()
+        bundle = compiler.compile(script)
+        registry = bundle.template_registry
+        roots = [t for t in registry.values() if t.parent is None]
+        assert [root.get_label() for root in roots] == ["hub"]
+        assert {child.get_label() for child in roots[0].members()} == {"other", "hub"}
+        assert set(compiler.decompile(bundle)["scenes"]) == {"other", "hub"}
+        recompiled = compiler.compile(compiler.decompile(bundle))
+        assert set(recompiled.template_registry.keys()) == set(registry.keys())
+
     def test_reusable_scene_template_is_not_a_root_scene(self) -> None:
         script = {
             "label": "reusable_scene_not_root",

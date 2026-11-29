@@ -359,23 +359,62 @@ class TestDeclarationAndDefinitionIds:
         recompiled = TemplateRegistry.compile(script)
         assert set(recompiled.keys()) == set(registry.keys())
 
-    def test_add_child_declares_the_subtree_in_its_parent(self) -> None:
+    def test_declare_registers_members_with_their_final_ids(self) -> None:
         registry = TemplateRegistry()
         left = TemplateGroup(label="left", payload=Scene(label="left"), registry=registry)
         right = TemplateGroup(label="right", payload=Scene(label="right"), registry=registry)
+        registered = []
+        real_add = TemplateRegistry.add
+
+        def watched(self, value, _ctx=None):
+            registered.append(value.uid)
+            real_add(self, value, _ctx=_ctx)
+
         rooms = []
-        for parent in (left, right):
-            room = TemplateGroup(label="room", payload=Scene(label="room"), registry=registry)
-            bed = EntityTemplate(label="bed", payload=Block(label="bed"), registry=registry)
-            room.add_child(bed)
-            parent.add_child(room)  # re-keys room and bed under their place
-            rooms.append(room)
-        assert len(registry) == 6
+        TemplateRegistry.add = watched
+        try:
+            for parent in (left, right):
+                room = parent.declare(TemplateGroup, label="room", payload=Scene(label="room"))
+                room.declare(label="bed", payload=Block(label="bed"))
+                rooms.append(room)
+        finally:
+            TemplateRegistry.add = real_add
+        assert len(registry) == 6 and set(registered) <= set(registry.keys())
         assert rooms[0].uid != rooms[1].uid
         assert [room.parent for room in rooms] == [left, right]
         assert all(registry.get(room.member_ids[0]).declared_in == room.uid for room in rooms)
         restored = TemplateRegistry.structure(registry.unstructure())
         assert set(restored.keys()) == set(registry.keys())
+
+    def test_revising_a_repeated_declaration_keeps_its_occurrence(self) -> None:
+        registry = TemplateRegistry.compile([
+            {"label": "house", "members": [{"label": "room"}, {"label": "room"}]},
+        ])
+        house = next(t for t in registry.values() if t.payload.label == "house")
+        first, second = house.members()
+        assert first.uid != second.uid
+        registry.add(second.revise(tags={"edited"}))
+        assert [t.uid for t in house.members()] == [first.uid, second.uid]
+        assert registry.get(first.uid) is first
+        assert registry.get(second.uid).payload.tags == {"edited"}
+
+    def test_names_registered_for_one_definition_stay_two_declarations(self) -> None:
+        registry = TemplateRegistry(label="shared")
+        left = EntityTemplate(label="left", payload=Block(label="room"), registry=registry)
+        right = EntityTemplate(label="right", payload=Block(label="room"), registry=registry)
+        assert registry.find_one(Selector(label="left")) is left
+        assert registry.find_one(Selector(label="right")) is right
+        assert left.content_hash() == right.content_hash()  # one definition
+        assert left.uid != right.uid  # two declarations
+
+    def test_registry_refuses_to_lose_a_differently_named_template(self) -> None:
+        registry = TemplateRegistry()
+        left = EntityTemplate(label="left", payload=Block(label="room"))
+        right = EntityTemplate(label="right", payload=Block(label="room"))
+        registry.add(left)
+        with pytest.raises(ValueError, match="would lose"):
+            registry.add(right)
+        assert registry.get(left.uid) is left
 
     def test_definition_is_replaced_not_mutated(self) -> None:
         template = EntityTemplate(payload=Block(label="room", content="Before"))

@@ -128,21 +128,21 @@ def _templates() -> list[EntityTemplate]:
     shared = uuid4()
     a = EntityTemplate(label="scene.a", payload=Node(label="a", uid=shared), registry=registry)
     b = EntityTemplate(label="scene.b", payload=Node(label="b"), registry=registry)
-    # A distinct object with identical content. Template content is the
-    # payload's unstructured form, uid included, so the payloads share a uid.
-    # Equality is by content, so the old scan collapsed these; the new index
-    # has to as well.
+    # A second declaration with identical content: one definition declared
+    # twice. Declarations are distinct templates, so the index keeps both; only
+    # the repeated object (``a`` again) collapses.
     dup = EntityTemplate(label="scene.a", payload=Node(label="a", uid=shared), registry=registry)
     return [a, b, dup, a]
 
 
 def _old_algorithm(templates: list[EntityTemplate]) -> dict:
-    """The replaced implementation, verbatim in behaviour."""
+    """The replaced linear scan, deduplicating by template identity."""
     by_identifier: dict = defaultdict(list)
 
     def index(identifier, templ):
         matches = by_identifier[identifier]
-        if templ not in matches:
+        # The old scan compared contents pairwise; it now also needs the same id.
+        if not any(match.eq_by_content(templ) and match.uid == templ.uid for match in matches):
             matches.append(templ)
 
     for templ in templates:
@@ -163,14 +163,15 @@ def test_template_index_dedup_is_identical_to_the_linear_scan() -> None:
         assert [id(t) for t in actual[identifier]] == [id(t) for t in matches], identifier
 
 
-def test_content_identical_templates_are_collapsed() -> None:
+def test_content_identical_declarations_stay_distinct() -> None:
     templates = _templates()
     index = _TemplateIndex(templates)
     a_hash = templates[0].content_hash()
 
     assert templates[2] is not templates[0]
     assert templates[2].content_hash() == a_hash
-    assert len(index.by_identifier[a_hash]) == 1
+    assert templates[2].uid != templates[0].uid
+    assert [id(t) for t in index.by_identifier[a_hash]] == [id(templates[0]), id(templates[2])]
 
 
 def test_indexing_shared_identifiers_makes_no_equality_comparisons(monkeypatch) -> None:

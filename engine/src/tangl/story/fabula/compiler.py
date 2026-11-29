@@ -893,12 +893,9 @@ class StoryCompiler:
                 payload=scene_payload,
                 authored_path=scene_authored_path,
             )
-            scene_templ = TemplateGroup(
-                label=scene_label,
-                payload=scene_payload,
-                registry=registry,
+            scene_templ = root.declare(
+                TemplateGroup, label=scene_label, payload=scene_payload,
             )
-            root.add_child(scene_templ)
             self._collect_provider_ref_issues(
                 collector=collector,
                 specs=scene_roles,
@@ -1024,13 +1021,10 @@ class StoryCompiler:
                 template_kind = BlockTemplate if isinstance(block_payload, Block) else TemplateGroup
                 if template_kind is TemplateGroup:
                     declarations = {}
-                block_templ = template_kind(
-                    label=qualified_label,
-                    payload=block_payload,
-                    registry=registry,
+                block_templ = scene_templ.declare(
+                    template_kind, label=qualified_label, payload=block_payload,
                     **declarations,
                 )
-                scene_templ.add_child(block_templ)
                 self._collect_provider_ref_issues(
                     collector=collector,
                     specs=block_roles,
@@ -1279,13 +1273,9 @@ class StoryCompiler:
             template_kind = BlockTemplate if isinstance(payload, Block) else TemplateGroup
             if template_kind is TemplateGroup:
                 declarations = {}
-            templ = template_kind(
-                label=scoped_label,
-                payload=payload,
-                registry=parent.registry,
-                **declarations,
+            templ = parent.declare(
+                template_kind, label=scoped_label, payload=payload, **declarations,
             )
-            parent.add_child(templ)
             self._compile_section(
                 parent=templ,
                 items=item_data.get("templates"),
