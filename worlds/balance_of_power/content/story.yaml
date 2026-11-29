@@ -46,12 +46,13 @@ scenes:
           {% endfor %}
           {% if bop.incident %}
 
-          The Soviet ambassador is waiting outside. {{ bop.rung_text }}
+          The Soviet ambassador is waiting outside. {{ bop.incident_opening }}
           {% endif %}
         actions:
           - text: "Receive the Soviet ambassador about {{ bop.incident_target.name if bop.incident_target }}"
             successor: crisis.stand
             conditions: ["bop.incident"]
+            effects: ["bop.enter_crisis()"]
           - text: Return to the Situation Room
             successor: hub
             conditions: ["not bop.incident"]
@@ -69,7 +70,7 @@ scenes:
     blocks:
       stand:
         content: |
-          **Crisis over {{ bop.incident_target.name }}: {{ bop.rung.name }}.**
+          **Crisis over {{ bop.crisis_target.name }}: {{ bop.rung.name }}.**
 
           {% for line in bop.crisis.log %}
           - {{ line }}
@@ -93,7 +94,7 @@ scenes:
       prevailed:
         content: |
           Moscow blinks. The Soviets withdraw their objection, and the new American
-          policy toward {{ bop.last_incident_target.name }} stands. Capitals around the
+          policy toward {{ bop.crisis_target.name }} stands. Capitals around the
           world take note.
         actions:
           - text: Return to the briefing
@@ -101,7 +102,7 @@ scenes:
 
       backed_down:
         content: |
-          You withdraw the change. The crisis over {{ bop.last_incident_target.name }}
+          You withdraw the change. The crisis over {{ bop.crisis_target.name }}
           ends, and the world concludes that Washington can be made to yield.
         actions:
           - text: Return to the briefing

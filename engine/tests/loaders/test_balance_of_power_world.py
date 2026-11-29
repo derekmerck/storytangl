@@ -142,9 +142,8 @@ def test_json_restore_mid_crisis_continues_the_same_incident(tmp_path, monkeypat
 def test_codec_refuses_an_undeclared_name():
     from balance_of_power.codec import _check_names
 
-    story = {"scenes": {"world": {"blocks": {"hub": {"actions": [{"conditions": ["usa.ready"]}]}}}}}
     with pytest.raises(ValueError, match="undeclared"):
-        _check_names(story)
+        _check_names([{"text": "Raise", "conditions": ["usa.ready"], "effects": []}])
 
 
 def test_a_full_term_reaches_the_verdict(tmp_path, monkeypatch):
@@ -158,3 +157,32 @@ def test_a_full_term_reaches_the_verdict(tmp_path, monkeypatch):
     with game.ledger() as session:
         bop = _bop(session.ledger)
         assert bop.over and max(c.stability for c in bop.minors) == 10.0
+
+
+QUEUE = ["Take the oath of office", *["Raise economic aid to Nicaragua"] * 2,
+         "Raise economic aid to Poland", "End the year",
+         "Receive the Soviet ambassador about Nicaragua"]
+
+
+def test_a_queued_incident_waits_until_the_entered_one_ends(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play(*QUEUE, "Back down and withdraw the change")
+    text = " ".join(getattr(f, "content", None) or "" for f in game.envelope.fragments)
+    assert "The crisis over Nicaragua" in text and "Poland" not in text
+    game.play("Return to the briefing", "Receive the Soviet ambassador about Poland")
+    with game.ledger() as session:
+        first, second = _bop(session.ledger).locals["incidents"]
+        assert first["status"] == "backed_down" and second["status"] == "open"
+        assert session.ledger.cursor.label == "stand"
+
+
+def test_war_ends_the_game_even_with_incidents_queued(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play(
+        "Take the oath of office", *["Raise economic aid to Poland"] * 2,
+        *["Raise economic aid to the Philippines"] * 3, "End the year",
+        "Receive the Soviet ambassador about Poland",
+        "Stand firm: escalate to a formal protest", "Stand firm: escalate to a trade embargo threat",
+        "Stand firm: escalate to DEFCON 4", "Stand firm: escalate to DEFCON 2")
+    with game.ledger() as session:
+        assert session.ledger.cursor.label == "war"
+        statuses = [i["status"] for i in _bop(session.ledger).locals["incidents"]]
+        assert statuses == ["war", "open"]

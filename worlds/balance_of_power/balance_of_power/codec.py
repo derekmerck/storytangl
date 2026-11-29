@@ -46,33 +46,31 @@ def lower(content: Path) -> dict[str, Any]:
         for ptype, spec in policies.items()
         for sponsor in nations["principals"] for target in nations["minors"]
     }
-    hub = world["blocks"]["hub"]
-    hub["actions"] = [
+    policy_choices = [
         {"text": f"{verb} {spec['title']} to {minor['name']}", "successor": "hub",
          "conditions": [f"bop.can_adjust('usa', {target!r}, {ptype!r}, {delta})"],
          "effects": [f"bop.adjust('usa', {target!r}, {ptype!r}, {delta})"]}
         for target, minor in nations["minors"].items()
         for ptype, spec in policies.items()
         for verb, delta in (("Raise", 1), ("Cut", -1))
-    ] + hub["actions"]
-    _check_names(story)
+    ]
+    _check_names(policy_choices)
+    hub = world["blocks"]["hub"]
+    hub["actions"] = policy_choices + hub["actions"]
     return story
 
 
-def _check_names(story: dict[str, Any]) -> None:
-    """Refuse generated conditions or effects that read an undeclared name."""
-    for scene_label, scene in story["scenes"].items():
-        for block_label, block in scene["blocks"].items():
-            for edge in [*(block.get("actions") or []), *(block.get("continues") or [])]:
-                exprs = [*(edge.get("conditions") or []), *(edge.get("effects") or [])]
-                if "predicate" in edge:
-                    exprs.append(edge["predicate"])
-                for expr in exprs:
-                    names = {n.id for n in ast.walk(ast.parse(expr)) if isinstance(n, ast.Name)}
-                    if missing := names - DECLARED_NAMES:
-                        raise ValueError(
-                            f"{scene_label}.{block_label} reads undeclared {sorted(missing)}: {expr}"
-                        )
+def _check_names(choices: list[dict[str, Any]]) -> None:
+    """Refuse a generated choice whose conditions or effects read an undeclared name.
+
+    Only what this codec writes is checked: authored expressions in ``story.yaml``
+    are evaluated against the ordinary scoped namespace, roles included.
+    """
+    for choice in choices:
+        for expr in [*choice["conditions"], *choice["effects"]]:
+            names = {n.id for n in ast.walk(ast.parse(expr)) if isinstance(n, ast.Name)}
+            if missing := names - DECLARED_NAMES:
+                raise ValueError(f"{choice['text']!r} reads undeclared {sorted(missing)}: {expr}")
 
 
 class BopCodec:

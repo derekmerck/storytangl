@@ -15,8 +15,8 @@ block without choosing anything changes nothing.
 
 Stand-ins, each to be replaced when its engine contract lands:
 
-- **Which incident a crisis block serves** is the first open incident record,
-  read from world state, not passed by the call (scoped-donation invocation
+- **Which incident a crisis block serves** is pinned in world state when the
+  player receives it, not passed by the call (scoped-donation invocation
   context).
 - **The rival's crisis reply** is computed inside the player's move rather than
   as its own automatic step (automatic chains within one turn, asked on #719).
@@ -224,12 +224,26 @@ class Bop:
 
     @property
     def incident(self) -> dict | None:
+        """The next open incident waiting at the briefing."""
         return next((i for i in self.locals["incidents"] if i["status"] == "open"), None)
 
     @property
+    def incident_target(self) -> BoPCountry | None:
+        return self.country(self.incident["target"]) if self.incident else None
+
+    @property
+    def incident_opening(self) -> str:
+        return self._rung(9)["text"].format(target=self.incident_target.name) if self.incident else ""
+
+    def enter_crisis(self) -> None:
+        """Pin the incident the player is receiving, so the crisis keeps it through its outcome."""
+        self.locals["crisis_id"] = self.incident["id"]
+
+    @property
     def crisis(self) -> dict | None:
-        """The open incident, or the one most recently resolved."""
-        return self.incident or (self.locals["incidents"] or [None])[-1]
+        """The incident the player entered, open or resolved."""
+        crisis_id = self.locals.get("crisis_id")
+        return None if crisis_id is None else self.locals["incidents"][crisis_id]
 
     @property
     def outcome(self) -> str | None:
@@ -237,10 +251,8 @@ class Bop:
         return None if crisis is None or crisis["status"] == "open" else crisis["status"]
 
     @property
-    def incident_target(self) -> BoPCountry | None:
+    def crisis_target(self) -> BoPCountry | None:
         return self.country(self.crisis["target"]) if self.crisis else None
-
-    last_incident_target = incident_target
 
     def _rung(self, number: int) -> dict:
         # Persisted JSON keeps mapping keys as strings.
@@ -256,16 +268,16 @@ class Bop:
 
     @property
     def rung_text(self) -> str:
-        return self.rung["text"].format(target=self.incident_target.name) if self.crisis else ""
+        return self.rung["text"].format(target=self.crisis_target.name) if self.crisis else ""
 
-    def _update_incident(self, **changes: Any) -> dict:
-        incident = self.incident
-        incident.update(changes)
+    def _update_crisis(self, **changes: Any) -> dict:
+        crisis = self.crisis
+        crisis.update(changes)
         self.locals["incidents"] = list(self.locals["incidents"])
-        return incident
+        return crisis
 
     def escalate(self) -> None:
-        incident = self._update_incident(rung=self.incident["rung"] - 1)
+        incident = self._update_crisis(rung=self.crisis["rung"] - 1)
         incident["log"].append(f"Washington escalates to {self.rung['name']}.")
         if incident["rung"] == 1:
             incident["status"] = "war"
@@ -281,7 +293,7 @@ class Bop:
             self._resolve(incident, "prevailed")
 
     def back_down(self) -> None:
-        incident = self._update_incident()
+        incident = self._update_crisis()
         incident["log"].append("Washington backs down.")
         self._resolve(incident, "backed_down")
 
