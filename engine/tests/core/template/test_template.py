@@ -398,3 +398,24 @@ class TestDeclarationAndDefinitionIds:
         root.add_child(room)
         revised = room.revise(content="After")
         assert revised.uid == room.uid and revised.content_hash() != room.content_hash()
+
+    def test_ids_never_cycle(self) -> None:
+        """Hashes derive upward and declaration ids downward, so a child edit stays local."""
+        registry = TemplateRegistry.compile([
+            {"label": "house", "members": [
+                {"label": "room"},
+                {"label": "hall"},
+                {"label": "wing", "members": [{"label": "bed"}]},
+            ]},
+        ])
+        house = next(t for t in registry.values() if t.payload.label == "house")
+        room, hall, wing = house.members()
+        before = {t.uid: t.content_hash() for t in registry.values()}
+        ids = set(registry.keys())
+
+        registry.add(room.revise(tags={"edited"}))  # replace one declaration
+
+        assert set(registry.keys()) == ids  # no id moved, the parent's included
+        assert house.content_hash() != before[house.uid]  # the parent's shape did
+        assert all(t.content_hash() == before[t.uid] for t in (hall, wing, *wing.members()))
+        assert "declared_in" not in str(room.get_hashable_content())
