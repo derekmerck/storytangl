@@ -445,12 +445,47 @@ Hurt follows three rules: magnitude, the country's vulnerability, and the verb's
 
 Chapter 6 lists what he left out:
 
-- **Trade:** he researched trade between about 3,800 country pairs and tore it out, partly for RAM and partly because he judged it "a second-order tactic". At 16-bit values that table would be about 7.6 KB.
+- **Trade:** he researched trade between all 3,844 pairs of the game's nations, entered it from a sheet of graph paper, and tore it out in October 1984 when it cost 7,688 bytes of RAM. He also judged it "a second-order tactic".
 - **Multipolarity:** a 62 × 62 affinity matrix, also cut for RAM. He restored it in the second edition and found it "made the game more complicated without substantially altering the gameplay".
 - **Minor-country wars:** treaties dragging superpowers in, his examples being 1914 and Korea.
 - **Arms control, human rights and positive initiatives.**
 
 Memory is no longer the constraint. Trade fits existing structure as a relationship between two countries with a fungible flow. Minor-country wars are a natural many-party crisis for the slotted-episode work.
+
+### Levers he dropped: new verbs for BoP+
+
+Chapter 8 records how the verb set narrowed. He calls verbs "all-important in game design". His May 1984 list had fourteen:
+
+- arms to insurgents, shelter to insurgents;
+- economic aid, military aid, weapons sales;
+- trade embargo;
+- intervention, mutual defense treaty, summit meetings, military demonstrations;
+- declaring war, blockade;
+- diplomatic relations, level of rhetoric.
+
+His July proposal had ten:
+
+- military spending, consumer spending, trade access of another country;
+- arms to insurgents, economic aid, military aid;
+- intervention, mutual defense treaty;
+- declaring war, declaring diplomatic warmth.
+
+The final eight are economic aid, military aid, arms to insurgents, intervention for either side, destabilization, treaties and diplomatic pressure. Dropped with them were the variables credibility, moral leadership, resolve and confidence (only trustworthiness survived, as Integrity), plus insurgent popular support and government oppressiveness.
+
+For BoP+ these are new levers rather than deeper versions of the surviving eight. Each fits an existing seam:
+
+| Dropped lever | Shape here | Cost |
+| --- | --- | --- |
+| Summit meeting | A two-principal episode that lowers tension and nastiness: a slotted episode with no contested minor, and the "positive initiatives" Crawford also left out | S, mostly content |
+| Military demonstration | Intimidation outside a crisis, feeding Finlandization pressure and the rival's reading of your resolve | S, with Finlandization M |
+| Blockade, and other crisis moves | Crawford's own critique is that his crises have "an assembly-line blandness": escalate or back down, nothing like the Cuban blockade. Nation-owned crises (a Cuban missile crisis with Cuba-specific moves) are donated options on the crisis, the scoped-offer path this brief already plans | S per move, once crises are donated |
+| Rhetoric, diplomatic warmth | Public statements that move outrage and credibility without moving resources. BoP+'s "inured to propaganda" theme lives here, together with agenda-driven advisors | S |
+| Shelter for insurgents | Sanctuary in a neighbour, feeding insurgent recruitment and projectable power | S, with insurgency and Finlandization M |
+| Weapons sales | A fungible transfer between wallets, earning revenue rather than spending aid | S |
+| Trade embargo, trade access | A trade flow between two countries feeding GNP growth: a relationship with a fungible quantity on it | M (needs the coup model's GNP) |
+| Military and consumer spending | The player's own budget, the same three-way pressure model Crawford gives minors | M |
+| Declaring war | Minor-country wars that drag their patrons in through treaties: a many-party crisis | M |
+| Credibility, resolve, oppressiveness, popular support | Further reputation and government variables on the same concepts | S each |
 
 **Finding.** About two thirds of the gaps are S: data plus a few rules functions through the facade, the codec and the existing UPDATE handlers. The M items are the three government processes, each a self-contained world process over new per-country state. No gap needs a new engine contract beyond those already listed above. The one cross-cutting need is **reproducible randomness** (Crawford's noise terms and accidental war): seed it from the incident, rung and actor so that replay and JSON restore stay deterministic.
 
