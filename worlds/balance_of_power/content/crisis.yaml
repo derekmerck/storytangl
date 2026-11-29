@@ -25,3 +25,12 @@ outcomes:
   challenger:
     prevailed: "{other} blinks and withdraws its increase in {policy} to {target}. Capitals around the world take note."
     backed_down: "You let the matter drop. {other}'s increase in {policy} to {target} stands, and its nerve grows."
+# The advisors' words for how much a side cares, mildest first (Crawford, BoP2
+# NewResrc.r STR# 641).
+# Copyright (c) 1988 Chris Crawford, MIT License; see CRAWFORD_LICENSE.txt.
+interest_words: [insignificant, very low, low, moderate, considerable, high, very high, utmost]
+accident: "Through no one's intent, a warning system misreads a flock of geese, and the missiles fly."
+# How the war ending reads, by what started the war.
+endings:
+  standoff: "Neither side would back down. The missiles fly."
+  accident: "Nobody chose this war. A crisis you were still trying to manage slipped out of both governments' hands, and the missiles fly."

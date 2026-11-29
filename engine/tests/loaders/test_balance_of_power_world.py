@@ -21,8 +21,7 @@ OPEN_CRISIS = ["Take the oath of office", "Raise economic aid to Nicaragua",
                "Raise economic aid to Nicaragua", "End the year",
                "Receive the Soviet ambassador about Nicaragua"]
 PREVAIL = [*OPEN_CRISIS, "Stand firm: escalate to a formal protest",
-           "Stand firm: escalate to a trade embargo threat", "Stand firm: escalate to DEFCON 4",
-           "Stand firm: escalate to DEFCON 2"]
+           "Stand firm: escalate to a trade embargo threat", "Stand firm: escalate to DEFCON 4"]
 
 
 class Game:
@@ -64,7 +63,7 @@ def test_standing_firm_wins_and_the_world_moves(tmp_path, monkeypatch):
     with game.ledger() as session:
         bop = _bop(session.ledger)
         (incident,) = bop.locals["incidents"]
-        assert incident["status"] == "prevailed" and incident["rung"] == 2
+        assert incident["status"] == "prevailed" and incident["rung"] == 4
         assert bop.policy("usa", "nicaragua", "economic_aid").level == 2
         assert bop.year == 1990
         assert bop.prestige("usa") > -31
@@ -140,7 +139,7 @@ def test_json_restore_mid_crisis_continues_the_same_incident(tmp_path, monkeypat
                     if edge.text.startswith("Stand firm"))
     restored.resolve_choice(escalate.uid)
     (incident,) = _bop(restored).locals["incidents"]
-    assert incident["rung"] == 5 and len(incident["log"]) == 4
+    assert incident["rung"] == 5 and len(incident["log"]) == 5
 
 
 def test_codec_refuses_an_undeclared_name(monkeypatch):
@@ -186,7 +185,7 @@ def test_a_queued_incident_waits_until_the_entered_one_ends(tmp_path, monkeypatc
 def test_war_ends_the_game_even_with_incidents_queued(tmp_path, monkeypatch):
     game = Game(tmp_path, monkeypatch).play(
         "Take the oath of office", *["Raise economic aid to Poland"] * 2,
-        *["Raise economic aid to the Philippines"] * 3, "End the year",
+        *["Raise arms to insurgents to Nicaragua"] * 2, "End the year",
         "Receive the Soviet ambassador about Poland",
         "Stand firm: escalate to a formal protest", "Stand firm: escalate to a trade embargo threat",
         "Stand firm: escalate to DEFCON 4", "Stand firm: escalate to DEFCON 2")
@@ -200,9 +199,7 @@ QUESTION = "Question Moscow's arms to insurgents to the Philippines"
 
 
 def test_questioning_a_soviet_move_reverses_the_roles(tmp_path, monkeypatch):
-    game = Game(tmp_path, monkeypatch).play(
-        "Take the oath of office", "End the year", QUESTION,
-        "Stand firm: escalate to public denunciation", "Stand firm: escalate to military maneuvers")
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office", "End the year", QUESTION)
     text = " ".join(getattr(f, "content", None) or "" for f in game.envelope.fragments)
     assert "Moscow blinks and withdraws its increase in arms to insurgents to the Philippines" in text
     with game.ledger() as session:
@@ -210,29 +207,24 @@ def test_questioning_a_soviet_move_reverses_the_roles(tmp_path, monkeypatch):
         (incident,) = bop.locals["incidents"]
         assert (incident["challenger"], incident["respondent"]) == ("usa", "ussr")
         assert incident["change"] == [1, 2] and incident["status"] == "prevailed"
-        assert incident["rung"] == 5
         policy = bop.policy("ussr", "philippines", "arms_to_insurgents")
         assert (policy.level, policy.pending) == (1, None)
 
 
 def test_two_incidents_share_one_scene_with_their_own_roles(tmp_path, monkeypatch):
-    """An objection to the player, then a question by the player, across a JSON restore."""
+    """An objection to the player, then, after a JSON restore, a question by the player."""
     game = Game(tmp_path, monkeypatch).play(
         "Take the oath of office", *["Raise economic aid to Nicaragua"] * 2, "End the year",
-        "Receive the Soviet ambassador about Nicaragua", "Back down", "Return to the briefing",
-        QUESTION)
+        "Receive the Soviet ambassador about Nicaragua", "Back down", "Return to the briefing")
     with game.ledger() as session:
         restored = Ledger.structure(Json.deserialize(Json.serialize(session.ledger.unstructure())))
+    question = next(edge for edge in restored.cursor.edges_out(Selector(has_kind=Action))
+                    if edge.text == QUESTION)
+    restored.resolve_choice(question.uid)
     first, second = _bop(restored).locals["incidents"]
     assert (first["challenger"], first["status"]) == ("ussr", "backed_down")
-    assert (second["challenger"], second["status"]) == ("usa", "open")
-    assert _bop(restored).crisis is second
-    escalate = next(edge for edge in restored.cursor.edges_out(Selector(has_kind=Action))
-                    if edge.text.startswith("Stand firm"))
-    before = len(second["log"])
-    restored.resolve_choice(escalate.uid)
-    first, second = _bop(restored).locals["incidents"]
-    assert len(second["log"]) > before and first["log"][-1] == "Washington backs down."
+    assert (second["challenger"], second["respondent"]) == ("usa", "ussr")
+    assert _bop(restored).crisis is second and first["log"][-1] == "Washington backs down."
 
 
 def test_insurgency_moves_with_arms_and_stability(monkeypatch):
@@ -270,19 +262,21 @@ def test_the_ladder_is_as_tall_as_the_content_makes_it(tmp_path, monkeypatch):
         assert _bop(session.ledger).locals["incidents"][0]["rung"] == 10
 
 
-def test_each_side_decides_by_its_own_stake(tmp_path, monkeypatch):
-    """Moscow defends its Philippine arms by what they are worth to Moscow, not to Washington."""
+def test_each_side_weighs_its_own_stake_against_the_other(tmp_path, monkeypatch):
+    """Moscow defends its Philippine arms by what they are worth to Moscow, against Washington's stake."""
     from balance_of_power import rules
 
     game = Game(tmp_path, monkeypatch).play("Take the oath of office", "End the year", QUESTION)
     with game.ledger() as session:
         bop = _bop(session.ledger)
-        stakes = bop.locals["incidents"][0]["stakes"]
-        assert stakes["usa"] == pytest.approx(5.4) and stakes["ussr"] == pytest.approx(3.0)
-        top = bop.top_rung
-        # The two perspectives disagree at rung 5: Washington's stake would hold firm.
-        assert rules.rival_escalates(stakes["usa"], 5, top, 1.0, bop.rules)
-        assert not rules.rival_escalates(stakes["ussr"], 5, top, 1.0, bop.rules)
+        incident = bop.locals["incidents"][0]
+        stakes, top = incident["stakes"], bop.top_rung
+        # The Philippines lie in the American sphere under an American defense treaty.
+        assert stakes["usa"] > stakes["ussr"]
+        nerve = bop._nerve(bop.computer)
+        assert rules.decision_margin(stakes["ussr"], stakes["usa"], top, top, nerve, 0, bop.rules) < 0
+        assert rules.decision_margin(stakes["usa"], stakes["ussr"], top, top, nerve, 0, bop.rules) > 0
+        assert incident["status"] == "prevailed" and incident["rung"] == top
 
 
 def _copy_world(tmp_path: Path) -> Path:
@@ -311,3 +305,85 @@ def test_the_codec_refuses_a_gap_in_the_ladder(tmp_path, monkeypatch):
                                 if not line.lstrip().startswith('"8":')))
     with pytest.raises(ValueError, match="without gaps"):
         lower(content)
+
+
+def _texts(game):
+    return " ".join(getattr(f, "content", None) or "" for f in game.envelope.fragments)
+
+
+def test_moscow_speaks_from_crawfords_reply_grammar(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play(*OPEN_CRISIS)
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        objection = bop.locals["incidents"][0]["log"][0]
+        subject, graded, *_ = bop.data["replies"]["objection"]
+        assert any(objection.startswith(word.strip()) for word in subject["any"])
+        assert any(word in objection for word in graded["graded"])
+    assert "Prestige at risk:" in _texts(game) and "Soviet interest" in _texts(game)
+
+
+def test_the_same_play_gives_the_same_game(tmp_path, monkeypatch):
+    def logs(run):
+        game = Game(tmp_path / run, monkeypatch).play(*PREVAIL)
+        with game.ledger() as session:
+            return _bop(session.ledger).locals["incidents"][0]["log"]
+
+    assert logs("a") == logs("b")
+
+
+def test_standing_firm_moves_sphere_tension_and_integrity(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play(*PREVAIL)
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        assert bop.country("nicaragua").sphere > 0
+        assert bop.tension > 80 and bop.nastiness > 16
+        assert bop.country("ussr").integrity < 127 and bop.country("usa").integrity == 127
+
+
+def test_an_accident_can_start_the_war(tmp_path, monkeypatch):
+    worlds = _copy_world(tmp_path)
+    rules_file = worlds / "balance_of_power" / "content" / "rules.yaml"
+    rules_file.write_text(rules_file.read_text().replace(
+        'accident_weights: {"4": 2, "3": 8, "2": 16}', 'accident_weights: {"8": 100000}'))
+    game = Game(tmp_path / "store", monkeypatch, worlds).play(
+        *OPEN_CRISIS, "Stand firm: escalate to a formal protest")
+    assert "a flock of geese" in _texts(game)
+    assert "Nobody chose this war." in _texts(game) and "Neither side" not in _texts(game)
+    with game.ledger() as session:
+        assert session.ledger.cursor.label == "war"
+
+
+def test_prestige_at_risk_is_what_backing_down_costs(tmp_path, monkeypatch):
+    """Near the bounds the preview must clamp as settlement does (Poland leans hard to Moscow)."""
+    year = ["Return to the briefing", "Return to the Situation Room"]
+    game = Game(tmp_path, monkeypatch).play(
+        "Take the oath of office", "Raise economic aid to Poland", "End the year",
+        "Receive the Soviet ambassador about Poland", "Stand firm: escalate to a formal protest",
+        "Stand firm: escalate to a trade embargo threat", "Stand firm: escalate to DEFCON 4",
+        "Back down", *year, "Raise economic aid to Poland", "End the year",
+        "Receive the Soviet ambassador about Poland", "Stand firm: escalate to a formal protest",
+        "Stand firm: escalate to a trade embargo threat")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        shown, before = bop.prestige_at_risk, bop.prestige("usa")
+    game.play("Back down")
+    with game.ledger() as session:
+        assert before - _bop(session.ledger).prestige("usa") == shown
+
+
+def test_objections_weigh_one_treaty_snapshot(tmp_path, monkeypatch):
+    """Cutting a treaty in the same year must not change the stake of another proposal."""
+    def stakes(order: str):
+        worlds = _copy_world(tmp_path / order)
+        if order == "treaty_first":
+            policies = worlds / "balance_of_power" / "content" / "policies.yaml"
+            text = policies.read_text()
+            head, treaty = text.split("treaty:\n", 1)
+            policies.write_text("treaty:\n" + treaty.rstrip() + "\n" + head)
+        game = Game(tmp_path / order / "store", monkeypatch, worlds).play(
+            "Take the oath of office", "Raise economic aid to Poland", "Cut treaty ties to Poland",
+            "End the year")
+        with game.ledger() as session:
+            return _bop(session.ledger).locals["incidents"][0]["stakes"]
+
+    assert stakes("aid_first") == stakes("treaty_first")

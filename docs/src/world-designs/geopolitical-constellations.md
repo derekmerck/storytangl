@@ -360,7 +360,7 @@ One policy, one cause, one incident, its legal responses, the opponent's policy,
 
 *Consumer policy, not engine:* per-cause incident identity (confirmed by #719, "event-occurrence identity remains a separate consumer concern"), attention held across incidents, and policy history read back through `Ledger.get_slice()`.
 
-**Status:** Part 1 shipped as [`worlds/balance_of_power`](https://github.com/derekmerck/storytangl/tree/main/worlds/balance_of_power); its README records the content/code split and the three stand-ins. Part 2 adds arms to insurgents, insurgency as a world process, and questioning the computer's moves: incident records now name challenger, respondent, contested nation, policy and proposed change, and one crisis scene serves either direction. A playable counter-side scenario is deliberately out of scope: it needs prose written from the other side of the desk, not a name swap.
+**Status:** Part 1 shipped as [`worlds/balance_of_power`](https://github.com/derekmerck/storytangl/tree/main/worlds/balance_of_power); its README records the content/code split and the three stand-ins. Part 2 adds arms to insurgents, insurgency as a world process, and questioning the computer's moves: incident records now name challenger, respondent, contested nation, policy and proposed change, and one crisis scene serves either direction. A playable counter-side scenario is deliberately out of scope: it needs prose written from the other side of the desk, not a name swap. Part 3a makes the crisis readable: treaties and sphere of influence feed Crawford's outrage, the computer weighs its stake against the player's, Moscow speaks in the reply grammar from the BoP2 source, each rung shows prestige at risk and interest, and escalation risks accidental war and moves integrity, tension and nastiness, all on seeded dice.
 
 **Done when:** a Service/CLI witness runs t0–t7 of the semantic trace above with the human as USA; a second challenge to a different policy opens a second incident record while the first stays closed; re-entering the hub without advancing changes nothing; JSON restore mid-crisis continues the same incident.
 
@@ -452,6 +452,38 @@ Chapter 6 lists what he left out:
 
 Memory is no longer the constraint. Trade fits existing structure as a relationship between two countries with a fungible flow. Minor-country wars are a natural many-party crisis for the slotted-episode work.
 
+### Second source: the 1990 Edition and its port
+
+*Compared 2026-11-29: the 1988 Lightspeed Pascal source (`bop2.zip`) against Ben Larson's MIT-licensed Free Pascal [port of v2.08](https://github.com/bentlartson/bop1990). The port keeps Crawford's logic, adds the Windows edition's wording, and restructures the event loops as event handlers.*
+
+**Corrections to the audit above.** The 1990 Edition put back several things the 1985 book describes as cut:
+
+- **Trade** returns as a ninth verb. It is a cheap relations lever that cannot be questioned (`Cri := FALSE`): +8 affinity per level above 3 each year. It is not the GNP-flow model Crawford had abandoned.
+- **Multipolarity and minor-country wars** are the fourth level of play, "Multipolar".
+- **Playing as the USSR** is a menu item (`ChangeSides`).
+
+**Clearer implementations to adopt**, cost S unless noted:
+
+| Mechanism | 1990 implementation | For this world |
+| --- | --- | --- |
+| Computer strategy (`CompuAI`) | For each country and verb: a **need** from the country's state (aid for unpopular friends, military aid for governments under insurgent or Finlandization pressure, destabilization of unpopular unfriendly ones), scaled by **obligation** (affinity + treaty − rival's affinity, negative values amplified by nastiness), capped by **budget** (economic aid by GNP, military aid and interventions by weapons and troops), then **stepped down while it would provoke too much** (`WHILE GImpt > random DO NewVal - 1`) | Replaces Part 2's two-rule Soviet move. One need rule per policy type as data, plus the shared restraint loop. S–M |
+| Annual relations (`events.pas`) | One linear formula over all of a superpower's policies toward a country: economic aid weighted by need, military aid and intervention for the government scaled by the military pressure it is under, treaties by integrity, trade by level, the hostile verbs as fixed penalties | The per-type `effects` map gains a context multiplier, for example `scaled_by: military_pressure` |
+| Minor consent (`MinorRej`) | Each year a minor caps the treaty, troops, economic aid and military aid it will accept from each superpower, from its affinity, that superpower's pugnacity and its integrity. Refusals are news | An availability rule on raising a policy. It is also where **integrity** finally has an effect |
+| News importance | A per-verb weight × the size of the change × √(prestige of both countries); the newspaper is ordered by it | Order and cap the briefing |
+| Levels of play | Beginner, Intermediate, Expert, Multipolar each gate the available verbs and displays, raise starting nastiness and pugnacity, widen the per-game randomization of the starting world, and at Multipolar count minors' own policies | A difficulty is a catalog entry of data switches. Advisor noise (3b) is one of them |
+| Advisors | Biased `GImpt` per advisor, 32 graded lines, four portraits | Part 3b, above |
+| Crisis flow | The port turns Crawford's polling loop into `InitCrisis` plus Question / Back down / Next handlers | Confirms the block-and-action model; nothing to change |
+| Map | The port converts QuickDraw regions to polygons with point-in-polygon hit testing | Confirms the chain-code-to-SVG approach |
+
+**New gaps**, not in the book:
+
+- **Policies cost something.** Ours are free. Crawford caps economic aid by GNP and military aid and interventions by weapons and troops, so a superpower cannot do everything everywhere. This is the budget the attention idea above generalizes. S–M.
+- **Each game starts differently.** Starting values are randomized per game, more widely at higher levels. On seeded dice this is S.
+- **Minors act (Multipolar).** Strong minor governments arm friends and their enemies' rebels, weighted by shared enemies. M.
+- **Background data.** Literacy, calories, infant mortality, civil and political rights, and counts of riots, assassinations and executions. It is display-only flavor for the close-up and map views: content, no rules.
+- **History graphs.** Per-country time series (strength ratio, each side's aid and interventions, up to 23 by level). Needs yearly snapshots in world state; S plus client work.
+- **Undo last turn.** The port has it. Replay at settled choice boundaries (#730) may already cover it.
+
 ### Levers he dropped: new verbs for BoP+
 
 Chapter 8 records how the verb set narrowed. He calls verbs "all-important in game design". His May 1984 list had fourteen:
@@ -490,6 +522,17 @@ For BoP+ these are new levers rather than deeper versions of the surviving eight
 **Finding.** About two thirds of the gaps are S: data plus a few rules functions through the facade, the codec and the existing UPDATE handlers. The M items are the three government processes, each a self-contained world process over new per-country state. No gap needs a new engine contract beyond those already listed above. The one cross-cutting need is **reproducible randomness** (Crawford's noise terms and accidental war): seed it from the incident, rung and actor so that replay and JSON restore stay deterministic.
 
 **Revised order.** Part 3 is reading the opponent: anticipation, graded replies, advisors and difficulty, prestige at risk, accidental war, treaties, integrity and nastiness. Part 4 is governments: insurgency, victory, coups and the remaining verbs. Finlandization and readerless play follow.
+
+**Part 3b recovers Crawford's own advisors.** The 1990 Edition source, MIT licensed and with its four 64 × 64 advisor portraits as PNGs in the [bop1990 port](https://github.com/bentlartson/bop1990), already implements advisors with agendas. Each advisor recomputes the importance function (`GImpt`) with a bias that amplifies one factor of the outrage product and discounts another:
+
+| Bias | Amplifies | Discounts |
+| --- | --- | --- |
+| 1 | diplomatic affinity | treaty obligation |
+| 2 | treaty obligation | sphere of influence |
+| 3 | sphere of influence | nerve |
+| 4 | nerve | diplomatic affinity |
+
+Each advisor then speaks one of 32 graded lines (`STR#` 550), from "They will ream us on this one!" to "Nuke 'em!". So 3b is mostly data: four advisor actors bound to Situation Room roles, each with a portrait and a `bias`, nominating a line through the existing dialog machinery. The interest-word noise from 3a (`interest_noise`, Crawford's per-level spread) is the difficulty. BoP+ can give the same mechanism contemporary personas and track records. 3b also replaces Part 2's two-rule Soviet move with Crawford's computer strategy (`CompuAI`, described under *Second source* below). For each country and policy type the computer proposes a need from the country's state, scaled by its obligation and capped by a budget, then steps the proposal down while it would provoke the player too much. The advisors and the opponent reason over the same importance calculation, one honestly and the others through their biases, so they belong in one slice.
 
 **Part 3 also adds the world map**, because the "homework" displays (insurgency, sphere of influence, relations, coup and Finlandization likelihood) are map views in Crawford. Chapter 8 describes how he made the map by hand. He traced it onto graph paper, rescaled it by hand, and read each border into a tape recorder as an origin and a string of grid steps ("Nigeria. Origin at X = 138, Y = 227…"). He then typed those in as compact chain codes such as `NE2N3E`, which routines turned into country outlines. A chain code is essentially an SVG path of relative moves, so:
 

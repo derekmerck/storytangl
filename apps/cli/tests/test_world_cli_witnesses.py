@@ -137,10 +137,10 @@ def test_balance_of_power_cli_witness() -> None:
     transcript = _run_world_script("balance_of_power")
     assert _proof_class("balance_of_power") == "finite"
     assert "Moscow objects to Washington's economic aid to Nicaragua." in transcript
-    assert "Moscow backs down." in transcript
+    assert "Prestige at risk:" in transcript
     assert "Moscow blinks." in transcript
     assert "Washington questions Moscow's arms to insurgents to the Philippines." in transcript
-    assert "You let the matter drop." in transcript
+    assert "withdraws its increase in arms to insurgents to the Philippines" in transcript
     assert "**1990.**" in transcript
 
 

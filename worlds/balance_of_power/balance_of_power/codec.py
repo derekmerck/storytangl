@@ -17,7 +17,7 @@ import yaml
 from tangl.loaders.codec import DecodeResult, EncodeResult, SourceRef
 from tangl.loaders.bundle import WorldBundle
 
-DATA_FILES = ("nations", "policies", "crisis", "news", "rules")
+DATA_FILES = ("nations", "policies", "crisis", "news", "rules", "replies")
 #: Names the generated expressions may read: the facade and its arguments' literals.
 DECLARED_NAMES = {"bop"}
 
@@ -33,7 +33,8 @@ def lower(content: Path) -> dict[str, Any]:
 
     story["globals"] = {"text_template": "jinja", "unavailable_choice_disclosure": "hide",
                         "bop_data": data,
-                        "year": data["rules"]["start_year"], "incidents": [], "news": []}
+                        "year": data["rules"]["start_year"], "incidents": [], "news": [],
+                        "tension": nations["tension"], "nastiness": data["rules"]["nastiness_start"]}
     story["actors"] = {
         **{label: {"kind": "balance_of_power.domain.BoPPrincipal", **spec}
            for label, spec in nations["principals"].items()},
