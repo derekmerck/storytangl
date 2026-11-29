@@ -1,0 +1,11 @@
+label: balance_of_power
+# The script is the content directory, lowered by the world's own `bop` codec
+# (balance_of_power/codec.py), which the domain module contributes.
+codec: bop
+scripts: content
+domain_module: balance_of_power.domain
+metadata:
+  title: "Balance of Power"
+  description: "A Crawford-inspired superpower crisis game: set policy, survive the challenge, watch the world move."
+  start_at: world.intro
+  proof_class: finite

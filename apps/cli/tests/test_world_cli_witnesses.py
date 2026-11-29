@@ -133,6 +133,15 @@ def test_crossroads_authoring_cli_witness(world_id: str) -> None:
     assert transcript.rstrip().endswith("No available choices.")
 
 
+def test_balance_of_power_cli_witness() -> None:
+    transcript = _run_world_script("balance_of_power")
+    assert _proof_class("balance_of_power") == "finite"
+    assert "Moscow objects to Washington's aid to Nicaragua." in transcript
+    assert "Moscow backs down." in transcript
+    assert "Moscow blinks." in transcript
+    assert "**1990.**" in transcript
+
+
 def test_scoped_local_action_through_cli(tmp_path: Path, monkeypatch) -> None:
     from tangl.service import world_registry
 

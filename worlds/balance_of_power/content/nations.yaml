@@ -1,0 +1,40 @@
+# Principals are superpowers: they sponsor policies and face each other in crises.
+# Minors are contested: they move through world processes, not crisis decisions.
+# alignment runs from -1 (Soviet camp) to +1 (American camp); importance is how
+# much a country is worth in prestige; stability runs from 0 to 10.
+principals:
+  usa:
+    name: the United States
+    short: Washington
+    side: 1
+    adventurousness: 1.0
+  ussr:
+    name: the Soviet Union
+    short: Moscow
+    side: -1
+    adventurousness: 1.0
+minors:
+  nicaragua:
+    name: Nicaragua
+    region: western hemisphere
+    importance: 3
+    alignment: -0.3
+    stability: 4
+  angola:
+    name: Angola
+    region: africa
+    importance: 2
+    alignment: -0.1
+    stability: 3
+  poland:
+    name: Poland
+    region: eastern europe
+    importance: 6
+    alignment: -0.6
+    stability: 5
+  philippines:
+    name: the Philippines
+    region: asia
+    importance: 4
+    alignment: 0.4
+    stability: 5

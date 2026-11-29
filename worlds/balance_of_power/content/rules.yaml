@@ -1,0 +1,13 @@
+# Tunable constants for the rules module. A different rule set may read these
+# differently or add its own.
+start_year: 1989
+end_year: 1996
+challenge_threshold: 2.5   # how much hurt the rival must feel before objecting
+war_dread: 9.0            # how much the rival fears the bottom of the ladder
+bluff: 3.0                # willingness to escalate early, shrinking as the crisis worsens
+stake_per_rung: 0.04      # alignment the loser surrenders per rung climbed
+credibility_share: 0.25   # share of that stake felt by every other minor
+adventure_step: 0.15      # how much a rival's nerve grows when you back down
+stability_decay: 0.4      # stability lost each turn without support
+drift_threshold: 0.05     # alignment change worth a headline
+unrest_below: 2.0
