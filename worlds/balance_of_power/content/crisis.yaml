@@ -1,6 +1,7 @@
 # The escalation ladder, from the first diplomatic note (the highest number) to
-# war (1). Whoever holds the ball either backs down or escalates one rung. Add or
-# remove rungs freely; the crisis opens at the highest.
+# war (1). Whoever holds the ball either backs down or escalates one rung. Number
+# the rungs 1 to N with no gaps; add or remove them at the top. The crisis opens
+# at the highest, and the codec refuses a gap.
 rungs:
   "9": {name: a diplomatic note, text: "A note protests the change in policy toward {target}."}
   "8": {name: a formal protest, text: "A formal protest is lodged and an ambassador recalled for consultations."}
@@ -19,8 +20,8 @@ log:
 # What the player reads when a crisis ends, by the player's part in it.
 outcomes:
   respondent:
-    prevailed: "{other} blinks. The objection is withdrawn, and your {policy} to {target} stands. Capitals around the world take note."
-    backed_down: "You withdraw the change. The crisis over {target} ends, and the world concludes that {player} can be made to yield."
+    prevailed: "{other} blinks. The objection is withdrawn, and your increase in {policy} to {target} stands. Capitals around the world take note."
+    backed_down: "You withdraw the increase. The crisis over {target} ends, and the world concludes that {player} can be made to yield."
   challenger:
-    prevailed: "{other} blinks and withdraws its {policy} to {target}. Capitals around the world take note."
-    backed_down: "You let the matter drop. {other}'s {policy} to {target} stands, and its nerve grows."
+    prevailed: "{other} blinks and withdraws its increase in {policy} to {target}. Capitals around the world take note."
+    backed_down: "You let the matter drop. {other}'s increase in {policy} to {target} stands, and its nerve grows."

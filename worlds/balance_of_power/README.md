@@ -31,9 +31,10 @@ insurgents, then end the year:
    way, or else match your aid. At the briefing you may question that move.
 3. **Crisis.** A nine-rung ladder from a diplomatic note to nuclear war, played
    the same way whether Moscow challenged you or you challenged Moscow. Whoever
-   holds the ball stands firm or backs down; Moscow decides by its resolve, a bluff
-   that fades as the crisis worsens, and a dread that grows. The loser's policy
-   change is withdrawn, the winner's stands, and Moscow's nerve grows or shrinks.
+   holds the ball stands firm or backs down; Moscow decides by what the change is
+   worth to Moscow, a bluff that fades as the crisis worsens, and a dread that
+   grows. The respondent's contested change stands if the respondent wins;
+   otherwise it is withdrawn. Moscow's nerve grows or shrinks with the outcome.
 4. **World processes.** When you leave the briefing, settled policies move each
    country's stability, insurgency and leaning. A stable government wears down an
    insurgency, and an insurgency wears down the government.

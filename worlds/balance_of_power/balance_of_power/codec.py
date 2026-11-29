@@ -27,6 +27,9 @@ def lower(content: Path) -> dict[str, Any]:
     story = yaml.safe_load((content / "story.yaml").read_text())
     data = {name: yaml.safe_load((content / f"{name}.yaml").read_text()) for name in DATA_FILES}
     nations, policies = data["nations"], data["policies"]
+    rungs = sorted(int(number) for number in data["crisis"]["rungs"])
+    if rungs != list(range(1, len(rungs) + 1)):
+        raise ValueError(f"crisis rungs must be numbered 1 to N without gaps, got {rungs}")
 
     story["globals"] = {"text_template": "jinja", "unavailable_choice_disclosure": "hide",
                         "bop_data": data,

@@ -179,12 +179,12 @@ class Bop:
     def _headline(self, key: str, **names: Any) -> None:
         self.locals["news"] = [*self.news, self.data["news"][key].format(**names)]
 
-    def _hurt(self, policy: BoPPolicy) -> float:
-        """How much a change pains the principal it does not belong to."""
-        target, other = self.country(policy.target_label), self.other(self.country(policy.sponsor_label))
+    def _stake(self, policy: BoPPolicy, principal: BoPPrincipal) -> float:
+        """What a proposed change is worth to ``principal``, from its own side of the desk."""
+        target = self.country(policy.target_label)
         return rules.hurt(policy.pending - policy.level,
                           self.data["policies"][policy.policy_type]["hurt_weight"],
-                          target.importance, target.alignment, other.side)
+                          target.importance, target.alignment, principal.side)
 
     def _settle(self, policy: BoPPolicy, *, quiet: bool = False) -> None:
         policy.level, policy.pending = policy.pending, None
@@ -202,9 +202,9 @@ class Bop:
         for policy in self._policies():
             if policy.pending is None or policy.sponsor_label != player.label:
                 continue
-            felt = self._hurt(policy)
+            felt = self._stake(policy, computer)
             if policy.pending > policy.level and rules.objects(felt, computer.adventurousness, self.rules):
-                self._open(policy, challenger=computer, felt=felt)
+                self._open(policy, challenger=computer)
                 self._headline("challenged", rival_short=computer.short, sponsor_short=player.short,
                                policy=self._title(policy.policy_type),
                                target=self.country(policy.target_label).name)
@@ -217,7 +217,7 @@ class Bop:
         player, computer = self.player, self.computer
 
         def open_to(ptype: str, country: BoPCountry) -> bool:
-            return self.policy(computer.label, country.label, ptype).level < 5
+            return self.can_adjust(computer.label, country.label, ptype, 1)
 
         leaning_away = [c for c in self.minors
                         if c.alignment * player.side > 0 and open_to("arms_to_insurgents", c)]
@@ -241,7 +241,7 @@ class Bop:
     def question(self, sponsor: str, target: str, ptype: str) -> None:
         """The player challenges the computer's move; the computer answers at once."""
         policy = self.policy(sponsor, target, ptype)
-        incident = self._open(policy, challenger=self.player, felt=self._hurt(policy))
+        incident = self._open(policy, challenger=self.player)
         self.locals["crisis_id"] = incident["id"]
         self._log(incident, "question", self.player)
         self._computer_turn(incident)
@@ -279,12 +279,15 @@ class Bop:
 
     # -- crises ------------------------------------------------------------
 
-    def _open(self, policy: BoPPolicy, *, challenger: BoPPrincipal, felt: float) -> dict:
+    def _open(self, policy: BoPPolicy, *, challenger: BoPPrincipal) -> dict:
+        """Record an incident, with what the change is worth to each side."""
+        respondent = self.country(policy.sponsor_label)
         record = {"id": len(self.locals["incidents"]), "year": self.year,
                   "challenger": challenger.label, "respondent": policy.sponsor_label,
                   "target": policy.target_label, "policy": policy.label,
                   "policy_type": policy.policy_type, "change": [policy.level, policy.pending],
-                  "hurt": felt, "rung": self.top_rung, "status": "open", "log": []}
+                  "stakes": {p.label: self._stake(policy, p) for p in (challenger, respondent)},
+                  "rung": self.top_rung, "status": "open", "log": []}
         self.locals["incidents"] = [*self.locals["incidents"], record]
         return record
 
@@ -365,7 +368,7 @@ class Bop:
 
     def _computer_turn(self, incident: dict) -> None:
         computer = self.computer
-        if rules.rival_escalates(incident["hurt"], incident["rung"], self.top_rung,
+        if rules.rival_escalates(incident["stakes"][computer.label], incident["rung"], self.top_rung,
                                  computer.adventurousness, self.rules):
             self._step_down(incident, computer)
         else:

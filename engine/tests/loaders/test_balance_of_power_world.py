@@ -202,15 +202,15 @@ QUESTION = "Question Moscow's arms to insurgents to the Philippines"
 def test_questioning_a_soviet_move_reverses_the_roles(tmp_path, monkeypatch):
     game = Game(tmp_path, monkeypatch).play(
         "Take the oath of office", "End the year", QUESTION,
-        "Stand firm: escalate to public denunciation", "Stand firm: escalate to military maneuvers",
-        "Stand firm: escalate to DEFCON 3")
+        "Stand firm: escalate to public denunciation", "Stand firm: escalate to military maneuvers")
     text = " ".join(getattr(f, "content", None) or "" for f in game.envelope.fragments)
-    assert "Moscow blinks and withdraws its arms to insurgents to the Philippines" in text
+    assert "Moscow blinks and withdraws its increase in arms to insurgents to the Philippines" in text
     with game.ledger() as session:
         bop = _bop(session.ledger)
         (incident,) = bop.locals["incidents"]
         assert (incident["challenger"], incident["respondent"]) == ("usa", "ussr")
         assert incident["change"] == [1, 2] and incident["status"] == "prevailed"
+        assert incident["rung"] == 5
         policy = bop.policy("ussr", "philippines", "arms_to_insurgents")
         assert (policy.level, policy.pending) == (1, None)
 
@@ -235,7 +235,8 @@ def test_two_incidents_share_one_scene_with_their_own_roles(tmp_path, monkeypatc
     assert len(second["log"]) > before and first["log"][-1] == "Washington backs down."
 
 
-def test_insurgency_moves_with_arms_and_stability():
+def test_insurgency_moves_with_arms_and_stability(monkeypatch):
+    monkeypatch.syspath_prepend(str(WORLDS / "balance_of_power"))
     from balance_of_power import rules
 
     drift = rules.turn_drift([(1, 2, {"insurgency": 0.4, "alignment": 0.02}),
@@ -267,3 +268,46 @@ def test_the_ladder_is_as_tall_as_the_content_makes_it(tmp_path, monkeypatch):
     assert "Stand firm: escalate to a diplomatic note" in game.choices()
     with game.ledger() as session:
         assert _bop(session.ledger).locals["incidents"][0]["rung"] == 10
+
+
+def test_each_side_decides_by_its_own_stake(tmp_path, monkeypatch):
+    """Moscow defends its Philippine arms by what they are worth to Moscow, not to Washington."""
+    from balance_of_power import rules
+
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office", "End the year", QUESTION)
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        stakes = bop.locals["incidents"][0]["stakes"]
+        assert stakes["usa"] == pytest.approx(5.4) and stakes["ussr"] == pytest.approx(3.0)
+        top = bop.top_rung
+        # The two perspectives disagree at rung 5: Washington's stake would hold firm.
+        assert rules.rival_escalates(stakes["usa"], 5, top, 1.0, bop.rules)
+        assert not rules.rival_escalates(stakes["ussr"], 5, top, 1.0, bop.rules)
+
+
+def _copy_world(tmp_path: Path) -> Path:
+    worlds = tmp_path / "worlds"
+    shutil.copytree(WORLDS / "balance_of_power", worlds / "balance_of_power")
+    return worlds
+
+
+def test_moscow_respects_a_shorter_level_table(tmp_path, monkeypatch):
+    worlds = _copy_world(tmp_path)
+    policies = worlds / "balance_of_power" / "content" / "policies.yaml"
+    policies.write_text(policies.read_text().replace(
+        "levels: [none, small arms, light weapons, heavy weapons, advisers, an army]",
+        "levels: [none, small arms]"))
+    game = Game(tmp_path / "store", monkeypatch, worlds).play("Take the oath of office", "End the year")
+    assert "Return to the Situation Room" in game.choices()
+
+
+def test_the_codec_refuses_a_gap_in_the_ladder(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(WORLDS / "balance_of_power"))
+    from balance_of_power.codec import lower
+
+    content = _copy_world(tmp_path) / "balance_of_power" / "content"
+    crisis = content / "crisis.yaml"
+    crisis.write_text("\n".join(line for line in crisis.read_text().splitlines()
+                                if not line.lstrip().startswith('"8":')))
+    with pytest.raises(ValueError, match="without gaps"):
+        lower(content)
