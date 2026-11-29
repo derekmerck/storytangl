@@ -31,8 +31,7 @@ class VerbixApi:
         url = VerbixApi.query_url + VerbixApi.api_key + "/1/20/120/" + verb
         r = requests.get(url)
         if not r.status_code == 200:
-            logger.error("Verbix API error")
-            logger.error( r )
+            logger.error("Verbix API error (HTTP %s)", r.status_code)
             raise requests.RequestException
         return r.content
 

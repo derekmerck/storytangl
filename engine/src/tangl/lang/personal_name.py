@@ -37,7 +37,7 @@ class PersonalName(Unstructurable):
             try:
                 gender = Gender(gender)
             except ValueError:
-                logger.error("Invalid gender: %s", gender)
+                logger.error("Invalid gender")
                 raise
         logger.debug("is_xx: %s", (gender or self.gender).is_xx)
         return (gender or self.gender).is_xx
