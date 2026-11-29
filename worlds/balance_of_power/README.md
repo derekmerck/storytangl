@@ -76,7 +76,31 @@ Policies are graph concepts with a standing level and a provisional change. They
 are not yet tokens over singleton policy types held in a sponsor's wallet: nothing
 in this first part needs custody, so that waits for doctrine-owned crises.
 
+## How long it took
+
+The first pass (content, codec, rules, glue, tests, CLI witness and this README) took
+about 27 minutes to implement and test with Claude Opus 5.5. That figure is a little
+misleading: it rests on weeks of prior design work on scoped offers, the assembly
+contract and this world's brief, and on Crawford having written his model down in
+full. Even so, his first pass very likely took hundreds of hours rather than tens of
+minutes, and most of the difference is that the engine already had the seams this
+world needed.
+
 **Later parts:** a second policy type and Soviet policies you can question;
 insurgency and coups; readerless play. *Balance of Power Plus* will be a sibling
 world with its own rules module and its own contemporary events content, while
 this world keeps its 1980s setting.
+
+## References
+
+Crawford published his design notes, formulas and algorithms in the companion book
+and encouraged others to use them; it is the primary source for this world. The
+[design brief](../../docs/src/world-designs/geopolitical-constellations.md) records
+how each of his mechanisms maps onto StoryTangl, and the Erasmatron and *Interactive
+Storytelling* entries describe where his later work, and this world's direction,
+went next.
+
+- Chris Crawford. Balance of Power. November 1985. URL: [https://en.wikipedia.org/wiki/Balance\_of\_Power\_(video\_game)](https://en.wikipedia.org/wiki/Balance_of_Power_(video_game)).
+- Chris Crawford. *Balance of Power: International Politics as the Ultimate Global Game*. Microsoft Press, Redmond, Wash., 1986. ISBN 0-914845-97-7. URL: [https://erasmatazz.com/library/my-books/balance-of-power-the-book/index.html](https://erasmatazz.com/library/my-books/balance-of-power-the-book/index.html).
+- Chris Crawford. Assumptions Underlying the Erasmatron Interactive Storytelling Engine. In Michael Mateas and Phoebe Sengers, editors, *Narrative Intelligence: Papers from the 1999 AAAI Fall Symposium*, number FS-99-01 in AAAI Technical Report, 112–114. North Falmouth, MA, November 1999. AAAI Press. URL: [https://aaai.org/papers/0019-FS99-01-019-assumptions-underlying-the-erasmatron-interactive-storytelling-engine/](https://aaai.org/papers/0019-FS99-01-019-assumptions-underlying-the-erasmatron-interactive-storytelling-engine/).
+- Chris Crawford. *Chris Crawford on Interactive Storytelling*. New Riders, Berkeley, CA, 2005. ISBN 978-0-321-27890-6.
