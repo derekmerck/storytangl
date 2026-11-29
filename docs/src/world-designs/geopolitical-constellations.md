@@ -263,7 +263,7 @@ Two cautions keep the analogy honest. The structures are not one class: a wallet
 
 ## Declarative scenario authoring (relation to #702 and #703)
 
-*Synced 2026-11-20 with #706–#712 and the revised [#703](https://github.com/derekmerck/storytangl/issues/703). The earlier version used terms #703 has since retired.*
+*Synced 2026-11-20 with #706–#712 and the revised [#703](https://github.com/derekmerck/storytangl/issues/703); engine status re-checked 2026-11-28 against #713–#735 (see* Engine status for BoP *below). The earlier version used terms #703 has since retired.*
 
 [#702](https://github.com/derekmerck/storytangl/issues/702) promotes sandbox's scoped sponsor → receiver contribution path into ordinary Story/VM provisioning. #710–#712 landed its first slices: an owned Scene declares `offer: {source_requirement, once, availability}`, EAGER materialization binds one shared affordance from owner to scene, and provisioning projects an ordinary call Action at each receiver whose site or ancestor matches, discovering owners only from the receiver's namespace and bound roles/settings. An Actor, a Location, or (since #712) a bound scene Role can own an offer. #703 proposes the second pass: providers veto through their own availability policy, and an optional claim pass keeps each provider within its capacity.
 
@@ -275,7 +275,7 @@ Two cautions keep the analogy honest. The structures are not one class: a wallet
 
 | Authored layer | Landed path or missing contract | BoP meaning |
 | --- | --- | --- |
-| Scenario + activation | Landed for fixed owners in scope (#710–#712). Missing: exposure of world-scoped and runtime-created owners | Nation-, policy- or bank-owned crisis |
+| Scenario + activation | Landed for fixed owners in scope (#710–#712) and generated hub-local offers (#721, #733). Missing: custody and world-scoped owners | Nation-, policy- or bank-owned crisis |
 | Participants | Landed: authored scene Roles, optional via `hard_requirement=False`. Missing: roles filled at match time | Challenger, respondent, contested Nation, optional ally |
 | Responses by attitude | Domain logic over ordinary Actions and availability | Pugnacity and Adventurousness choose a stance |
 | Escalation episodes | Landed: ordinary Blocks with UPDATE/JOURNAL | Ladder rungs |
@@ -313,7 +313,8 @@ One policy, one cause, one incident, its legal responses, the opponent's policy,
 - `on_update` handlers for the advance Action's world tick; `on_journal` for news; `on_gather_ns` for world readouts.
 - `HasAssets` (fungible counts plus `DiscreteAssetWallet` membership); `Token` over a `Singleton` type for policies; `Player` as the precedent for a published, high-scope provider node. The progression mechanic's `HasWallet` is a thinner currency dict; the story-layer `HasAssets` is the fit here because policies are discrete members.
 - `Game` / `HasGame` / `GameHandler.receive_move()`: one round is a player move plus a preselected opponent move. That fits a human-versus-computer crisis: the human escalates or backs down, and the computer's reply is computed in the same round.
-- Constructor-form JSON restore and CLI/Service witnesses, as Crossroads uses.
+- Constructor-form JSON restore and CLI/Service witnesses, as Crossroads uses; `Ledger.get_slice()` with a `Selector` for journal reads such as a policy's history (#191, via #290).
+- Generated receiver-local offers: an `on_provision` handler reconciles labelled `ScopedActionOffer`s carrying an `Action` template (`add_local_action_offer`), and ordinary scoped reconciliation owns the executable Actions. Sandbox Wait and map travel use this (#721, #733). It is the landed way to put one "challenge this policy" offer per provisional policy on the hub.
 
 **Required domain logic**
 
@@ -325,15 +326,39 @@ One policy, one cause, one incident, its legal responses, the opponent's policy,
 - *World tick:* objections → world processes (settled policies apply; one coarse stability update) → news. Only the advance Action's UPDATE ticks; re-entry never does. Advance is unavailable while an incident awaits the human.
 - *Consumer policies:* the incident record keyed by cause (condition 1), and, deferred until two crises can coexist, attention as availability over open records.
 
-**Specific missing engine contracts** (none blocks this plan)
+**Engine status for BoP** (re-checked 2026-11-28; none of the open items blocks this plan)
 
-| Needed by | Contract | Tracking |
+*Landed and usable now:*
+
+| Capability | Landed in | BoP use |
 | --- | --- | --- |
-| Donated incidents (Pass 2) | Invocation context: a donated scene can't see its caller's roles, so it can't name its challenger or cause | #702 |
-| Policy- and bank-owned donors | Exposure of world-scoped and runtime-created owners. A world `on_gather_ns` that contributes Nodes would be found by the current scan, but whether that is the sanctioned exposure is undecided; don't build on it silently | #702 |
-| Readerless or computer-initiated play (Pass 3) | A trigger carried on the offer; or a `GameHandler` round in which neither side is a player move | #702; Pass 0 decision |
-| Concurrent crises | The read-only claim pass with a consumer claim order (more specific donor first) | #703 |
-| Distinct graph identity per incident, if records prove insufficient | Per-cause instances | #702, deferred |
+| Owned-scene offers from Actor, Location or bound-Role owners, reconciled at each matching receiver | #710–#712; Crossroads pair #711 | Nation-owned crises once nations are in the hub's scope |
+| One template-backed Action offer path shared by scene calls, sandbox location actions and Wait | #717, #721, #733 | Per-cause challenge offers generated at the hub (above) |
+| Frozen EAGER stories establish scoped offers at setup and refuse new bindings at runtime | #722 | Optional; the re-entrant hub can stay mutable |
+| Latent destinations assembled in their own scope before admission | #728 | A crisis scene prepared only when its offer is selected |
+| Authored Block actions kept on world templates, not embedded in runtime Blocks | #735 (partial #734) | Smaller graphs per hop with ~60 nations |
+| Replay recorded at settled choice boundaries | #730 | Readerless traces and restore witnesses |
+| Assembly / gating / walking contract | #719 (design target) | Carve-out as a relationship-input change; costlier as a live gate |
+
+*Contract agreed, implementation pending:*
+
+| Capability | Status | BoP use | Tracking |
+| --- | --- | --- | --- |
+| Custody exposure as donor scope | Named in #719's relationship vocabulary. Owner discovery still reads only namespace Nodes and `roles` / `settings` / `role_edges`; wallet members (`asset_sources`) are not scanned | Doctrine tokens in a principal's wallet owning crises | #236 / #255; BoP is a candidate witness |
+| Trigger on a donated scene | #719 puts automatic actions on the ordinary Action path, and local offers carry full Action templates. `SceneOffer` still lowers to a call with only `once` and `return` | Computer-initiated crisis surfacing from a donor | #236 |
+| Call completion and run ending inside an open call | Split from #560 | Nuclear war ends the run inside an incident called from the hub | #732 |
+
+*Still open, not yet in any contract text:*
+
+| Capability | Note | Tracking |
+| --- | --- | --- |
+| Several bindings from one declaration at one receiver | The projector keys Actions by offer id, so one offer yields one Action per receiver. Generated local offers (one per cause) cover BoP's hub menu; a donated bank crisis per cause needs either that pattern or explicit multiplicity | Asked on #719; unanswered |
+| Parameters reaching the destination (invocation context) | A donated scene still can't see its caller's roles or which cause it serves | Scoped-donation follow-up; asked on #719 |
+| Chains of automatic steps within one turn | Readerless and computer-versus-computer crises; must end through guards | Asked on #719; to characterize in Pass 0 |
+| Claim pass and capacity | Read-only preview with a consumer claim order | #703, not started |
+| Exposure of world-scoped and runtime-created owners | A rule-set bank has no natural owner in scope. A world `on_gather_ns` contributing Nodes would be found by today's scan, but that is not sanctioned | #255 |
+
+*Consumer policy, not engine:* per-cause incident identity (confirmed by #719, "event-occurrence identity remains a separate consumer concern"), attention held across incidents, and policy history read back through `Ledger.get_slice()`.
 
 **Done when:** a Service/CLI witness runs t0–t7 of the semantic trace above with the human as USA; a second challenge to a different policy opens a second incident record while the first stays closed; re-entering the hub without advancing changes nothing; JSON restore mid-crisis continues the same incident.
 
