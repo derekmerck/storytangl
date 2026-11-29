@@ -5,6 +5,10 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("sphinx")
+# Third-party extensions named in docs/src/conf.py. A venv installed before one of
+# them joined the dev group skips here instead of failing; `poetry install` fixes it.
+for _extension in ("myst_parser", "sphinx_markdown_builder", "sphinxcontrib.bibtex"):
+    pytest.importorskip(_extension, reason=f"{_extension} not installed; run `poetry install`")
 from sphinx.cmd.build import build_main
 
 
