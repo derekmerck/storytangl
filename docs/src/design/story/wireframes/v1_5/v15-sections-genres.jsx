@@ -655,7 +655,7 @@ function HuntRollPanel({ frag }) {
       <div className="roll-head">
         <span>{frag.label}</span>
         <span className="target">kind: custom · outcome:</span>
-        <span className={"roll-outcome " + frag.outcome.replace(/_/g, "_")}
+        <span className={"roll-outcome " + frag.outcome}
           style={{
             background: frag.outcome.startsWith("crit") ? "var(--ok)"
                       : frag.outcome === "fail" || frag.outcome === "crit_fail" ? "var(--bad)"
