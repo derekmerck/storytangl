@@ -102,7 +102,9 @@ renderer registry, extra VM phase, or alternate fragment hierarchy.
 
 `MuBlock` owns authored literal text or ordered literal/ConceptReference parts,
 or an explicit template. Text and template are mutually exclusive, including
-explicit empty text. `DialogMuBlock` adds separate authored `dialog_mode`,
+explicit empty text. A template unit that renders blank emits no fragment, so a
+template can stay silent conditionally (a speaker with nothing to say is not
+shown); authored empty text still emits one. `DialogMuBlock` adds separate authored `dialog_mode`,
 `dialog_class` binding/presentation chain, `label` title source, and `literal_label`
 intent. The leading chain term is a binding candidate, not a mode. Existing
 style fields and source provenance are preserved. `ProseBlock.prose` is only an

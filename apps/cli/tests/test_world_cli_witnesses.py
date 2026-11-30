@@ -140,7 +140,7 @@ def test_balance_of_power_cli_witness() -> None:
     assert "Prestige at risk:" in transcript
     assert "Moscow blinks." in transcript
     assert "Washington questions Moscow's economic aid to Poland." in transcript
-    assert "Secretary of State:" in transcript
+    assert "SECRETARY OF STATE (dialog):" in transcript
     assert "You let the matter drop." in transcript
     assert "**1990.**" in transcript
 

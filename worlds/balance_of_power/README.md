@@ -34,7 +34,8 @@ insurgents, and treaty ties), then end the year:
    your way; treaties for important friends), scaled by how friendly the country
    is and capped by a budget per policy. They hold back from any raise you would
    care about more than they do, never give up a treaty, and make their largest
-   few changes each year. At the briefing you may question any of them.
+   few changes each year. At the briefing you may question any raise; a cut needs
+   no protest.
 3. **Crisis.** A nine-rung ladder from a diplomatic note to nuclear war, played
    the same way whether Moscow challenged you or you challenged Moscow. Whoever
    holds the ball stands firm or backs down. Moscow decides by how much more it

@@ -38,6 +38,8 @@ from typing import Any
 
 from tangl.core import Node, Selector
 from tangl.core.behavior import BehaviorRegistry, DispatchLayer
+from tangl.prose.naming import NamedActor, naming_dispatch
+from tangl.prose.portraits import HasPortraits, portrait_dispatch
 from tangl.story import Actor
 from tangl.vm import TraversableNode
 
@@ -65,6 +67,10 @@ class BoPPrincipal(BoPCountry):
     integrity: float = 127.0
 
 
+class Advisor(HasPortraits, NamedActor):
+    """One of the President's advisors: a named speaker with Crawford's portrait."""
+
+
 class BoPPolicy(Node):
     """One sponsor's standing policy of one type toward one minor.
 
@@ -90,8 +96,7 @@ class Bop:
         self.graph = graph
         self.locals = graph.locals
         self.data = graph.locals["bop_data"]
-        rules_ = self.data["rules"]
-        self.rules = {**rules_, **rules_["levels"][graph.locals.get("level", "intermediate")]}
+        self.rules = self._level_rules()
 
     # -- lookups -----------------------------------------------------------
 
@@ -201,9 +206,15 @@ class Bop:
                                       principal.side, self.rules)
         return rules.weigh(magnitude, factors, bias)
 
+    def _level_rules(self) -> dict[str, Any]:
+        """The rules, with the chosen level's overrides on top."""
+        base = self.data["rules"]
+        return {**base, **base["levels"][self.locals.get("level", "intermediate")]}
+
     def set_level(self, level: str) -> None:
         """Choose the level of play; its rules override the defaults from then on."""
         self.locals["level"] = level
+        self.rules = self._level_rules()
         self.locals["nastiness"] = self.data["rules"]["levels"][level].get(
             "nastiness_start", self.data["rules"]["nastiness_start"])
 
@@ -282,7 +293,19 @@ class Bop:
                 if target != level:
                     proposals.append((abs(target - level) * country.importance, ptype, country, target))
         proposals.sort(key=lambda p: (-p[0], p[1], p[2].label))
-        for _, ptype, country, target in proposals[:self.rules["computer_moves"]]:
+        # Spend each budget as moves are chosen, so that raises together stay within it.
+        totals = {ptype: sum(self.policy(computer.label, c.label, ptype).level for c in self.minors)
+                  for ptype in self.data["policies"]}
+        chosen = []
+        for _, ptype, country, target in proposals:
+            if len(chosen) == self.rules["computer_moves"]:
+                break
+            level = self.policy(computer.label, country.label, ptype).level
+            if totals[ptype] + target - level > self.rules["budgets"][ptype] and target > level:
+                continue
+            totals[ptype] += target - level
+            chosen.append((ptype, country, target))
+        for ptype, country, target in chosen:
             policy = self.policy(computer.label, country.label, ptype)
             policy.pending = target
             self._headline("rival_move" if target > policy.level else "rival_cut",
@@ -443,22 +466,18 @@ class Bop:
         return words[rules.grade(abs(crisis["stakes"][label] + error), self.rules["interest_step"],
                                  len(words))]
 
-    @property
-    def advisors(self) -> list[dict[str, str]]:
-        """Each advisor's reading of the open crisis, through that advisor's bias."""
+    def advice(self, key: str) -> str:
+        """What advisor ``key`` says about the open crisis, read through that advisor's bias."""
         crisis, data = self.crisis, self.data["advisors"]
+        if crisis["status"] != "open":
+            return ""
         country, ptype = self.country(crisis["target"]), crisis["policy_type"]
         delta = crisis["change"][1] - crisis["change"][0]
-        readings = []
-        for key, advisor in data["advisors"].items():
-            bias = advisor["bias"]
-            advantage = (self._weighed(country, ptype, delta, self.player, bias)
-                         - self._weighed(country, ptype, delta, self.computer, bias))
-            advantage += ((2 * self._rand(crisis["id"], "advisor", key) - 1)
-                          * self.rules["advisor_noise"])
-            line = data["lines"][rules.advice(advantage, self.rules["advice_step"], len(data["lines"]))]
-            readings.append({"title": advisor["title"], "portrait": advisor["portrait"], "line": line})
-        return readings
+        bias = data["advisors"][key]["bias"]
+        advantage = (self._weighed(country, ptype, delta, self.player, bias)
+                     - self._weighed(country, ptype, delta, self.computer, bias))
+        advantage += (2 * self._rand(crisis["id"], "advisor", key) - 1) * self.rules["advisor_noise"]
+        return data["lines"][rules.advice(advantage, self.rules["advice_step"], len(data["lines"]))]
 
     @property
     def war_text(self) -> str:
@@ -572,8 +591,8 @@ def contribute_bop(*, caller: TraversableNode, **_kw: object) -> dict[str, Bop]:
 
 
 def get_authorities() -> list[BehaviorRegistry]:
-    """Scope this world's handlers to its own stories."""
-    return [bop_dispatch]
+    """This world's handlers, plus speaker naming and portraits for the advisors' lines."""
+    return [bop_dispatch, naming_dispatch, portrait_dispatch]
 
 
 def get_story_codecs() -> dict[str, BopCodec]:
