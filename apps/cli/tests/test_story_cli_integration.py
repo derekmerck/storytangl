@@ -141,6 +141,27 @@ def test_choose_advances_story(tangl_cli: TanglShell) -> None:
     assert "No available choices" in output
 
 
+def test_goto_node_jumps_and_renders_the_forced_page(tangl_cli: TanglShell) -> None:
+    from tangl.core import Selector
+    from tangl.story import Block
+
+    app = tangl_cli
+    app.stdout = io.StringIO()
+    app.onecmd(f"load_script {TEST_SCRIPT}")
+    app.onecmd("create_story the_crossroads")
+    _capture_output(app)
+    with app.service_manager.open_session(user_id=app.user_id) as session:
+        garden = session.ledger.graph.find_one(Selector(has_kind=Block, label="entrance"))
+        garden_id = garden.uid
+
+    app.onecmd(f"goto_node {garden_id}")
+    output = _capture_output(app)
+
+    assert "peaceful garden" in output
+    with app.service_manager.open_session(user_id=app.user_id) as session:
+        assert "forced" in session.ledger.graph.get(garden_id).tags
+
+
 @pytest.mark.parametrize("style", ["plain", "rich"])
 def test_a_world_banner_opens_its_story_with_the_engine_version(
         tmp_path: Path, style: str) -> None:

@@ -397,6 +397,40 @@ async def do_story_action(
     return _serialize_runtime_envelope(result, render_profile=render_profile)
 
 
+@router.post(
+    "/jump",
+    response_model=RuntimeEnvelopePayload,
+    response_model_exclude_none=True,
+)
+async def jump_story_cursor(
+    node_id: UUID = Query(..., description="Node to move the cursor to."),
+    service_manager: ServiceManager = Depends(get_service_manager),
+    user_locks=Depends(get_user_locks),
+    api_key: UniqueLabel = Header(
+        ..., alias="X-API-Key", examples=["example-api-key"]
+    ),
+    render_profile: str = Query(default="raw", description="Response rendering profile."),
+):
+    """Jump the cursor to any node, outside the offered choices, marked forced."""
+
+    user_auth = resolve_user_auth(api_key, service_manager=service_manager)
+
+    try:
+        async with user_locks[user_auth.user_id]:
+            result = _call_service_method(
+                service_manager,
+                "jump_to_node",
+                auth_context=user_auth,
+                user_id=user_auth.user_id,
+                user_auth=user_auth,
+                node_id=node_id,
+            )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_bad_request_detail(exc)) from exc
+
+    return _serialize_runtime_envelope(result, render_profile=render_profile)
+
+
 @router.get("/info", response_model=ProjectedState)
 async def get_story_info(
     service_manager: ServiceManager = Depends(get_service_manager),

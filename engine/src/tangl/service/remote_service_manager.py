@@ -432,6 +432,31 @@ class RemoteServiceManager(ServiceManager):
     @service_method(
         access=ServiceAccess.CLIENT,
         context=ServiceContext.SESSION,
+        writeback=ServiceWriteback.SESSION,
+        operation_id="story.jump",
+    )
+    def jump_to_node(
+        self,
+        *,
+        node_id: UUID,
+        user_id: UUID | None = None,
+        ledger_id: UUID | None = None,
+        user_auth: UserAuthInfo | None = None,
+    ) -> RuntimeEnvelope:
+        self._validate_user_auth(user_id=user_id, user_auth=user_auth)
+        self._check_bound_user(user_id)
+        _ = ledger_id
+        payload = self._request(
+            "POST",
+            "/story/jump",
+            auth_required=True,
+            params={"node_id": node_id},
+        )
+        return self._decode_runtime_envelope(payload)
+
+    @service_method(
+        access=ServiceAccess.CLIENT,
+        context=ServiceContext.SESSION,
         writeback=ServiceWriteback.NONE,
         operation_id="story.update",
     )

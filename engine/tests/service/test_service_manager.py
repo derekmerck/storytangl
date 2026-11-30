@@ -36,8 +36,10 @@ from tangl.service.service_method import (
     ServiceWriteback,
 )
 from tangl.service.user.user import User
-from tangl.story import InitMode, MenuBlock, World
+from tangl.story import Block, InitMode, MenuBlock, World
 from tangl.story.episode import Action
+from tangl.vm import Dependency
+from tangl.vm.runtime.causality import CausalityMode
 from tangl.vm.runtime.ledger import Ledger
 
 
@@ -124,7 +126,11 @@ def _story_script(
 
 
 def _first_choice_edge(ledger: Ledger) -> Action:
-    return next(ledger.cursor.edges_out(Selector(has_kind=Action, trigger_phase=None)))
+    return _first_choice_edge_of(ledger.cursor)
+
+
+def _first_choice_edge_of(node) -> Action:
+    return next(node.edges_out(Selector(has_kind=Action, trigger_phase=None)))
 
 
 def test_committed_journal_reads_do_not_realize_again(tmp_path: Path) -> None:
@@ -294,6 +300,88 @@ def test_story_methods_return_typed_runtime_payloads(
 
     projected = manager.get_story_info(user_id=user.uid)
     assert isinstance(projected, ProjectedState)
+
+
+def _jump_script() -> dict[str, object]:
+    return {
+        "label": "svc_jump_world",
+        "metadata": {"start_at": "intro.start"},
+        "actors": {"guard": {"name": "Joe"}},
+        "scenes": {"intro": {"blocks": {
+            "start": {"content": "Start.", "actions": [{"text": "Wait", "successor": "start"}]},
+            "middle": {"content": "Middle.", "actions": [{"text": "On", "successor": "later"}]},
+            "gate": {"content": "Gate.", "redirects": [{"successor": "later"}]},
+            "later": {
+                "roles": [{"label": "host", "actor_ref": "guard", "hard": True}],
+                "content": "Hello, {host.name}.",
+                "actions": [{"text": "Locked", "successor": "start", "conditions": ["False"]}],
+            },
+        }}},
+    }
+
+
+def test_do_refuses_an_edge_that_does_not_leave_the_cursor(
+    manager: ServiceManager, persistence, user: User,
+) -> None:
+    world = World.from_script_data(script_data=_jump_script())
+    manager.create_story(user_id=user.uid, world_id=world.label, world=world,
+                         init_mode=InitMode.EAGER.value, story_label="svc_do_refusal")
+    ledger = persistence[user.current_ledger_id]
+    middle = ledger.graph.find_one(Selector(has_kind=Block, label="middle"))
+    off_cursor = _first_choice_edge_of(middle)
+    start_id, step = ledger.cursor_id, ledger.step
+
+    with pytest.raises(ValueError, match="Use jump"):
+        manager.resolve_choice(user_id=user.uid, request=DirectEdgeRequest(edge_id=off_cursor.uid))
+
+    ledger = persistence[user.current_ledger_id]
+    assert (ledger.cursor_id, ledger.step) == (start_id, step)
+
+
+def test_jump_provisions_an_unmet_target_renders_it_and_marks_it_forced(
+    manager: ServiceManager, persistence, user: User,
+) -> None:
+    world = World.from_script_data(script_data=_jump_script())
+    manager.create_story(user_id=user.uid, world_id=world.label, world=world,
+                         init_mode=InitMode.EAGER.value, story_label="svc_jump")
+    with manager.open_session(user_id=user.uid, write_back=True) as session:
+        later = session.ledger.graph.find_one(Selector(has_kind=Block, label="later"))
+        host = next(later.edges_out(Selector(has_kind=Dependency)))
+        host.set_provider(None)
+        assert not host.satisfied
+        later_id, host_id = later.uid, host.uid
+
+    envelope = manager.jump_to_node(user_id=user.uid, node_id=later_id)
+
+    assert "Hello, Joe." in [getattr(fragment, "content", None) for fragment in envelope.fragments]
+    ledger = persistence[user.current_ledger_id]
+    assert ledger.cursor_id == later_id
+    assert ledger.graph.get(host_id).satisfied
+    assert "forced" in ledger.graph.get(later_id).tags
+    assert ledger.causality_mode is CausalityMode.SOFT_DIRTY
+
+    # Ordinary rules afterwards: an unavailable choice is still refused.
+    locked = _first_choice_edge(ledger)
+    with pytest.raises(ValueError):
+        manager.resolve_choice(user_id=user.uid, request=DirectEdgeRequest(edge_id=locked.uid))
+
+
+def test_jump_runs_the_target_pipeline_and_follows_its_redirect(
+    manager: ServiceManager, persistence, user: User,
+) -> None:
+    # A jump skips only VALIDATE; the target's PREREQS redirect still fires.
+    world = World.from_script_data(script_data=_jump_script())
+    manager.create_story(user_id=user.uid, world_id=world.label, world=world,
+                         init_mode=InitMode.EAGER.value, story_label="svc_jump_redirect")
+    ledger = persistence[user.current_ledger_id]
+    gate = ledger.graph.find_one(Selector(has_kind=Block, label="gate"))
+
+    envelope = manager.jump_to_node(user_id=user.uid, node_id=gate.uid)
+
+    ledger = persistence[user.current_ledger_id]
+    assert ledger.cursor.label == "later"
+    assert "Hello, Joe." in [getattr(fragment, "content", None) for fragment in envelope.fragments]
+    assert "forced" in ledger.graph.get(gate.uid).tags
 
 
 def test_service_resolves_a_suspended_call_through_the_callee_choice(

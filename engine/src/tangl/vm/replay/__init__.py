@@ -24,6 +24,7 @@ from .patch import Event, OpEnum, Patch
 from .records import (
     CausalityTransitionRecord,
     CheckpointRecord,
+    ForcedJumpRecord,
     RollbackRecord,
     StepRecord,
 )
@@ -34,6 +35,7 @@ __all__ = [
     "DEFAULT_ALGORITHM_ID",
     "DiffReplayEngine",
     "Event",
+    "ForcedJumpRecord",
     "OpEnum",
     "Patch",
     "ReplayDelta",

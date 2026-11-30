@@ -58,3 +58,15 @@ class CausalityTransitionRecord(Record):
     reason: str
     step_id: str | None = None
     cursor_id: UUID | None = None
+
+
+class ForcedJumpRecord(Record):
+    """One jump: the cursor was moved to ``cursor_id`` outside the offered choices.
+
+    The steps after it cannot be reproduced from choices alone. The target node also
+    carries the ``forced`` tag.
+    """
+
+    step: int
+    cursor_id: UUID
+    reason: str = "jump"

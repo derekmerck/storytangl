@@ -78,7 +78,7 @@ from .world_registry import (
 if TYPE_CHECKING:  # pragma: no cover
     from tangl.media import MediaDataType
     from tangl.media.media_resource import MediaResourceInventoryTag as MediaRIT
-    from tangl.vm.runtime.frame import PhaseCtx, StepTrace
+    from tangl.vm.runtime.frame import PhaseCtx
 
     from .auth import UserAuthInfo
 
@@ -415,29 +415,7 @@ class ServiceManager:
         if ledger.get_journal():
             return
 
-        frame = ledger.get_frame()
-        def record_initial_step(trace: StepTrace) -> None:
-            trace.was_choice = False
-            ledger._record_step(trace)
-
-        frame.step_observer = record_initial_step
-        frame.goto_node(ledger.cursor)
-        ledger._commit_frame_graph()
-
-        prev_id = ledger.cursor_history[-1] if ledger.cursor_history else None
-        for node_id in frame.cursor_trace:
-            if prev_id is not None and node_id == prev_id:
-                ledger.reentrant_steps += 1
-            prev_id = node_id
-
-        ledger.cursor_steps += frame.cursor_steps
-        ledger.allocation_step = ledger.cursor_steps
-        ledger.cursor_id = frame.cursor.uid
-        ledger.cursor_history.extend(frame.cursor_trace)
-        ledger.call_stack_ids = [edge.uid for edge in frame.return_stack]
-        ledger.last_redirect = frame.last_redirect
-        ledger.redirect_trace = list(frame.redirect_trace)
-        ledger.save_snapshot(cadence=ledger.checkpoint_cadence)
+        ledger.enter_node(ledger.cursor)
 
     @service_method(
         access=ServiceAccess.CLIENT,
@@ -581,6 +559,32 @@ class ServiceManager:
                         )
                     ],
                 )
+            fragments = list(session.ledger.get_current_update())
+            return self._build_runtime_envelope(session.ledger, fragments=fragments)
+
+    @service_method(
+        access=ServiceAccess.CLIENT,
+        context=ServiceContext.SESSION,
+        writeback=ServiceWriteback.SESSION,
+        operation_id="story.jump",
+    )
+    def jump_to_node(
+        self,
+        *,
+        node_id: UUID,
+        user_id: UUID | None = None,
+        ledger_id: UUID | None = None,
+        user_auth: "UserAuthInfo | None" = None,
+    ) -> RuntimeEnvelope:
+        """Jump the cursor to any node, marked forced, and return the newest envelope."""
+
+        with self.open_session(
+            user_id=user_id,
+            ledger_id=ledger_id,
+            write_back=True,
+            user_auth=user_auth,
+        ) as session:
+            session.ledger.jump_to_node(node_id)
             fragments = list(session.ledger.get_current_update())
             return self._build_runtime_envelope(session.ledger, fragments=fragments)
 
