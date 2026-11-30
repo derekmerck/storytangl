@@ -895,3 +895,21 @@ def test_each_policy_reads_with_its_own_preposition(tmp_path, monkeypatch):
     assert "**Destabilization of Angola.**" in _texts(game)
     game.play("Back to Angola", "Return to the Situation Room", "End the year")
     assert "Washington settles treaty ties with the Philippines at nuclear defense." in _texts(game)
+
+
+def test_a_deployment_nothing_carries_is_held_before_moscow_weighs_it(tmp_path, monkeypatch):
+    """Propose a treaty and troops, then cancel the treaty: no crisis over troops that cannot go."""
+    game = Game(tmp_path, monkeypatch).play(
+        "Take the oath of office", "Visit Angola",
+        "Treaty ties: Angola", "Set to nuclear defense", "Back to Angola",
+        "Intervention for the government: Angola", "Set to 500,000 troops", "Back to Angola",
+        "Treaty ties: Angola", "Set to none", "Back to Angola",
+        "Return to the Situation Room", "End the year")
+    assert "Receive the Soviet ambassador about Angola" not in game.choices()
+    assert ("Nothing carries Washington's intervention for the government in Angola; "
+            "it is held at none.") in _texts(game)
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        assert bop.locals["incidents"] == []
+        troops = bop.policy("usa", "angola", "intervention_government")
+        assert (troops.level, troops.pending) == (0, None)

@@ -309,6 +309,7 @@ class Bop:
         self.locals["news"] = []
         self.locals["turn_year"] = self.year
         player, computer = self.player, self.computer
+        self._hold_to_caps(player)
         # Weigh every proposal against the same settled world before any of them settles.
         proposals = [(policy, {p.label: self._stake(policy, p) for p in (computer, player)})
                      for policy in self._policies()
@@ -324,6 +325,26 @@ class Bop:
             else:
                 self._settle(policy)
         self._computer_move()
+
+    def _hold_to_caps(self, sponsor: BoPPrincipal) -> None:
+        """Hold each proposal to what the year's proposals together can carry.
+
+        A proposal was allowed when it was made, but a later one can take away what
+        carried it: troops proposed under a treaty proposal that is then withdrawn.
+        Nothing is weighed or objected to beyond what can actually go.
+        """
+        for policy in self._policies():
+            if policy.sponsor_label != sponsor.label or policy.pending is None:
+                continue
+            cap = self.cap(sponsor.label, policy.target_label, policy.policy_type)
+            if policy.pending > cap:
+                held = max(cap, 0)
+                policy.pending = None if held == policy.level else held
+                self._headline("held", sponsor_short=sponsor.short,
+                               policy=self.title(policy.policy_type),
+                               preposition=self.preposition(policy.policy_type),
+                               target=self.country(policy.target_label).name,
+                               level=self.level_name(policy.policy_type, held))
 
     def _computer_move(self) -> None:
         """The computer's own policy, after Crawford's CompuAI.
