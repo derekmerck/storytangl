@@ -112,6 +112,63 @@ The generic pages are the runtime form, because every turn reopens and recommits
 the whole graph (see Responsiveness below). Three nodes or m + n + m·n is a choice
 about who reads the graph.
 
+**Stamped**, drawn for 2 countries × 2 policy types. Every hub and every pair is
+its own page, and each hub finds its pages by menu fanout over tags. BoP's 4 × 5
+makes 4 + 5 + 20 = 29 pages, and the pairs grow as the product.
+
+```mermaid
+flowchart LR
+  room["Situation Room<br/>menu over tag country"]
+  pols["Set policies<br/>menu over tag policy"]
+  cA["country_angola<br/>menu over setting + country:angola"]
+  cN["country_nicaragua"]
+  pE["policy_economic_aid<br/>menu over setting + policy:economic_aid"]
+  pT["policy_treaty"]
+  sEA["set_economic_aid_angola"]
+  sEN["set_economic_aid_nicaragua"]
+  sTA["set_treaty_angola"]
+  sTN["set_treaty_nicaragua"]
+  room --> cA & cN
+  room --> pols
+  pols --> pE & pT
+  cA --> sEA & sTA
+  cN --> sEN & sTN
+  pE --> sEA & sEN
+  pT --> sTA & sTN
+  sEA -- "Set to level" --> sEA
+  sEN -- "Set to level" --> sEN
+  sTA -- "Set to level" --> sTA
+  sTN -- "Set to level" --> sTN
+```
+
+**Sponsored**: the same space as three pages, whatever n and m are. The subject
+travels on the choices. Each page takes the keys it binds from the entering
+choice's payload, or else from the namespace of the page it was entered from.
+Choices grow with n + m; pages do not grow at all.
+
+```mermaid
+flowchart LR
+  room["Situation Room"]
+  pols["Set policies"]
+  country["country<br/>binds active_nation"]
+  policy["policy<br/>binds active_policy"]
+  setting["setting<br/>binds active_nation, active_policy"]
+  room -- "Visit Angola<br/>active_nation: angola" --> country
+  room --> pols
+  pols -- "Economic aid<br/>active_policy: economic_aid" --> policy
+  country -- "Economic aid: Angola<br/>active_policy: economic_aid<br/>(active_nation inherited)" --> setting
+  policy -- "Economic aid: Angola<br/>active_nation: angola<br/>(active_policy inherited)" --> setting
+  setting -- "Set to modest<br/>(both kept)" --> setting
+  setting -- "Back to economic aid<br/>(active_policy inherited)" --> policy
+  setting -- "Back to Angola<br/>(active_nation inherited)" --> country
+```
+
+| | Stamped | Sponsored |
+| --- | --- | --- |
+| Pages | n + m + n·m (29) | 3 |
+| Where the subject lives | in each page's identity | bound on entry, in the page's locals |
+| Reads well for | graphing, coverage, analysis | runtime |
+
 **The map.** "Study the map" shows Crawford's world map, drawn from his own chain
 codes, with the contested nations under one of four views (relations, sphere of
 influence, insurgency, stability). Choosing a country on it enters that country's hub.
