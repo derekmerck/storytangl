@@ -6,6 +6,8 @@ from uuid import UUID
 
 from cmd2 import CommandSet, with_argparser, with_default_category
 
+from tangl.service.exceptions import InvalidOperationError
+
 from .story_controller import StoryController
 
 if TYPE_CHECKING:
@@ -36,7 +38,7 @@ class DevController(CommandSet):
             return
         try:
             envelope = self._cmd.call_service("jump_to_node", node_id=node_id)
-        except ValueError as exc:
+        except (InvalidOperationError, ValueError) as exc:
             self._cmd.poutput(str(exc))
             return
         story = next(iter(self._cmd.find_commandsets(StoryController)))

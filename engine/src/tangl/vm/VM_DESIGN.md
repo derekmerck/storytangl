@@ -818,11 +818,17 @@ rules. `Ledger.jump_to_node` writes it in three places:
 
 - the target node gains the `forced` tag, assigned before the frame runs so it lands in
   that step's graph delta, and survives JSON restore and rollback;
-- a `ForcedJumpRecord` names the target (`cursor_id`) at the step the jump starts from,
-  one per jump;
+- a `ForcedJumpRecord` names the target (`cursor_id`), one per jump. It is stamped at the
+  jump's first traversal step, the jump's update boundary. Rollback to a jump restores that
+  boundary, so the current update holds only the jumped page. Rollback to before a jump
+  truncates the record along with the jump's steps and tag;
 - the session moves `CLEAN` → `SOFT_DIRTY`, recorded once as a
   `CausalityTransitionRecord`. A later jump writes another `ForcedJumpRecord`, but no
   transition record, because the mode does not change.
+
+All three are written only when entry succeeds. A jump whose entry raises leaves no tag,
+record or mode change behind. The causality mode itself is session-wide and is not
+rolled back.
 
 The jump provisions its target with ordinary rules (`allow_stubs=False`). A client using
 jump for legitimate client-space fan-out would deserve no mark; that refinement is

@@ -527,12 +527,17 @@ class Ledger(Entity):
         update_start_step = max(self.cursor_steps + 1, 0)
         if self.committed_state_hash is None:
             self.save_snapshot(force=True)
-        node.tags = node.tags | {"forced"}  # assign, so unstructure() keeps it
-        self.output_stream.append(
-            ForcedJumpRecord(step=max(self.cursor_steps, 0), cursor_id=node.uid)
-        )
+        previous_tags = node.tags
+        # Assigned (so unstructure() keeps it) before the frame, so it lands in the delta.
+        node.tags = previous_tags | {"forced"}
+        try:
+            self.enter_node(node)
+        except Exception:
+            node.tags = previous_tags
+            raise
+        # Stamped at the jump's first step: the update boundary, and what rollback truncates.
+        self.output_stream.append(ForcedJumpRecord(step=update_start_step, cursor_id=node.uid))
         self.mark_soft_dirty("jump")
-        self.enter_node(node)
         self.current_update_start_step = update_start_step
 
     @staticmethod
@@ -1055,8 +1060,10 @@ class Ledger(Entity):
         self.allocation_step = target_step
         self.allocation_counter = 0
         self.choice_steps = choice_steps
-        self.current_update_start_step = next(
-            (record.step for record in reversed(all_active_steps) if record.was_choice), 0,
+        self.current_update_start_step = max(
+            [record.step for record in all_active_steps if record.was_choice]
+            + [record.step for record in kept_records if isinstance(record, ForcedJumpRecord)],
+            default=0,
         )
         self.cursor_history = history
         self.reentrant_steps = reentrant_steps

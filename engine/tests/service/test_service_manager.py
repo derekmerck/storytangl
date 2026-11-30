@@ -39,6 +39,7 @@ from tangl.service.user.user import User
 from tangl.story import Block, InitMode, MenuBlock, World
 from tangl.story.episode import Action
 from tangl.vm import Dependency
+from tangl.vm.replay import ForcedJumpRecord
 from tangl.vm.runtime.causality import CausalityMode
 from tangl.vm.runtime.ledger import Ledger
 
@@ -311,6 +312,7 @@ def _jump_script() -> dict[str, object]:
             "start": {"content": "Start.", "actions": [{"text": "Wait", "successor": "start"}]},
             "middle": {"content": "Middle.", "actions": [{"text": "On", "successor": "later"}]},
             "gate": {"content": "Gate.", "redirects": [{"successor": "later"}]},
+            "broken": {"content": "Broken.", "effects": ["1/0"]},
             "later": {
                 "roles": [{"label": "host", "actor_ref": "guard", "hard": True}],
                 "content": "Hello, {host.name}.",
@@ -382,6 +384,27 @@ def test_jump_runs_the_target_pipeline_and_follows_its_redirect(
     assert ledger.cursor.label == "later"
     assert "Hello, Joe." in [getattr(fragment, "content", None) for fragment in envelope.fragments]
     assert "forced" in ledger.graph.get(gate.uid).tags
+
+
+def test_a_failed_jump_leaves_no_forced_bookkeeping(
+    manager: ServiceManager, persistence, user: User,
+) -> None:
+    # Native storage keeps the live ledger, so a half-written jump would be visible here.
+    world = World.from_script_data(script_data=_jump_script())
+    manager.create_story(user_id=user.uid, world_id=world.label, world=world,
+                         init_mode=InitMode.EAGER.value, story_label="svc_jump_failure")
+    ledger = persistence[user.current_ledger_id]
+    start_id = ledger.cursor_id
+    broken = ledger.graph.find_one(Selector(has_kind=Block, label="broken"))
+
+    with pytest.raises(ZeroDivisionError):
+        manager.jump_to_node(user_id=user.uid, node_id=broken.uid)
+
+    ledger = persistence[user.current_ledger_id]
+    assert ledger.cursor_id == start_id
+    assert "forced" not in ledger.graph.get(broken.uid).tags
+    assert not [r for r in ledger.output_stream if isinstance(r, ForcedJumpRecord)]
+    assert ledger.causality_mode is CausalityMode.CLEAN
 
 
 def test_service_resolves_a_suspended_call_through_the_callee_choice(
