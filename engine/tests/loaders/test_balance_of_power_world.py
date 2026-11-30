@@ -551,11 +551,62 @@ def test_rebels_take_power_when_they_outgrow_the_government(tmp_path, monkeypatc
         assert "Rebels take power in Angola. The new government looks to Washington." in bop.report
 
 
-def test_passive_play_topples_no_government(tmp_path, monkeypatch):
-    """The opening years stay as they were: only the player's levers bring governments down."""
+@pytest.mark.parametrize("label, old_camp, new_camp", [("angola", "ussr", "usa"),
+                                                       ("philippines", "usa", "ussr")])
+def test_unbacked_rebels_turn_the_country_against_its_camp(tmp_path, monkeypatch,
+                                                           label, old_camp, new_camp):
     game = Game(tmp_path, monkeypatch).play("Take the oath of office")
     with game.ledger() as session:
         bop = _bop(session.ledger)
-        for _ in range(8):
+        country = bop.country(label)
+        for principal in bop.principals:
+            bop.policy(principal.label, label, "arms_to_insurgents").level = 0
+        bop.policy(old_camp, label, "treaty").level = 3
+        country.insurgency, country.stability = 9.0, 3.0
+        bop.close_year()
+        assert country.history == [{"year": 1989, "event": "revolution", "toward": new_camp}]
+        assert country.alignment * bop.country(new_camp).side >= 0.3
+        # Nobody's rebels won, but the old camp's ties end and its broken treaty costs it.
+        assert bop.policy(old_camp, label, "treaty").level == 0
+        assert bop.country(old_camp).integrity < bop.country(new_camp).integrity
+
+
+def test_one_fall_does_not_decide_another_in_the_same_year(tmp_path, monkeypatch):
+    """Angola's coup costs Moscow integrity, but not before Nicaragua weighs its protector."""
+    def nicaragua(order: str):
+        worlds = _copy_world(tmp_path / order)
+        if order == "angola_first":
+            nations = worlds / "balance_of_power" / "content" / "nations.yaml"
+            text = nations.read_text()
+            head, rest = text.split("  nicaragua:\n", 1)
+            block, tail = rest.split("  angola:\n", 1)
+            angola, after = tail.split("  poland:\n", 1)
+            nations.write_text(head + "  angola:\n" + angola + "  nicaragua:\n" + block
+                               + "  poland:\n" + after)
+        game = Game(tmp_path / order / "store", monkeypatch, worlds).play("Take the oath of office")
+        with game.ledger() as session:
+            bop = _bop(session.ledger)
+            assert [c.label for c in bop.minors][:2] == (
+                ["angola", "nicaragua"] if order == "angola_first" else ["nicaragua", "angola"])
+            bop.policy("usa", "angola", "destabilization").level = 5
+            for label in ("angola", "nicaragua"):  # Moscow's word is at stake in both
+                bop.policy("ussr", label, "treaty").level = 5
+            bop.policy("usa", "nicaragua", "pressure").level = 4  # Moscow's full word holds
             bop.close_year()
+            assert bop.country("angola").history[0]["event"] == "coup"
+            return bop.country("nicaragua").history
+
+    assert nicaragua("nicaragua_first") == nicaragua("angola_first") == []
+
+
+def test_passive_play_topples_no_government(tmp_path, monkeypatch):
+    """The opening years stay as they were: only the player's levers bring governments down.
+
+    Played through the annual choices, so the computer's own proposals are in force.
+    """
+    year = ["End the year", "Return to the Situation Room"]
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office", *year * 8)
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        assert bop.year == 1997
         assert all(country.history == [] for country in bop.minors)

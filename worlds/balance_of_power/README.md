@@ -74,11 +74,14 @@ lapse to nothing when the year closes, so they must be renewed.
      to resist: its own grip plus its protector's treaty, as far as the protector's
      integrity makes that treaty believable.
 
-   A new government leans toward whoever backed it. After a coup or revolution
+   A new government leans toward whoever backed it; plotters and rebels nobody
+   backed still turn the country against its old camp. After a coup or revolution
    the losing side's treaty and aid end and its integrity suffers in proportion to
    the treaty it failed to keep; a Finlandized country moves a quarter of the way
-   toward the presser. Each change of government is recorded in the country's
-   history, shown in its close-up. Prestige follows from the new leanings.
+   toward the presser. Every government weighs its protector's integrity as it stood
+   when the year closed, so one fall cannot decide another that year. Each change of
+   government is recorded in the country's history, shown in its close-up. Prestige
+   follows from the new leanings.
 5. **Verdict.** Prestige is a projection over relations, never a stored score.
 
 **The map.** "Study the map" shows Crawford's world map, drawn from his own chain
@@ -120,7 +123,7 @@ would need its own scenario, written from Moscow, not a swap of names.
 | `content/` (10 YAML files) | 863 | Prose and turn loop, nations, policy types with their levels, effects and the computer's need, crisis rungs, move and outcome lines, Moscow's reply grammar, the advisors and their lines, the map's chain codes (351 lines) and views, headlines, levels of play and tunable constants |
 | `codec.py` | 152 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the policy choices on the hub and the questions at the briefing, and a check that generated expressions read only declared names |
 | `rules.py` | 161 | The formulas, as pure functions over numbers |
-| `domain.py` | 718 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
+| `domain.py` | 727 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
 | `worldmap.py` | 114 | Draws the map plate from the chain codes (`python -m balance_of_power.worldmap` rewrites it) |
 
 Line counts include docstrings and comments. Adding a nation, a crisis rung or a

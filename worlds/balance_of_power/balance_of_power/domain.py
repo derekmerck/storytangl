@@ -342,6 +342,9 @@ class Bop:
                 self._settle(policy, quiet=True)
         self.locals["report"] = []
         news, self.locals["news"] = self.news, []
+        # Every government weighs its protector as it stood when the year closed, so a fall
+        # elsewhere this year cannot decide it, and the order of countries never matters.
+        credibility = {p.label: p.integrity for p in self.principals}
         for country in self.minors:
             drift = rules.turn_drift([
                 (p.side, self.policy(p.label, country.label, ptype).level, spec["effects"])
@@ -363,7 +366,7 @@ class Bop:
                 self._headline("insurgency", target=country.name)
             if country.stability < self.rules["unrest_below"]:
                 self._headline("unrest", target=country.name)
-            self._government(country)
+            self._government(country, credibility)
         for policy in self._policies():
             if self.data["policies"][policy.policy_type].get("lapses"):
                 policy.level = 0
@@ -379,7 +382,7 @@ class Bop:
     def _sum(self, country: BoPCountry, ptype: str) -> dict[str, int]:
         return {p.label: self.policy(p.label, country.label, ptype).level for p in self.principals}
 
-    def _government(self, country: BoPCountry) -> None:
+    def _government(self, country: BoPCountry, credibility: dict[str, float]) -> None:
         """A government may fall to a coup or a revolution, or bow to pressure (Crawford)."""
         destab = self._sum(country, "destabilization")
         arms = self._sum(country, "arms_to_insurgents")
@@ -389,7 +392,7 @@ class Bop:
             self._turnover(country, "revolution", backers=arms)
             country.insurgency = 0.0
         else:
-            self._finlandize(country)
+            self._finlandize(country, credibility)
 
     def _turnover(self, country: BoPCountry, event: str, *, backers: dict[str, int]) -> None:
         """A new government: it leans to whoever backed it, and turns on the side that lost.
@@ -397,8 +400,14 @@ class Bop:
         The losing side's treaty and aid end, and its integrity suffers in proportion
         to the treaty it failed to keep. Arms to the winners' rebels are no longer
         arms to rebels. Prestige follows from the new lean.
+
+        Plotters and rebels stand against the government's camp. So when neither side
+        backed them, or both backed them equally, the new government turns to the other
+        camp, and the old camp still loses its client. A neutral government falls toward
+        the +1 side, so the outcome never depends on listing order.
         """
-        winner = max(self.principals, key=lambda p: (backers[p.label], -country.alignment * p.side))
+        winner = max(self.principals,
+                     key=lambda p: (backers[p.label], -country.alignment * p.side, p.side))
         loser = self.other(winner)
         country.alignment = rules.new_alignment(country.alignment, winner.side, self.rules)
         country.stability = self.rules["new_government_stability"]
@@ -408,7 +417,7 @@ class Bop:
         self.policy(winner.label, country.label, "arms_to_insurgents").level = 0
         self._record(country, event, winner)
 
-    def _finlandize(self, country: BoPCountry) -> None:
+    def _finlandize(self, country: BoPCountry, credibility: dict[str, float]) -> None:
         """The country gives way to the superpower pulling hardest, if it pulls hard enough."""
         pulls = []
         for principal in self.principals:
@@ -417,7 +426,7 @@ class Bop:
                                       self._nerve(principal), country.alignment, principal.side,
                                       self.rules)
             resist = rules.defense(country.stability, self._obligation(protector, country),
-                                   protector.integrity, self.rules)
+                                   credibility[protector.label], self.rules)
             pulls.append((pull / resist, principal))
         ratio, winner = max(pulls, key=lambda p: (p[0], p[1].side))
         if ratio > self.rules["finland_ratio"]:
