@@ -394,6 +394,14 @@ class Bop:
         # Every government weighs its protector as it stood when the year closed, so a fall
         # elsewhere this year cannot decide it, and the order of countries never matters.
         credibility = {p.label: p.integrity for p in self.principals}
+        # Troops come home before they act, and a clash anywhere emboldens every
+        # government check alike: both are settled before any country moves.
+        for country in self.minors:
+            self._withdraw(country)
+        for country in self.minors:
+            if self._clash(country):
+                self.locals["tension"] = self.locals["nastiness"] = 127
+                self._headline("clash", target=country.name)
         for country in self.minors:
             drift = rules.turn_drift([
                 (p.side, self.policy(p.label, country.label, ptype).level, spec["effects"])
@@ -415,11 +423,8 @@ class Bop:
                 self._headline("insurgency", target=country.name)
             if country.stability < self.rules["unrest_below"]:
                 self._headline("unrest", target=country.name)
-            if self._clash(country):
-                self.locals["tension"] = self.locals["nastiness"] = 127
-                self._headline("clash", target=country.name)
             self._government(country, credibility)
-            self._withdraw(country)
+            self._withdraw(country)   # a fallen government's protector loses its treaty
         for policy in self._policies():
             if self.data["policies"][policy.policy_type].get("lapses"):
                 policy.level = 0

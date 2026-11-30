@@ -263,7 +263,7 @@ Two cautions keep the analogy honest. The structures are not one class: a wallet
 
 ## Declarative scenario authoring (relation to #702 and #703)
 
-*Synced 2026-11-20 with #706–#712 and the revised [#703](https://github.com/derekmerck/storytangl/issues/703); engine status re-checked 2026-11-28 against #713–#735 (see* Engine status for BoP *below). The earlier version used terms #703 has since retired.*
+*Synced 2026-11-20 with #706–#712 and the revised [#703](https://github.com/derekmerck/storytangl/issues/703); engine status re-checked 2026-11-30 against #713–#759 (see* Engine status for BoP *below). The earlier version used terms #703 has since retired.*
 
 [#702](https://github.com/derekmerck/storytangl/issues/702) promotes sandbox's scoped sponsor → receiver contribution path into ordinary Story/VM provisioning. #710–#712 landed its first slices: an owned Scene declares `offer: {source_requirement, once, availability}`, EAGER materialization binds one shared affordance from owner to scene, and provisioning projects an ordinary call Action at each receiver whose site or ancestor matches, discovering owners only from the receiver's namespace and bound roles/settings. An Actor, a Location, or (since #712) a bound scene Role can own an offer. #703 proposes the second pass: providers veto through their own availability policy, and an optional claim pass keeps each provider within its capacity.
 
@@ -326,19 +326,42 @@ One policy, one cause, one incident, its legal responses, the opponent's policy,
 - *World tick:* objections → world processes (settled policies apply; one coarse stability update) → news. Only the advance Action's UPDATE ticks; re-entry never does. Advance is unavailable while an incident awaits the human.
 - *Consumer policies:* the incident record keyed by cause (condition 1), and, deferred until two crises can coexist, attention as availability over open records.
 
-**Engine status for BoP** (re-checked 2026-11-28; none of the open items blocks this plan)
+**Engine status for BoP** (re-checked 2026-11-30, through Part 4b; none of the open items blocks this plan)
 
 *Landed and usable now:*
 
-| Capability | Landed in | BoP use |
+| Capability | Landed in | Planned BoP use | Adopted? |
+| --- | --- | --- | --- |
+| Owned-scene offers from Actor, Location or bound-Role owners, reconciled at each matching receiver | #710–#712; Crossroads pair #711 | Nation-owned crises once nations are in the hub's scope | No. Crises are entered by plain jumps from codec-generated choices |
+| One template-backed Action offer path shared by scene calls, sandbox location actions and Wait | #717, #721, #733 | Per-cause challenge offers generated at the hub (above) | No. The codec writes one conditioned question choice per cause instead |
+| Frozen EAGER stories establish scoped offers at setup and refuse new bindings at runtime | #722 | Optional; the re-entrant hub can stay mutable | No (not needed) |
+| Latent destinations assembled in their own scope before admission | #728 | A crisis scene prepared only when its offer is selected | No |
+| Authored Block actions kept on world templates, not embedded in runtime Blocks | #735 (partial #734) | Smaller graphs per hop with ~60 nations | Yes, implicitly |
+| Replay recorded at settled choice boundaries | #730 | Readerless traces and restore witnesses | Yes, for restore witnesses; readerless play is not built |
+| `MenuBlock` fanout over tagged blocks | Story core | The stamped navigation form (#755) | Yes, in `navigation: stamped` |
+| Assembly / gating / walking contract | #719 (design target) | Carve-out as a relationship-input change; costlier as a live gate | Not yet exercised |
+
+Adopting the owned-scene and template-backed offers is the main open choice on the BoP side. It would replace the codec's question choices and plain-jump crises with the scoped-offer path BoP was meant to witness, and it would press on invocation context (below).
+
+*World-local stand-ins in BoP.* Each is named in `domain.py` or in this brief, and each is to be deleted when its engine contract lands:
+
+| BoP does now | Stands in for | Tracking |
 | --- | --- | --- |
-| Owned-scene offers from Actor, Location or bound-Role owners, reconciled at each matching receiver | #710–#712; Crossroads pair #711 | Nation-owned crises once nations are in the hub's scope |
-| One template-backed Action offer path shared by scene calls, sandbox location actions and Wait | #717, #721, #733 | Per-cause challenge offers generated at the hub (above) |
-| Frozen EAGER stories establish scoped offers at setup and refuse new bindings at runtime | #722 | Optional; the re-entrant hub can stay mutable |
-| Latent destinations assembled in their own scope before admission | #728 | A crisis scene prepared only when its offer is selected |
-| Authored Block actions kept on world templates, not embedded in runtime Blocks | #735 (partial #734) | Smaller graphs per hop with ~60 nations |
-| Replay recorded at settled choice boundaries | #730 | Readerless traces and restore witnesses |
-| Assembly / gating / walking contract | #719 (design target) | Carve-out as a relationship-input change; costlier as a live gate |
+| A `Profiled` page writes its subject to its own locals on entry (navigation slice) | The visit's arrival edge and payload on the phase context, retaining the whole resolved subject | #754 |
+| The crisis block reads the open incident from world state (`crisis_id`) | Invocation context: a donated scene seeing its caller and its cause | Asked on #719; scoped-donation follow-up under #255. No issue of its own |
+| Moscow's crisis reply is computed inside the player's move | Chains of automatic steps within one turn | Asked on #719; related to #560 |
+| War jumps to a terminal block; crises are entered by plain jumps so no call stays open | Call completion and run ending inside an open call | #732 |
+| Map regions bound by `ui:plate:world:<region>` tags (Part 3c) | A Story-level map plate declaration | Promotion target only; nearest are #410 and #419 |
+| A government is lean, grip and history on `BoPCountry` (Part 4) | PoliticalPower occupants of governing and opposition slots, rebound on a change of government | Promotion target only; the BoP+ direction |
+| Policies are graph concepts with `level` and `pending` | Policy tokens in a sponsor's wallet, so doctrines can own crises | Custody exposure as donor scope, #236 and #255 |
+
+*Engine questions BoP raised:*
+
+| Question | Status | Tracking |
+| --- | --- | --- |
+| A submitted choice must leave the cursor ("do"); digressive moves take a provisioned "jump" that marks its target forced | Contract approved; PR open | #757, #758 |
+| Steps that change state without advancing the story (browsing, settings) pay full persistence | Design concern only: drafts and stateful sessions | #756 |
+| A stale choice id from an earlier visit to a generic page applies to the page's current subject | Recorded with the arrival contract; needs a per-update token or visit binding | #754 (comments) |
 
 *Contract agreed, implementation pending:*
 

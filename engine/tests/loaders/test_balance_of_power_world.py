@@ -786,3 +786,44 @@ def test_moscow_sends_troops_to_a_friend_its_rebels_are_beating(tmp_path, monkey
         angola.insurgency, angola.stability = 8.0, 3.0
         bop.advance()
         assert bop.policy("ussr", "angola", "intervention_government").pending == 2  # bases carry 2
+
+
+def test_troops_no_treaty_carries_have_no_effect_that_year(tmp_path, monkeypatch):
+    """Propose a treaty and troops, then withdraw the treaty: the troops come home first."""
+    def angola(troops: bool):
+        game = Game(tmp_path / str(troops), monkeypatch).play("Take the oath of office")
+        with game.ledger() as session:
+            bop = _bop(session.ledger)
+            if troops:
+                bop.set_policy("usa", "angola", "treaty", 5)
+                bop.set_policy("usa", "angola", "intervention_government", 5)
+                bop.set_policy("usa", "angola", "treaty", 0)   # changed our mind
+            bop.close_year()
+            country = bop.country("angola")
+            return (country.stability, country.insurgency, country.alignment,
+                    _troops(bop, "usa", "angola", "government"))
+
+    assert angola(True) == angola(False)
+
+
+def test_a_clash_emboldens_every_government_check_alike(tmp_path, monkeypatch):
+    """A clash in Angola raises nastiness before any country is weighed, whatever the order."""
+    def philippines(order: str):
+        worlds = _copy_world(tmp_path / order)
+        if order == "philippines_first":
+            nations = worlds / "balance_of_power" / "content" / "nations.yaml"
+            head, rest = nations.read_text().split("  nicaragua:\n", 1)
+            others, last = rest.split("  philippines:\n", 1)
+            nations.write_text(head + "  philippines:\n" + last.rstrip("\n") + "\n"
+                               + "  nicaragua:\n" + others)
+        game = Game(tmp_path / order / "store", monkeypatch, worlds).play("Take the oath of office")
+        with game.ledger() as session:
+            bop = _bop(session.ledger)
+            assert (bop.minors[0].label == "philippines") == (order == "philippines_first")
+            bop.policy("ussr", "angola", "intervention_government").level = 1
+            bop.policy("usa", "angola", "intervention_rebels").level = 1
+            bop.policy("ussr", "philippines", "pressure").level = 4
+            bop.close_year()
+            return bop.country("philippines").history
+
+    assert philippines("authored") == philippines("philippines_first")
