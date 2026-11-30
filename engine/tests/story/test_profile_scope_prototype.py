@@ -17,6 +17,7 @@ from collections import ChainMap
 from collections.abc import Iterator
 
 import pytest
+from pydantic import Field
 
 from tangl.core import DispatchLayer, Priority, Selector
 from tangl.persistence.serializers import JsonSerializationHandler as Json
@@ -32,18 +33,23 @@ PLACES, TOPICS = ("north", "south"), ("weather", "trade")
 class Profiled(Block):
     """A block that binds profile keys from where it was entered from, and how."""
 
-    binds: list[str] = []
+    binds: list[str] = Field(default_factory=list)
 
 
 def bind_profile(*, caller: Profiled, ctx, **_kw) -> None:
-    """Record the subject: the arrival payload over the namespace of the node we left.
+    """Record the whole subject on entry; a self-loop keeps the one it has.
 
-    Reading is gather_ns at both ends: the source's scoped namespace supplies what
-    it knows, and the keys recorded here reach templates as this node's own locals.
+    The same rule as the Balance of Power world's ``bind_subject``: the entering
+    edge's authored payload over the namespace of the node it left, never what a
+    client sends. Reading is gather_ns at both ends.
     """
-    payload = ctx.selected_payload or {}
-    known = ChainMap(payload, ctx.get_ns(ctx.incoming_edge.predecessor))
-    caller.locals.update({key: known[key] for key in caller.binds if key in known})
+    edge = ctx.incoming_edge
+    payload = edge.payload or {}
+    if edge.predecessor is not caller:
+        known = ChainMap(payload, ctx.get_ns(edge.predecessor))
+        if missing := [key for key in caller.binds if key not in known]:
+            raise ValueError(f"{caller.label} entered without its subject {missing}")
+        caller.locals.update({key: known[key] for key in caller.binds})
     if "level" in payload:  # the desk's move: a setting, keyed by its own profile
         scope, key = caller.parent, f"{caller.locals['place']}/{caller.locals['topic']}"
         scope.locals["settings"] = {**scope.locals["settings"], key: payload["level"]}
@@ -136,3 +142,10 @@ def test_going_back_by_the_other_index_keeps_the_subject() -> None:
     ledger = _play(_ledger(), "Browse weather", "Back to the room", "Visit north",
                    "trade here", "Back to the topic")
     assert ledger.cursor.label == "topic" and _last_text(ledger) == "Topic trade."
+
+
+def test_a_self_loop_ignores_a_subject_the_client_sends() -> None:
+    ledger = _play(_ledger(), "Visit north", "weather here")
+    edge = next(e for e in ledger.cursor.edges_out(Selector(has_kind=Action)) if e.text == "Set to 2")
+    ledger.resolve_choice(edge.uid, choice_payload={"place": "south", "topic": "trade"})
+    assert _last_text(ledger) == "Desk: weather at north, set to {'north/weather': 2}."

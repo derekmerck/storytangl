@@ -98,8 +98,9 @@ world:
 The codec builds these pages two ways (`navigation` in `rules.yaml`):
 - **`sponsored`** (the default): one generic page of each kind. A page is a
   `Profiled` block that binds its subject (`active_nation`, `active_policy` or
-  both) when it is entered: from the entering choice's payload, or else from the
-  namespace of the page it was entered from. So "Back to economic aid" from the
+  both) when it is entered: from the entering choice's authored payload, or else
+  from the namespace of the page it was entered from. A self-loop keeps the subject
+  it has, whatever a client sends with the choice. So "Back to economic aid" from the
   Angola page lands on the economic aid hub. Three pages serve every country, policy
   and pair, and their level choices are self-loops that keep the subject.
 - **`stamped`**: the expanded form, and the first approach that worked: a page
@@ -206,9 +207,9 @@ would need its own scenario, written from Moscow, not a swap of names.
 | Part | Lines | What it holds |
 | --- | --- | --- |
 | `content/` (10 YAML files) | 898 | Prose and turn loop, nations, policy types with their levels, effects and the computer's need, crisis rungs, move and outcome lines, Moscow's reply grammar, the advisors and their lines, the map's chain codes (351 lines) and views, headlines, levels of play and tunable constants |
-| `codec.py` | 232 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the country, policy and setting pages (generic or stamped), the questions at the briefing, and a check that generated expressions read only declared names |
+| `codec.py` | 233 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the country, policy and setting pages (generic or stamped), the questions at the briefing, and a check that generated expressions read only declared names |
 | `rules.py` | 161 | The formulas, as pure functions over numbers |
-| `domain.py` | 745 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
+| `domain.py` | 757 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
 | `worldmap.py` | 114 | Draws the map plate from the chain codes (`python -m balance_of_power.worldmap` rewrites it) |
 
 Line counts include docstrings and comments. Adding a nation, a crisis rung or a

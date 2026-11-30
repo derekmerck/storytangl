@@ -107,7 +107,7 @@ def lower(content: Path) -> dict[str, Any]:
         # `ui:plate:` binds the choice to the country's region on the plate, the
         # convention sandbox map plates already use.
         *({**entry, "tags": [f"ui:plate:world:{minor.get('map_region', target)}"]}
-          for (target, minor), entry in zip(nations["minors"].items(), map_entries)),
+          for (target, minor), entry in zip(nations["minors"].items(), map_entries, strict=True)),
     ]
     _check_names(map_choices)
     blocks["map"]["actions"] = map_choices + blocks["map"]["actions"]

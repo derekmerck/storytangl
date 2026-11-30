@@ -530,6 +530,22 @@ def test_one_setting_is_reached_by_place_or_by_policy(tmp_path, monkeypatch, nav
     assert "Angola: American none (changing to modest)" in _texts(game)
 
 
+
+def test_a_setting_page_keeps_its_subject_whatever_the_client_sends(tmp_path, monkeypatch):
+    """A self-loop is not an entry: a payload naming another country cannot rebind the page."""
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office", "Visit Angola",
+                                            "Economic aid: Angola")
+    choice = game.choices()["Set to modest"]
+    game.envelope = game.service.resolve_choice(user_id=game.user, request=DirectEdgeRequest(
+        edge_id=choice.edge_id, payload={"active_nation": "poland", "active_policy": "treaty"}))
+    assert "**Economic aid to Angola.** American: none (changing to modest)." in _texts(game)
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        assert bop.policy("usa", "angola", "economic_aid").pending == 2
+        assert bop.policy("usa", "poland", "economic_aid").pending is None
+        assert not {"active_nation", "active_policy"} & set(session.ledger.cursor.parent.locals), \
+            "a page's subject stays on the page, never in the scene"
+
 def test_only_ending_the_year_changes_the_world(tmp_path, monkeypatch):
     """Moving between pages and picking levels are steps of the story; only proposals move."""
     def world(bop):

@@ -40,6 +40,8 @@ import hashlib
 from collections import ChainMap
 from typing import Any
 
+from pydantic import Field
+
 from tangl.core import Node, Priority, Selector
 from tangl.journal.fragments import KvFragment
 from tangl.presentation import KvRow
@@ -88,13 +90,13 @@ class MapBlock(Block):
 class Profiled(Block):
     """A generic page bound to a subject: the keys named in ``binds``.
 
-    Entering it records each key from the entering choice's payload, or else from
-    the namespace of the page it was entered from, in its own locals. So one page
-    serves every country, or every policy, or every pair, and its self-loops keep
-    the subject. This stands in for the visit's own arrival record (storytangl #754).
+    Entering it records each key from the entering choice's authored payload, or
+    else from the namespace of the page it was entered from, in its own locals. So
+    one page serves every country, or every policy, or every pair, and its
+    self-loops keep the subject. This stands in for the visit's own arrival record (storytangl #754).
     """
 
-    binds: list[str] = []
+    binds: list[str] = Field(default_factory=list)
 
 
 class BoPPolicy(Node):
@@ -209,7 +211,7 @@ class Bop:
         policy = self.policy(sponsor, target, ptype)
         current = policy.level if policy.pending is None else policy.pending
         levels = len(self.data["policies"][ptype]["levels"])
-        return not self.over and level != current and level < levels
+        return not self.over and level != current and 0 <= level < levels
 
     def set_policy(self, sponsor: str, target: str, ptype: str, level: int) -> None:
         """Propose ``level``; proposing the standing level withdraws the change."""
@@ -716,9 +718,19 @@ def contribute_bop(*, caller: TraversableNode, **_kw: object) -> dict[str, Bop]:
 @bop_dispatch.register(task="apply_update", wants_caller_kind=Profiled, wants_exact_kind=False,
                        priority=Priority.EARLY)
 def bind_subject(*, caller: Profiled, ctx: PhaseCtx, **_kw: object) -> None:
-    """Record the page's subject: the entering payload over the namespace it was entered from."""
-    known = ChainMap(ctx.selected_payload or {}, ctx.get_ns(ctx.incoming_edge.predecessor))
-    caller.locals.update({key: known[key] for key in caller.binds if key in known})
+    """Record the page's whole subject on entry; a self-loop keeps the one it has.
+
+    The subject comes from the entering choice's own authored payload over the
+    namespace of the page it was entered from, never from what a client sends with
+    the choice, so the page's effects and its text always agree on whom they concern.
+    """
+    edge = ctx.incoming_edge
+    if edge.predecessor is caller:
+        return
+    known = ChainMap(edge.payload or {}, ctx.get_ns(edge.predecessor))
+    if missing := [key for key in caller.binds if key not in known]:
+        raise ValueError(f"{caller.label} entered without its subject {missing}")
+    caller.locals.update({key: known[key] for key in caller.binds})
 
 
 @bop_dispatch.register(task="render_journal", wants_caller_kind=MapBlock, wants_exact_kind=False,
