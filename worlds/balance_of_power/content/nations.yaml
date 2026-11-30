@@ -22,6 +22,7 @@ principals:
     name: the Soviet Union
     short: Moscow
     side: -1
+    map_region: soviet_union   # Crawford's label on the map
     adventurousness: 1.0
 minors:
   nicaragua:

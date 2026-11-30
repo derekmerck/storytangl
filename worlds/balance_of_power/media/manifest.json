@@ -1,5 +1,5 @@
 {
-  "pack": "balance-of-power-advisors",
+  "pack": "balance-of-power",
   "source": "https://github.com/bentlartson/bop1990/tree/main/advisorimages",
   "license": "MIT, Copyright (c) 1988 Chris Crawford; see content/CRAWFORD_LICENSE.txt",
   "assets": {
@@ -38,6 +38,11 @@
       ],
       "mode": "RGBA",
       "sha256": "d991748bd94475059d37f4bff4e2bdd031fbfbbb0440ab9f4d2b615e9676a81a"
+    },
+    "world_map": {
+      "file": "world_map.svg",
+      "sha256": "bd387c937033be20892b6476427ea4760bccba47e9107fc35547c9d780a22be0",
+      "generated_from": "content/map.yaml and content/nations.yaml by balance_of_power.worldmap"
     }
   }
 }

@@ -67,6 +67,35 @@ insurgents, and treaty ties), then end the year:
    insurgency, and an insurgency wears down the government.
 5. **Verdict.** Prestige is a projection over relations, never a stored score.
 
+**The map.** "Study the map" shows Crawford's world map, drawn from his own chain
+codes, with the contested nations under one of four views (relations, sphere of
+influence, insurgency, stability), and a close-up of any of them.
+
+The chain codes are preserved exactly as Crawford typed them in 1984: each
+country is an origin and a string of steps such as `NE2N3E`. He traced a world
+map onto graph paper, redrew and rescaled it by hand, read every border into a
+tape recorder, and typed the steps back in. Chapter 8 of his book,
+["How Balance of Power Was Created"](https://www.erasmatazz.com/library/my-books/balance-of-power-the-book/chapter-8-how-balance-of.html),
+tells the story and defends doing it the hard way: "He who would climb the
+remote peaks must forsake the comfort of the freeway." `content/map.yaml` keeps
+his steps as data, and `worldmap.py` only decodes them, so the plate can always
+be redrawn from the original.
+
+The world *curates* the map and does not *present* it:
+- The plate (`media/images/world_map.svg`) is a static SVG with one group per
+  country, whose `id` is the country's map label and whose class is its role
+  (`principal`, `contested` or `backdrop`). It also defines five fill patterns
+  after QuickDraw's (`qd-white` to `qd-black`).
+- Each view is emitted as key/value rows. Every row carries `region` (the SVG
+  `id`) and a semantic `label` such as `leans-moscow` or `near-revolution`; the
+  CLI shows them as text.
+- Each close-up choice is tagged `ui:plate:world:<region>`, the convention
+  sandbox map plates use, so a click on a country can choose it.
+
+A client's SVG controller styles each `id` by its label: allied, contested,
+near revolution, whatever its stylesheet says. The world never names a colour.
+Restyling is a client change; the Crawford look belongs to a client slice.
+
 The prose is written from the American side of the desk. Playing the Soviet side
 would need its own scenario, written from Moscow, not a swap of names.
 
@@ -74,10 +103,11 @@ would need its own scenario, written from Moscow, not a swap of names.
 
 | Part | Lines | What it holds |
 | --- | --- | --- |
-| `content/` (8 YAML files) | 424 | Prose and turn loop, nations, policy types with their levels, effects and the computer's need, crisis rungs, move and outcome lines, Moscow's reply grammar, the advisors and their lines, headlines, levels of play and tunable constants |
-| `codec.py` | 112 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the policy choices on the hub and the questions at the briefing, and a check that generated expressions read only declared names |
+| `content/` (10 YAML files) | 822 | Prose and turn loop, nations, policy types with their levels, effects and the computer's need, crisis rungs, move and outcome lines, Moscow's reply grammar, the advisors and their lines, the map's chain codes (351 lines) and views, headlines, levels of play and tunable constants |
+| `codec.py` | 143 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the policy choices on the hub and the questions at the briefing, and a check that generated expressions read only declared names |
 | `rules.py` | 126 | The formulas, as pure functions over numbers |
-| `domain.py` | 582 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
+| `domain.py` | 651 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
+| `worldmap.py` | 114 | Draws the map plate from the chain codes (`python -m balance_of_power.worldmap` rewrites it) |
 
 Line counts include docstrings and comments. Adding a nation, a crisis rung or a
 headline is a data edit only; so is retuning the game. Part 2 added a policy type,
@@ -87,7 +117,9 @@ treaties, sphere of influence, anticipation, Crawford's reply grammar, prestige 
 risk, interest ratings, accidental war, integrity, tension and nastiness for 78
 lines of content and about 140 lines of code. Part 3b added the advisors, the
 levels of play and the computer's strategy for 111 lines of content (32 of them
-Crawford's advisor lines) and about 90 lines of code, plus four portraits.
+Crawford's advisor lines) and about 90 lines of code, plus four portraits. Part 3c added the
+map, its four views and the close-ups for 398 lines of content (351 of them
+Crawford's chain codes) and about 210 lines of code, including the plate generator.
 
 ## Maintained evidence and limits
 
@@ -111,6 +143,7 @@ persistence, warm process):
 | Part 2 (two policy types, 16 policies) | 55 ms | 77 ms | 42 → 77 ms | 116 ms |
 | Part 3a (three policy types, 24 policies) | 78 ms | 112 ms | 55 → 106 ms | 164 ms |
 | Part 3b (computer strategy, advisors) | 89 ms | 120 ms | | 171 ms |
+| Part 3c (map, views, close-ups) | 119 ms | 137 ms | | 199 ms |
 | Crossroads Sponsor First, for scale | 30 ms | 20 ms | | |
 
 A profile puts the cost in the engine, not the world: reopening the ledger for each
@@ -162,4 +195,4 @@ went next.
 - Chris Crawford. Assumptions Underlying the Erasmatron Interactive Storytelling Engine. In Michael Mateas and Phoebe Sengers, editors, *Narrative Intelligence: Papers from the 1999 AAAI Fall Symposium*, number FS-99-01 in AAAI Technical Report, 112–114. North Falmouth, MA, November 1999. AAAI Press. URL: [https://aaai.org/papers/0019-FS99-01-019-assumptions-underlying-the-erasmatron-interactive-storytelling-engine/](https://aaai.org/papers/0019-FS99-01-019-assumptions-underlying-the-erasmatron-interactive-storytelling-engine/).
 - Chris Crawford. *Chris Crawford on Interactive Storytelling*. New Riders, Berkeley, CA, 2005. ISBN 978-0-321-27890-6.
 
-Crawford also published the Pascal source of *Balance of Power: The 1990 Edition* ([bop2.zip](https://www.erasmatazz.com/library/source-code/bop2.zip), 1988). The code is MIT licensed, copyright 1988 Chris Crawford, as published with Ben Larson's [Free Pascal port](https://github.com/bentlartson/bop1990); the license text is in [`content/CRAWFORD_LICENSE.txt`](content/CRAWFORD_LICENSE.txt). This world uses data extracted from it, each file naming its origin and license in its header: Moscow's reply grammar, the advisors' interest words and their 32 lines of advice (`content/replies.yaml`, `crisis.yaml`, `advisors.yaml`, from `NewResrc.r`), the advisors' biases (from `GImpt`) and portraits (`media/images/`, unchanged from the port, recorded in `media/manifest.json`), and the starting treaties, spheres of influence and superpower tension (`policies.yaml`, `nations.yaml`, from `Init.p`). Its country outlines are the reference for the planned map.
+Crawford also published the Pascal source of *Balance of Power: The 1990 Edition* ([bop2.zip](https://www.erasmatazz.com/library/source-code/bop2.zip), 1988). The code is MIT licensed, copyright 1988 Chris Crawford, as published with Ben Larson's [Free Pascal port](https://github.com/bentlartson/bop1990); the license text is in [`content/CRAWFORD_LICENSE.txt`](content/CRAWFORD_LICENSE.txt). This world uses data extracted from it, each file naming its origin and license in its header: Moscow's reply grammar, the advisors' interest words and their 32 lines of advice (`content/replies.yaml`, `crisis.yaml`, `advisors.yaml`, from `NewResrc.r`), the advisors' biases (from `GImpt`) and portraits (`media/images/`, unchanged from the port, recorded in `media/manifest.json`), and the starting treaties, spheres of influence and superpower tension (`policies.yaml`, `nations.yaml`, from `Init.p`). The world map is his too: the outlines of all 80 countries are his chain codes from `Init.p` (`content/map.yaml`), drawn into the plate by `worldmap.py`.
