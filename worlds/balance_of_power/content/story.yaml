@@ -43,6 +43,8 @@ scenes:
             Treaties: American {{ bop.policy_text('usa', c, 'treaty') }}, Soviet {{ bop.policy_text('ussr', c, 'treaty') }}.
           {% endfor %}
         actions:
+          - text: Study the map
+            successor: map
           - text: End the year
             successor: briefing
             conditions: ["not bop.over"]
@@ -50,6 +52,31 @@ scenes:
           - text: Leave office
             successor: verdict
             conditions: ["bop.over"]
+
+      map:
+        # The codec adds a choice per view and a close-up per contested country.
+        kind: balance_of_power.domain.MapBlock
+        media:
+          - {name: world_map.svg, media_role: map_im}
+        content: |
+          **The world by {{ bop.view_title }}.** The contested nations:
+        actions:
+          - text: Return to the Situation Room
+            successor: hub
+
+      closeup:
+        content: |
+          {% set c = bop.focus_country %}
+          **{{ c.name[:1] | upper }}{{ c.name[1:] }}**, {{ c.region }}. Worth {{ c.importance | int }} in prestige.
+
+          - Relations: {{ bop.view_label('relations', c) | replace('-', ' ') }} ({{ c.alignment | round(2) }}).
+          - Sphere of influence: {{ bop.view_label('sphere', c) | replace('-', ' ') }}.
+          - Government: {{ bop.view_label('stability', c) | replace('-', ' ') }}; insurgency: {{ bop.view_label('insurgency', c) | replace('-', ' ') }}.
+          - American aid {{ bop.policy_text('usa', c, 'economic_aid') }}, arms to rebels {{ bop.policy_text('usa', c, 'arms_to_insurgents') }}, treaty {{ bop.policy_text('usa', c, 'treaty') }}.
+          - Soviet aid {{ bop.policy_text('ussr', c, 'economic_aid') }}, arms to rebels {{ bop.policy_text('ussr', c, 'arms_to_insurgents') }}, treaty {{ bop.policy_text('ussr', c, 'treaty') }}.
+        actions:
+          - text: Back to the map
+            successor: map
 
       briefing:
         content: |

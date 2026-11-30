@@ -17,7 +17,7 @@ import yaml
 from tangl.loaders.codec import DecodeResult, EncodeResult, SourceRef
 from tangl.loaders.bundle import WorldBundle
 
-DATA_FILES = ("nations", "policies", "crisis", "news", "rules", "replies", "advisors")
+DATA_FILES = ("nations", "policies", "crisis", "news", "rules", "replies", "advisors", "views")
 #: Names the generated expressions may read: the facade and its arguments' literals.
 DECLARED_NAMES = {"bop"}
 
@@ -41,6 +41,12 @@ def lower(content: Path) -> dict[str, Any]:
         **{label: {"kind": "balance_of_power.domain.BoPCountry", **spec}
            for label, spec in nations["minors"].items()},
     }
+    # The map stays out of the story's globals: only its labels are checked here.
+    regions = yaml.safe_load((content / "map.yaml").read_text())["countries"]
+    for group in ("principals", "minors"):
+        for label, spec in nations[group].items():
+            if spec.get("map_region", label) not in regions:
+                raise ValueError(f"{label} has no region on the map")
     advisors = data["advisors"]["advisors"]
     story["actors"].update({
         f"advisor_{key}": {"kind": "balance_of_power.domain.Advisor", "name": spec["title"],
@@ -86,6 +92,19 @@ def lower(content: Path) -> dict[str, Any]:
     _check_names(policy_choices + question_choices)
     blocks = world["blocks"]
     blocks["hub"]["actions"] = policy_choices + blocks["hub"]["actions"]
+    map_choices = [
+        *({"text": f"Show the map by {view['title']}", "successor": "map",
+           "conditions": [f"bop.map_view != {name!r}"], "effects": [f"bop.set_map_view({name!r})"]}
+          for name, view in data["views"].items()),
+        # `ui:plate:` binds the choice to the country's region on the plate, the
+        # convention sandbox map plates already use.
+        *({"text": f"Close up on {minor['name']}", "successor": "closeup",
+           "tags": [f"ui:plate:world:{minor.get('map_region', target)}"],
+           "conditions": [], "effects": [f"bop.focus({target!r})"]}
+          for target, minor in nations["minors"].items()),
+    ]
+    _check_names(map_choices)
+    blocks["map"]["actions"] = map_choices + blocks["map"]["actions"]
     blocks["briefing"]["actions"] = question_choices + blocks["briefing"]["actions"]
     return story
 

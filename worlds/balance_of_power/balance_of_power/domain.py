@@ -36,11 +36,13 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from tangl.core import Node, Selector
+from tangl.core import Node, Priority, Selector
+from tangl.journal.fragments import KvFragment
+from tangl.presentation import KvRow
 from tangl.core.behavior import BehaviorRegistry, DispatchLayer
 from tangl.prose.naming import NamedActor, naming_dispatch
 from tangl.prose.portraits import HasPortraits, portrait_dispatch
-from tangl.story import Actor
+from tangl.story import Actor, Block
 from tangl.vm import TraversableNode
 
 from . import rules
@@ -56,6 +58,7 @@ class BoPCountry(Actor):
     stability: float = 5.0
     insurgency: float = 0.0
     sphere: float = 0.0
+    map_region: str = ""    # the country's id on the map plate, when not its label
 
 
 class BoPPrincipal(BoPCountry):
@@ -69,6 +72,10 @@ class BoPPrincipal(BoPCountry):
 
 class Advisor(HasPortraits, NamedActor):
     """One of the President's advisors: a named speaker with Crawford's portrait."""
+
+
+class MapBlock(Block):
+    """The Situation Room map: the plate as media, the current view as key/value rows."""
 
 
 class BoPPolicy(Node):
@@ -479,6 +486,36 @@ class Bop:
         advantage += (2 * self._rand(crisis["id"], "advisor", key) - 1) * self.rules["advisor_noise"]
         return data["lines"][rules.advice(advantage, self.rules["advice_step"], len(data["lines"]))]
 
+    # -- the map ---------------------------------------------------------
+
+    @property
+    def map_view(self) -> str:
+        return self.locals.get("map_view", next(iter(self.data["views"])))
+
+    def set_map_view(self, name: str) -> None:
+        self.locals["map_view"] = name
+
+    @property
+    def view_title(self) -> str:
+        return self.data["views"][self.map_view]["title"]
+
+    def view_label(self, view: str, country: BoPCountry) -> str:
+        """The semantic label ``view`` gives ``country``: a band of one of its fields."""
+        spec = self.data["views"][view]
+        value = getattr(country, spec["field"])
+        return spec["labels"][sum(1 for bound in spec["bounds"] if value >= bound)]
+
+    def region(self, country: BoPCountry) -> str:
+        return country.map_region or country.label
+
+    def focus(self, label: str) -> None:
+        """Choose the country the close-up shows."""
+        self.locals["focus"] = label
+
+    @property
+    def focus_country(self) -> BoPCountry:
+        return self.country(self.locals["focus"])
+
     @property
     def war_text(self) -> str:
         """How the war began: a standoff nobody broke, or an accident nobody chose."""
@@ -588,6 +625,19 @@ bop_dispatch = BehaviorRegistry(label="balance_of_power", default_dispatch_layer
 def contribute_bop(*, caller: TraversableNode, **_kw: object) -> dict[str, Bop]:
     """Publish the facade wherever a Balance of Power story is being read."""
     return {"bop": Bop(caller.graph)}
+
+
+@bop_dispatch.register(task="render_journal", wants_caller_kind=MapBlock, wants_exact_kind=False,
+                       priority=Priority.LATE)
+def render_map_view(*, caller: MapBlock, **_kw: object) -> KvFragment:
+    """The current view as rows a client can bind to the plate: region id and semantic label."""
+    bop = Bop(caller.graph)
+    rows = []
+    for country in bop.minors:
+        label = bop.view_label(bop.map_view, country)
+        rows.append(KvRow(key=country.name[:1].upper() + country.name[1:], value=label.replace("-", " "),
+                          hint="tag", hints={"region": bop.region(country), "label": label}))
+    return KvFragment(content=rows, source_id=caller.uid)
 
 
 def get_authorities() -> list[BehaviorRegistry]:

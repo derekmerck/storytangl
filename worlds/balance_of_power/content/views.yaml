@@ -1,0 +1,24 @@
+# Map views. Each gives every contested country a semantic label from one of its
+# fields: five labels for the bands that `bounds` divides the field into. The
+# plate's country ids carry the labels to a client, whose stylesheet decides how
+# each label looks; the world never names a colour or a pattern.
+relations:
+  title: relations
+  field: alignment
+  bounds: [-0.6, -0.2, 0.2, 0.6]
+  labels: [soviet-ally, leans-moscow, neutral, leans-washington, american-ally]
+sphere:
+  title: sphere of influence
+  field: sphere
+  bounds: [-0.6, -0.2, 0.2, 0.6]
+  labels: [soviet-sphere, leans-soviet, contested, leans-american, american-sphere]
+insurgency:
+  title: insurgency
+  field: insurgency
+  bounds: [1, 3, 5, 7]
+  labels: [peace, terrorism, guerrilla-war, civil-war, near-revolution]
+stability:
+  title: stability
+  field: stability
+  bounds: [2, 4, 6, 8]
+  labels: [collapsing, shaky, steady, secure, unshakable]

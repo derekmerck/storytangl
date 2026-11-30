@@ -445,3 +445,35 @@ def test_the_advisor_portraits_match_their_manifest():
     for asset in manifest["assets"].values():
         data = (media / "images" / asset["file"]).read_bytes()
         assert hashlib.sha256(data).hexdigest() == asset["sha256"]
+
+
+def test_the_map_plate_is_generated_from_the_chain_codes(monkeypatch):
+    """The committed plate must be exactly what the chain codes and nations draw."""
+    monkeypatch.syspath_prepend(str(WORLDS / "balance_of_power"))
+    from balance_of_power import worldmap
+
+    world = WORLDS / "balance_of_power"
+    plate = (world / "media" / "images" / "world_map.svg").read_text()
+    assert worldmap.build(world) == plate, "rerun python -m balance_of_power.worldmap"
+    for region, role in (("usa", "principal"), ("soviet_union", "principal"),
+                         ("nicaragua", "contested"), ("poland", "contested"),
+                         ("cuba", "backdrop")):
+        assert f'<g id="{region}" class="country {role}">' in plate
+
+
+def test_the_map_view_names_each_region_with_a_semantic_label(tmp_path, monkeypatch):
+    def rows(game):
+        (kv,) = [f for f in game.envelope.fragments if type(f).__name__ == "KvFragment"]
+        return {row.presentation_hints["region"]: row.presentation_hints["label"] for row in kv.content}
+
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office", "Study the map")
+    assert any(getattr(f, "media_role", None) == "map_im" for f in game.envelope.fragments)
+    relations = rows(game)
+    assert set(relations) == {"nicaragua", "angola", "poland", "philippines"}
+    assert relations["poland"] == "leans-moscow" and relations["philippines"] == "leans-washington"
+    game.play("Show the map by insurgency")
+    assert rows(game)["angola"] == "guerrilla-war"
+    tags = {c.text: c.tags for c in game.envelope.fragments if isinstance(c, ChoiceFragment)}
+    assert tags["Close up on Angola"] == {"ui:plate:world:angola"}
+    game.play("Close up on Angola")
+    assert "**Angola**, africa." in _texts(game) and "insurgency: guerrilla war" in _texts(game)

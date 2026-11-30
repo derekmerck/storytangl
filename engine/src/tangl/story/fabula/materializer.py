@@ -111,6 +111,7 @@ def action_template_from_spec(
     activation = spec.get("trigger") or spec.get("activation")
     action = Action(
         label=spec.get("label") or label,
+        tags=set(spec.get("tags") or ()),
         text=spec.get("text") or spec.get("content") or spec.get("label") or "",
         successor_id=spec.get("successor_id"),
         successor_ref=spec.get("successor_ref") or spec.get("successor") or spec.get("target_ref"),
