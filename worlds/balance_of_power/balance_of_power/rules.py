@@ -109,7 +109,9 @@ def need(rule: str, *, friendliness: float, hostility: float, stability: float,
     ``support`` gives friends a base of aid, more where their stability is short;
     ``subvert`` arms the rebels
     of a country leaning toward the player, more where they are already strong;
-    ``ally`` offers treaties to friends in proportion to their importance.
+    ``ally`` offers treaties to friends in proportion to their importance;
+    ``destabilize`` works against hostile governments, harder the weaker they are;
+    ``press`` leans on hostile countries in proportion to their importance.
     """
     if rule == "support":
         shortfall = max(0.0, rules["support_stability"] - stability) / rules["support_step"]
@@ -119,7 +121,40 @@ def need(rule: str, *, friendliness: float, hostility: float, stability: float,
                 * (1 + insurgency / rules["subvert_insurgency"]))
     if rule == "ally":
         return friendliness * importance / rules["ally_step"]
+    if rule == "destabilize":
+        return hostility * rules["destabilize_scale"] * (10 - stability) / 10
+    if rule == "press":
+        return hostility * importance / rules["press_step"]
     raise ValueError(f"unknown computer need {rule!r}")
+
+
+def coup(stability: float, destabilization: int, rules: Rules) -> bool:
+    """A government falls to a coup when destabilization outweighs its grip (Crawford)."""
+    return destabilization > 0 and stability <= rules["coup_per_level"] * destabilization
+
+
+def revolution(insurgency: float, stability: float, rules: Rules) -> bool:
+    """Rebels take power when they are strong and far stronger than the government."""
+    return (insurgency >= rules["revolution_floor"]
+            and insurgency > rules["revolution_ratio"] * stability)
+
+
+def new_alignment(alignment: float, side: int, rules: Rules) -> float:
+    """A new government's lean toward its backer: at least ``turnover_lean``."""
+    return side * max(abs(alignment), rules["turnover_lean"])
+
+
+def finland_pull(pressure: int, nerve_: float, alignment: float, side: int, rules: Rules) -> float:
+    """How hard a superpower's pressure pulls a country, less the more it already leans its way."""
+    return rules["finland_reach"] * pressure * nerve_ * (1 - alignment * side)
+
+
+def defense(stability: float, obligation: float, integrity: float, rules: Rules) -> float:
+    """A country's will to resist: its own grip plus a protector's word, as far as it is kept.
+
+    Never below one, as in Crawford's ``SelfPowr``.
+    """
+    return max(1.0, stability + rules["treaty_defense"] * obligation / 128 * integrity / 127)
 
 
 def advice(advantage: float, step: float, lines: int) -> int:
