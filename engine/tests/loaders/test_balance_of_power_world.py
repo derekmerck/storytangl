@@ -65,16 +65,24 @@ def _bop(ledger: Ledger):
 
 
 def test_standing_firm_wins_and_the_world_moves(tmp_path, monkeypatch):
-    game = Game(tmp_path, monkeypatch).play(
-        *PREVAIL, "Return to the briefing", "Return to the Situation Room")
-    with game.ledger() as session:
-        bop = _bop(session.ledger)
-        (incident,) = bop.locals["incidents"]
-        assert incident["status"] == "prevailed" and incident["rung"] == 4
-        assert bop.policy("usa", "nicaragua", "economic_aid").level == 2
-        assert bop.year == 1990
-        assert bop.prestige("usa") > -31
-        assert bop.country("ussr").adventurousness < 1.0
+    """Prevailing leaves the world further your way than backing down in the same year.
+
+    The comparison is with the same year played the other way, not with the opening:
+    the rest of the world drifts too (Moscow's starting military aid, for one).
+    """
+    def year_ending(*moves: str):
+        game = Game(tmp_path / str(len(moves)), monkeypatch).play(
+            *OPEN_CRISIS, *moves, "Return to the briefing", "Return to the Situation Room")
+        with game.ledger() as session:
+            return _bop(session.ledger)
+
+    won = year_ending(*PREVAIL[len(OPEN_CRISIS):])
+    (incident,) = won.locals["incidents"]
+    assert incident["status"] == "prevailed" and incident["rung"] == 4
+    assert won.policy("usa", "nicaragua", "economic_aid").level == 2
+    assert won.year == 1990
+    assert won.country("ussr").adventurousness < 1.0
+    assert won.prestige("usa") > year_ending("Back down").prestige("usa")
 
 
 def test_backing_down_countermands_and_emboldens_moscow(tmp_path, monkeypatch):
@@ -827,3 +835,63 @@ def test_a_clash_emboldens_every_government_check_alike(tmp_path, monkeypatch):
             return bop.country("philippines").history
 
     assert philippines("authored") == philippines("philippines_first")
+
+
+# -- Part 4c: military aid, and how policies are named ------------------------------
+
+
+def test_a_government_takes_only_the_military_aid_its_lean_allows(tmp_path, monkeypatch):
+    def offered(country: str) -> list[str]:
+        game.play(f"Visit {country}", f"Military aid: {country}")
+        levels = [text for text in game.choices() if text.startswith("Set to")]
+        game.play(f"Back to {country}", "Return to the Situation Room")
+        return levels
+
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office")
+    assert offered("Nicaragua") == []                                   # leans to Moscow
+    assert offered("Angola") == ["Set to $20 million", "Set to $100 million"]   # nearly neutral
+    assert offered("the Philippines")[-1] == "Set to $2 billion"        # a friend
+
+
+def test_a_government_that_cools_refuses_the_aid(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        bop.policy("ussr", "philippines", "military_aid").level = 2
+        bop.close_year()
+        assert bop.policy("ussr", "philippines", "military_aid").level == 0
+        assert "Moscow scales back military aid to the Philippines: none." in bop.report
+
+
+def test_after_a_revolution_arms_for_the_rebels_become_military_aid(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        angola = bop.country("angola")
+        angola.insurgency, angola.stability = 9.0, 3.0
+        bop.close_year()
+        assert angola.history[-1]["event"] == "revolution"
+        # Washington's arms for the rebels now arm the government ...
+        assert bop.policy("usa", "angola", "military_aid").level == 1
+        assert bop.policy("usa", "angola", "arms_to_insurgents").level == 0
+        # ... and Moscow's army for the old government arms the old regime.
+        assert bop.policy("ussr", "angola", "arms_to_insurgents").level == 3
+        assert bop.policy("ussr", "angola", "military_aid").level == 0
+
+
+def test_moscow_arms_a_friend_its_rebels_are_pressing(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        bop.country("nicaragua").insurgency = 8.0
+        bop.advance()
+        assert bop.policy("ussr", "nicaragua", "military_aid").pending > 2
+
+
+def test_each_policy_reads_with_its_own_preposition(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play(
+        "Take the oath of office", *propose("the Philippines", "Treaty ties", "nuclear defense"),
+        "Visit Angola", "Destabilization: Angola")
+    assert "**Destabilization of Angola.**" in _texts(game)
+    game.play("Back to Angola", "Return to the Situation Room", "End the year")
+    assert "Washington settles treaty ties with the Philippines at nuclear defense." in _texts(game)

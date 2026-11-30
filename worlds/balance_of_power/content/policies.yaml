@@ -3,6 +3,8 @@
 # policy is settled; `alignment` moves toward the sponsor. `hurt_weight` is how
 # much a rival minds each level of change. `computer_need` names the rule the
 # computer uses to decide how much of this policy a country should get.
+# `preposition` joins the policy to its country in prose ("treaty ties with
+# Poland"); it is "to" unless given.
 economic_aid:
   title: economic aid
   levels: [none, token, modest, substantial, major, massive]
@@ -17,6 +19,7 @@ economic_aid:
     insurgency: -0.1
 arms_to_insurgents:
   title: arms to insurgents
+  preposition: in
   levels: [none, small arms, light weapons, heavy weapons, advisers, an army]
   initial:
     ussr: {philippines: 1}
@@ -27,8 +30,27 @@ arms_to_insurgents:
     insurgency: 0.4
     stability: -0.2
     alignment: 0.02
+# Weapons for a government, after Crawford's MiltAid: his dollar levels (STR# 522),
+# and his cap by relations (MilMax): the friendlier a government is to its sponsor,
+# the more it will take, and a souring lean cuts the aid back (MinorRej).
+# Copyright (c) 1988 Chris Crawford, MIT License; see CRAWFORD_LICENSE.txt.
+military_aid:
+  title: military aid
+  levels: [none, $20 million, $100 million, $400 million, $1 billion, $2 billion]
+  cap_by_lean: [-0.3, -0.15, 0.0, 0.15, 0.3]   # one more level past each lean
+  initial:   # Crawford's starting GovMAid (Init.p, SetStance)
+    ussr: {nicaragua: 2, angola: 3, poland: 2}
+    usa: {philippines: 2}
+  hurt_weight: 1.2
+  computer_need: arm
+  computer_keeps: true    # Moscow never cuts a client's army itself; only a cooling lean does
+  effects:
+    stability: 0.2
+    insurgency: -0.3
+    alignment: 0.02
 treaty:
   title: treaty ties
+  preposition: with
   # Starting treaties from Crawford's BoP2 Init.p (SetStance).
   # Copyright (c) 1988 Chris Crawford, MIT License; see CRAWFORD_LICENSE.txt.
   levels: [none, diplomatic relations, trade relations, military bases, conventional defense, nuclear defense]
@@ -47,6 +69,7 @@ treaty:
 # Copyright (c) 1988 Chris Crawford, MIT License; see CRAWFORD_LICENSE.txt.
 destabilization:
   title: destabilization
+  preposition: of
   levels: [no activity, help for dissidents, funds for the opposition, riots, assassinations, a coup]
   hurt_weight: 1.2
   computer_need: destabilize
@@ -56,6 +79,7 @@ destabilization:
     alignment: -0.02
 pressure:
   title: diplomatic pressure
+  preposition: on
   levels: [none, quiet diplomacy, public posturing, moderate pressure, intense pressure, a diplomatic offensive]
   hurt_weight: 0.8
   computer_need: press
@@ -72,6 +96,8 @@ pressure:
 # Copyright (c) 1988 Chris Crawford, MIT License; see CRAWFORD_LICENSE.txt.
 intervention_government:
   title: intervention for the government
+  preposition: in
+  cut_news: withdrawal
   levels: [none, "1,000 troops", "5,000 troops", "20,000 troops", "100,000 troops", "500,000 troops"]
   troops: [0, 1, 5, 20, 100, 500]
   cap_by_treaty: [0, 0, 0, 2, 4, 5]
@@ -83,6 +109,8 @@ intervention_government:
     alignment: 0.02
 intervention_rebels:
   title: intervention for the rebels
+  preposition: in
+  cut_news: withdrawal
   levels: [none, "1,000 troops", "5,000 troops", "20,000 troops", "100,000 troops", "500,000 troops"]
   troops: [0, 1, 5, 20, 100, 500]
   cap_by_border: [2, 5]   # without a border, across one

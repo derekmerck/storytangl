@@ -166,6 +166,10 @@ class Bop:
     def title(self, ptype: str) -> str:
         return self.data["policies"][ptype]["title"]
 
+    def preposition(self, ptype: str) -> str:
+        """The word joining a policy to its country: "aid to", "treaty ties with"."""
+        return self.data["policies"][ptype].get("preposition", "to")
+
     def level_name(self, ptype: str, level: int) -> str:
         return self.data["policies"][ptype]["levels"][level]
 
@@ -221,13 +225,17 @@ class Bop:
                 and self._troops_fit(policy, level))
 
     def cap(self, sponsor: str, target: str, ptype: str) -> int:
-        """The highest level ``sponsor`` may hold: troops need a treaty, or a border, to carry them."""
+        """The highest level ``sponsor`` may hold: troops need a treaty or a border to carry
+        them, and a government takes only as much military aid as its lean allows."""
         spec = self.data["policies"][ptype]
         top = len(spec["levels"]) - 1
         if "cap_by_treaty" in spec:
             top = min(top, spec["cap_by_treaty"][_proposed(self.policy(sponsor, target, "treaty"))])
         if "cap_by_border" in spec:
             top = min(top, spec["cap_by_border"][target in self.country(sponsor).borders])
+        if "cap_by_lean" in spec:
+            lean = self.country(target).alignment * self.country(sponsor).side
+            top = min(top, sum(lean > bound for bound in spec["cap_by_lean"]))
         return top
 
     def _troops_fit(self, policy: BoPPolicy, level: int) -> bool:
@@ -293,6 +301,7 @@ class Bop:
             self._headline("settled", sponsor_short=self.country(policy.sponsor_label).short,
                            level=self.level_name(policy.policy_type, policy.level),
                            policy=self.title(policy.policy_type),
+                           preposition=self.preposition(policy.policy_type),
                            target=self.country(policy.target_label).name)
 
     def advance(self) -> None:
@@ -310,6 +319,7 @@ class Bop:
                 self._open(policy, challenger=computer, stakes=stakes)
                 self._headline("challenged", rival_short=computer.short, sponsor_short=player.short,
                                policy=self.title(policy.policy_type),
+                               preposition=self.preposition(policy.policy_type),
                                target=self.country(policy.target_label).name)
             else:
                 self._settle(policy)
@@ -368,6 +378,7 @@ class Bop:
             policy.pending = target
             self._headline("rival_move" if target > policy.level else "rival_cut",
                            sponsor_short=computer.short, policy=self.title(ptype),
+                           preposition=self.preposition(ptype),
                            target=country.name, level=self.level_name(ptype, target))
 
     def can_question(self, sponsor: str, target: str, ptype: str) -> bool:
@@ -449,16 +460,16 @@ class Bop:
         return any(governing[p.label] and rebels[self.other(p).label] for p in self.principals)
 
     def _withdraw(self, country: BoPCountry) -> None:
-        """Troops a treaty or border no longer carries come home (Crawford's ``MinorRej``)."""
+        """Whatever a treaty, border or lean no longer carries is cut back (Crawford's
+        ``MinorRej``): troops come home, and a cooling government refuses aid."""
         for ptype, spec in self.data["policies"].items():
-            if "troops" not in spec:
-                continue
             for principal in self.principals:
                 policy = self.policy(principal.label, country.label, ptype)
                 cap = self.cap(principal.label, country.label, ptype)
                 if policy.level > cap:
                     policy.level = cap
-                    self._headline("withdrawal", sponsor_short=principal.short,
+                    self._headline(spec.get("cut_news", "rival_cut"), sponsor_short=principal.short,
+                                   policy=self.title(ptype), preposition=self.preposition(ptype),
                                    target=country.name, level=self.level_name(ptype, cap))
 
     def _government(self, country: BoPCountry, credibility: dict[str, float]) -> None:
@@ -480,8 +491,9 @@ class Bop:
         """A new government: it leans to whoever backed it, and turns on the side that lost.
 
         The losing side's treaty and aid end, and its integrity suffers in proportion
-        to the treaty it failed to keep. Arms to the winners' rebels are no longer
-        arms to rebels. Prestige follows from the new lean.
+        to the treaty it failed to keep. After a coup the winner's arms to insurgents
+        stop; after a revolution every side's support changes sides. Prestige
+        follows from the new lean.
 
         Plotters and rebels stand against the government's camp. So when neither side
         backed them, or both backed them equally, the new government turns to the other
@@ -496,19 +508,22 @@ class Bop:
         loser.integrity *= 1 - self._obligation(loser, country) / self.rules["obligation_scale"]
         for ptype in ("treaty", "economic_aid"):
             self.policy(loser.label, country.label, ptype).level = 0
-        self.policy(winner.label, country.label, "arms_to_insurgents").level = 0
         if event == "revolution":
             self._swap_sides(country, winner)
+        else:
+            self.policy(winner.label, country.label, "arms_to_insurgents").level = 0
         self._record(country, event, winner)
 
     def _swap_sides(self, country: BoPCountry, winner: BoPPrincipal) -> None:
-        """After a revolution, troops for the rebels are troops for the government, and
-        troops for the old government back the old regime in its turn. The winner's
-        treaty rises until it carries its troops (Crawford)."""
+        """After a revolution, arms and troops for the rebels are military aid and troops
+        for the government, and what backed the old government backs the old regime in
+        its turn. The winner's treaty rises until it carries its troops (Crawford)."""
         for principal in self.principals:
-            governing = self.policy(principal.label, country.label, "intervention_government")
-            rebels = self.policy(principal.label, country.label, "intervention_rebels")
-            governing.level, rebels.level = rebels.level, governing.level
+            for governing, rebels in (("military_aid", "arms_to_insurgents"),
+                                      ("intervention_government", "intervention_rebels")):
+                governing = self.policy(principal.label, country.label, governing)
+                rebels = self.policy(principal.label, country.label, rebels)
+                governing.level, rebels.level = rebels.level, governing.level
         troops = self.policy(winner.label, country.label, "intervention_government").level
         treaty = self.policy(winner.label, country.label, "treaty")
         carries = self.data["policies"]["intervention_government"]["cap_by_treaty"]
@@ -692,12 +707,15 @@ class Bop:
         part = "challenger" if crisis["challenger"] == self.player.label else "respondent"
         return self.data["crisis"]["outcomes"][part][crisis["status"]].format(
             other=self.computer.short, player=self.player.short, target=self.crisis_target.name,
-            policy=self.title(crisis["policy_type"]))
+            policy=self.title(crisis["policy_type"]),
+            preposition=self.preposition(crisis["policy_type"]))
 
     def _log(self, incident: dict, move: str, actor: BoPPrincipal) -> None:
         incident["log"].append(self.data["crisis"]["log"][move].format(
             actor=actor.short, other=self.other(actor).short, rung=self._rung(incident["rung"])["name"],
-            policy=self.title(incident["policy_type"]), target=self.country(incident["target"]).name))
+            policy=self.title(incident["policy_type"]),
+            preposition=self.preposition(incident["policy_type"]),
+            target=self.country(incident["target"]).name))
         self.locals["incidents"] = list(self.locals["incidents"])
 
     def _say(self, incident: dict, kind: str, *, rung: int | None = None, grade: int = 0) -> bool:

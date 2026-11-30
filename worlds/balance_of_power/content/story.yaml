@@ -38,7 +38,7 @@ patterns:
   setting:
     content: |
       {% set c = bop.country(active_nation) %}
-      **{{ bop.title(active_policy) | capitalize }} to {{ c.name }}.** American: {{ bop.policy_text('usa', c, active_policy) }}. Soviet: {{ bop.policy_text('ussr', c, active_policy) }}.
+      **{{ bop.title(active_policy) | capitalize }} {{ bop.preposition(active_policy) }} {{ c.name }}.** American: {{ bop.policy_text('usa', c, active_policy) }}. Soviet: {{ bop.policy_text('ussr', c, active_policy) }}.
 
       {{ c.name[:1] | upper }}{{ c.name[1:] }} leans {{ bop.leaning(c) }}, stability {{ c.stability | round(1) }}, insurgency {{ c.insurgency | round(1) }}.
 
