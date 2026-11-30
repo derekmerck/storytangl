@@ -59,6 +59,8 @@ class BoPCountry(Actor):
     insurgency: float = 0.0
     sphere: float = 0.0
     map_region: str = ""    # the country's id on the map plate, when not its label
+    #: Changes of government: ``{year, event, toward}``, oldest first.
+    history: list[dict[str, Any]] = []
 
 
 class BoPPrincipal(BoPCountry):
@@ -361,12 +363,77 @@ class Bop:
                 self._headline("insurgency", target=country.name)
             if country.stability < self.rules["unrest_below"]:
                 self._headline("unrest", target=country.name)
+            self._government(country)
+        for policy in self._policies():
+            if self.data["policies"][policy.policy_type].get("lapses"):
+                policy.level = 0
         self.locals["report"], self.locals["news"] = self.news, news
         self.locals["tension"] = max(0, self.tension - self.rules["tension_decay"])
         self.locals["nastiness"] = max(0, self.nastiness - self.rules["nastiness_decay"])
         for principal in self.principals:
             principal.integrity = min(127.0, principal.integrity + self.rules["integrity_recovery"])
         self.locals["year"] = self.year + 1
+
+    # -- governments -------------------------------------------------------
+
+    def _sum(self, country: BoPCountry, ptype: str) -> dict[str, int]:
+        return {p.label: self.policy(p.label, country.label, ptype).level for p in self.principals}
+
+    def _government(self, country: BoPCountry) -> None:
+        """A government may fall to a coup or a revolution, or bow to pressure (Crawford)."""
+        destab = self._sum(country, "destabilization")
+        arms = self._sum(country, "arms_to_insurgents")
+        if rules.coup(country.stability, sum(destab.values()), self.rules):
+            self._turnover(country, "coup", backers=destab)
+        elif rules.revolution(country.insurgency, country.stability, self.rules):
+            self._turnover(country, "revolution", backers=arms)
+            country.insurgency = 0.0
+        else:
+            self._finlandize(country)
+
+    def _turnover(self, country: BoPCountry, event: str, *, backers: dict[str, int]) -> None:
+        """A new government: it leans to whoever backed it, and turns on the side that lost.
+
+        The losing side's treaty and aid end, and its integrity suffers in proportion
+        to the treaty it failed to keep. Arms to the winners' rebels are no longer
+        arms to rebels. Prestige follows from the new lean.
+        """
+        winner = max(self.principals, key=lambda p: (backers[p.label], -country.alignment * p.side))
+        loser = self.other(winner)
+        country.alignment = rules.new_alignment(country.alignment, winner.side, self.rules)
+        country.stability = self.rules["new_government_stability"]
+        loser.integrity *= 1 - self._obligation(loser, country) / self.rules["obligation_scale"]
+        for ptype in ("treaty", "economic_aid"):
+            self.policy(loser.label, country.label, ptype).level = 0
+        self.policy(winner.label, country.label, "arms_to_insurgents").level = 0
+        self._record(country, event, winner)
+
+    def _finlandize(self, country: BoPCountry) -> None:
+        """The country gives way to the superpower pulling hardest, if it pulls hard enough."""
+        pulls = []
+        for principal in self.principals:
+            protector = self.other(principal)
+            pull = rules.finland_pull(self.policy(principal.label, country.label, "pressure").level,
+                                      self._nerve(principal), country.alignment, principal.side,
+                                      self.rules)
+            resist = rules.defense(country.stability, self._obligation(protector, country),
+                                   protector.integrity, self.rules)
+            pulls.append((pull / resist, principal))
+        ratio, winner = max(pulls, key=lambda p: (p[0], p[1].side))
+        if ratio > self.rules["finland_ratio"]:
+            country.alignment += (winner.side - country.alignment) * self.rules["finland_shift"]
+            self._record(country, "finlandization", winner)
+
+    def _record(self, country: BoPCountry, event: str, winner: BoPPrincipal) -> None:
+        country.history = [*country.history,
+                           {"year": self.year, "event": event, "toward": winner.label}]
+        self._headline(event, target=country.name, winner_short=winner.short)
+
+    def history_text(self, country: BoPCountry) -> str:
+        """The country's changes of government, for a close-up."""
+        names = self.data["news"]["events"]
+        return "; ".join(f"{names[h['event']]} in {h['year']}, toward {self.country(h['toward']).short}"
+                         for h in country.history) or "none"
 
     # -- crises ------------------------------------------------------------
 

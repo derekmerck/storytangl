@@ -40,3 +40,25 @@ treaty:
   computer_keeps: true    # the computer never lowers its own treaties (Crawford)
   effects:
     alignment: 0.01
+# Destabilization and pressure are things done this year, not standing ties:
+# `lapses` returns them to none when the year closes, as Crawford's did. Both
+# make the target resent the sponsor (a negative alignment effect). Level names
+# from Crawford's BoP2 NewResrc.r (STR# 527, 528).
+# Copyright (c) 1988 Chris Crawford, MIT License; see CRAWFORD_LICENSE.txt.
+destabilization:
+  title: destabilization
+  levels: [no activity, help for dissidents, funds for the opposition, riots, assassinations, a coup]
+  hurt_weight: 1.2
+  computer_need: destabilize
+  lapses: true
+  effects:
+    stability: -0.3
+    alignment: -0.02
+pressure:
+  title: diplomatic pressure
+  levels: [none, quiet diplomacy, public posturing, moderate pressure, intense pressure, a diplomatic offensive]
+  hurt_weight: 0.8
+  computer_need: press
+  lapses: true
+  effects:
+    alignment: -0.01

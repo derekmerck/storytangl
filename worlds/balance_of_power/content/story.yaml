@@ -41,6 +41,7 @@ scenes:
             American aid: {{ bop.policy_text('usa', c, 'economic_aid') }}; arms to rebels: {{ bop.policy_text('usa', c, 'arms_to_insurgents') }}.
             Soviet aid: {{ bop.policy_text('ussr', c, 'economic_aid') }}; arms to rebels: {{ bop.policy_text('ussr', c, 'arms_to_insurgents') }}.
             Treaties: American {{ bop.policy_text('usa', c, 'treaty') }}, Soviet {{ bop.policy_text('ussr', c, 'treaty') }}.
+            This year: American destabilization {{ bop.policy_text('usa', c, 'destabilization') }}, pressure {{ bop.policy_text('usa', c, 'pressure') }}; Soviet destabilization {{ bop.policy_text('ussr', c, 'destabilization') }}, pressure {{ bop.policy_text('ussr', c, 'pressure') }}.
           {% endfor %}
         actions:
           - text: Study the map
@@ -72,6 +73,7 @@ scenes:
           - Relations: {{ bop.view_label('relations', c) | replace('-', ' ') }} ({{ c.alignment | round(2) }}).
           - Sphere of influence: {{ bop.view_label('sphere', c) | replace('-', ' ') }}.
           - Government: {{ bop.view_label('stability', c) | replace('-', ' ') }}; insurgency: {{ bop.view_label('insurgency', c) | replace('-', ' ') }}.
+          - Changes of government: {{ bop.history_text(c) }}.
           - American aid {{ bop.policy_text('usa', c, 'economic_aid') }}, arms to rebels {{ bop.policy_text('usa', c, 'arms_to_insurgents') }}, treaty {{ bop.policy_text('usa', c, 'treaty') }}.
           - Soviet aid {{ bop.policy_text('ussr', c, 'economic_aid') }}, arms to rebels {{ bop.policy_text('ussr', c, 'arms_to_insurgents') }}, treaty {{ bop.policy_text('ussr', c, 'treaty') }}.
         actions:

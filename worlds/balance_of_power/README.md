@@ -20,9 +20,11 @@ Or replay the maintained witness: `run_script worlds/balance_of_power/cli_witnes
 
 ## What you play
 
-You are the US President, 1989–1996. Each year you set three kinds of policy
+You are the US President, 1989–1996. Each year you set five kinds of policy
 toward four contested nations (economic aid to the government, arms to its
-insurgents, and treaty ties), then end the year:
+insurgents, treaty ties, destabilization and diplomatic pressure), then end the
+year. Destabilization and pressure are this year's work, as in Crawford: they
+lapse to nothing when the year closes, so they must be renewed.
 
 1. **Objections.** Moscow weighs what each change is worth to Moscow against what
    it is worth to you, as Crawford's computer does: the size of the change, the
@@ -64,7 +66,19 @@ insurgents, and treaty ties), then end the year:
    recovers.
 4. **World processes.** When you leave the briefing, settled policies move each
    country's stability, insurgency and leaning. A stable government wears down an
-   insurgency, and an insurgency wears down the government.
+   insurgency, and an insurgency wears down the government. Then governments can
+   fall, after Crawford's `DevelopC` and `DoFinliz`:
+   - **Coup d'état** when destabilization outweighs the government's grip.
+   - **Revolution** when the rebels are strong and far stronger than the government.
+   - **Finlandization** when one superpower's pressure outweighs the country's will
+     to resist: its own grip plus its protector's treaty, as far as the protector's
+     integrity makes that treaty believable.
+
+   A new government leans toward whoever backed it. After a coup or revolution
+   the losing side's treaty and aid end and its integrity suffers in proportion to
+   the treaty it failed to keep; a Finlandized country moves a quarter of the way
+   toward the presser. Each change of government is recorded in the country's
+   history, shown in its close-up. Prestige follows from the new leanings.
 5. **Verdict.** Prestige is a projection over relations, never a stored score.
 
 **The map.** "Study the map" shows Crawford's world map, drawn from his own chain
@@ -103,10 +117,10 @@ would need its own scenario, written from Moscow, not a swap of names.
 
 | Part | Lines | What it holds |
 | --- | --- | --- |
-| `content/` (10 YAML files) | 822 | Prose and turn loop, nations, policy types with their levels, effects and the computer's need, crisis rungs, move and outcome lines, Moscow's reply grammar, the advisors and their lines, the map's chain codes (351 lines) and views, headlines, levels of play and tunable constants |
-| `codec.py` | 143 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the policy choices on the hub and the questions at the briefing, and a check that generated expressions read only declared names |
-| `rules.py` | 126 | The formulas, as pure functions over numbers |
-| `domain.py` | 651 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
+| `content/` (10 YAML files) | 863 | Prose and turn loop, nations, policy types with their levels, effects and the computer's need, crisis rungs, move and outcome lines, Moscow's reply grammar, the advisors and their lines, the map's chain codes (351 lines) and views, headlines, levels of play and tunable constants |
+| `codec.py` | 152 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the policy choices on the hub and the questions at the briefing, and a check that generated expressions read only declared names |
+| `rules.py` | 161 | The formulas, as pure functions over numbers |
+| `domain.py` | 718 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
 | `worldmap.py` | 114 | Draws the map plate from the chain codes (`python -m balance_of_power.worldmap` rewrites it) |
 
 Line counts include docstrings and comments. Adding a nation, a crisis rung or a
@@ -120,6 +134,10 @@ levels of play and the computer's strategy for 111 lines of content (32 of them
 Crawford's advisor lines) and about 90 lines of code, plus four portraits. Part 3c added the
 map, its four views and the close-ups for 398 lines of content (351 of them
 Crawford's chain codes) and about 210 lines of code, including the plate generator.
+Part 4 added governments that fall (coups, revolutions and Finlandization) and the
+two levers that topple them, destabilization and pressure, for 41 lines of content
+and about 100 lines of code: three pure rule functions, two computer needs and the
+bookkeeping of a change of government. The new policy types needed no codec code.
 
 ## Maintained evidence and limits
 
@@ -144,6 +162,7 @@ persistence, warm process):
 | Part 3a (three policy types, 24 policies) | 78 ms | 112 ms | 55 → 106 ms | 164 ms |
 | Part 3b (computer strategy, advisors) | 89 ms | 120 ms | | 171 ms |
 | Part 3c (map, views, close-ups) | 119 ms | 137 ms | | 199 ms |
+| Part 4 (five policy types, 40 policies, governments) | 170 ms | 207 ms | | 259 ms |
 | Crossroads Sponsor First, for scale | 30 ms | 20 ms | | |
 
 A profile puts the cost in the engine, not the world: reopening the ledger for each
@@ -151,7 +170,10 @@ choice is about a third, namespace gathering about a quarter, and planning most
 of the rest, all growing with graph size. Indexing the facade's lookups made no
 measurable difference, and in Part 3a the world's own code is under 1% of the time.
 Part 3b measured 15–20% slower than 3a back to back under heavy load, and
-7% slower (112 → 120 ms) on a quiet machine. Re-measure when adding nations, policy types or long-lived state.
+7% slower (112 → 120 ms) on a quiet machine. Part 4 measured 50% slower than 3c
+back to back (137 → 207 ms). A profile again puts the world's own code near 1%: the
+growth is the engine's, with 40 policy nodes and 40 policy choices on the hub
+instead of 24 of each. Re-measure when adding nations, policy types or long-lived state.
 
 Three stand-ins wait on engine contracts, each named in `domain.py`:
 
@@ -175,8 +197,8 @@ full. Even so, his first pass very likely took hundreds of hours rather than ten
 minutes, and most of the difference is that the engine already had the seams this
 world needed.
 
-**Later parts:** coups when an insurgency wins (government rebinds while the
-Nation persists); readerless play; doctrines that own crises once custody exposure
+**Later parts:** military intervention for a government or its rebels; readerless
+play; doctrines that own crises once custody exposure
 lands. *Balance of Power Plus* will be a sibling
 world with its own rules module and its own contemporary events content, while
 this world keeps its 1980s setting.
