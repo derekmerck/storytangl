@@ -1,8 +1,11 @@
 create_story balance_of_power
 do 1
 do 1
+do 3
+do 2
+do 6
 do 1
-do 28
+do 7
 do 1
 do 1
 do 1
