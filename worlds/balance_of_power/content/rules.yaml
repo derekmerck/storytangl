@@ -39,7 +39,10 @@ advisor_noise: 0.0        # how far an advisor's reading can wander; set by the 
 # The computer's own policy, after Crawford's CompuAI: a need per policy type,
 # scaled by how friendly or hostile the computer is toward the country, capped
 # by a budget of total levels, then stepped down while it would provoke the
-# player more than it is worth to the computer.
+# player more than it is worth to the computer. A budget limits what the computer
+# proposes, not what it holds: a revolution can hand it commitments above budget
+# (arms turned into military aid), which it keeps, proposing no more raises of
+# that type until it is back under.
 computer_moves: 3         # most policy changes the computer makes in a year
 budgets: {economic_aid: 10, arms_to_insurgents: 6, treaty: 14, destabilization: 4, pressure: 5,
           intervention_government: 6, intervention_rebels: 4, military_aid: 8}

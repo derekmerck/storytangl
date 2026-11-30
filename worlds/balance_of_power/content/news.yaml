@@ -13,5 +13,6 @@ revolution: "Rebels take power in {target}. The new government looks to {winner_
 finlandization: "{target} bows to pressure from {winner_short}."
 clash: "American and Soviet troops are fighting in {target}."
 withdrawal: "{sponsor_short} withdraws troops from {target}: {level}."
+lapsed: "The objection over {target} lapses: there is no longer anything to object to."
 held: "Nothing carries {sponsor_short}'s {policy} {preposition} {target}; it is held at {level}."
 events: {coup: "a coup", revolution: "a revolution", finlandization: "Finlandization"}

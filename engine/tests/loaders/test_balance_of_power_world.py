@@ -913,3 +913,50 @@ def test_a_deployment_nothing_carries_is_held_before_moscow_weighs_it(tmp_path, 
         assert bop.locals["incidents"] == []
         troops = bop.policy("usa", "angola", "intervention_government")
         assert (troops.level, troops.pending) == (0, None)
+
+
+def test_an_objection_lapses_when_its_deployment_loses_its_treaty(tmp_path, monkeypatch):
+    """Back down over the treaty, and the queued crisis over the troops it carried lapses."""
+    game = Game(tmp_path, monkeypatch).play(
+        "Take the oath of office", "Visit Poland",
+        "Treaty ties: Poland", "Set to nuclear defense", "Back to Poland",
+        "Intervention for the government: Poland", "Set to 500,000 troops", "Back to Poland",
+        "Return to the Situation Room", "End the year")
+    with game.ledger() as session:
+        statuses = [(i["policy_type"], i["status"]) for i in _bop(session.ledger).locals["incidents"]]
+        assert statuses == [("treaty", "open"), ("intervention_government", "open")]
+    game.play("Receive the Soviet ambassador about Poland", "Back down", "Return to the briefing")
+    assert "Receive the Soviet ambassador about Poland" not in game.choices()
+    assert ("Nothing carries Washington's intervention for the government in Poland; "
+            "it is held at none.") in _texts(game)
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        assert [i["status"] for i in bop.locals["incidents"]] == ["backed_down", "lapsed"]
+        troops = bop.policy("usa", "poland", "intervention_government")
+        assert (troops.level, troops.pending) == (0, None)
+
+
+def test_budgets_limit_what_moscow_proposes_not_what_it_inherits(tmp_path, monkeypatch):
+    """A revolution can leave Moscow over its military aid budget; it keeps the aid and
+    proposes no more until it is back under."""
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        philippines = bop.country("philippines")
+        philippines.insurgency, philippines.stability = 9.0, 3.0
+        bop.policy("ussr", "philippines", "arms_to_insurgents").level = 3
+        bop.close_year()
+        assert philippines.history[-1]["event"] == "revolution"
+
+        def held() -> int:
+            return sum(bop.policy("ussr", c.label, "military_aid").level for c in bop.minors)
+
+        budget = bop.rules["budgets"]["military_aid"]
+        assert held() > budget                     # inherited, not chosen
+        bop.country("nicaragua").insurgency = 6.0  # a friend Moscow would otherwise arm, short of revolt
+        bop.advance()
+        assert not any(p.pending is not None and p.pending > p.level
+                       for p in bop._policies()
+                       if p.sponsor_label == "ussr" and p.policy_type == "military_aid")
+        bop.close_year()
+        assert held() > budget                     # and kept

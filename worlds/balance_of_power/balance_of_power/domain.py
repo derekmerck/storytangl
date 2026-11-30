@@ -819,6 +819,22 @@ class Bop:
         else:
             policy.pending = None
         self._headline("backs_down", loser_short=loser.short, target=target.name)
+        self._lapse_stranded()
+
+    def _lapse_stranded(self) -> None:
+        """A crisis can take away what carried another proposal: a treaty refused leaves
+        the troops it would have carried with nowhere to go. Those proposals are held to
+        what is still carried, and their queued objections lapse unanswered."""
+        for principal in self.principals:
+            self._hold_to_caps(principal)
+        for incident in self.locals["incidents"]:
+            if incident["status"] != "open":
+                continue
+            policy = self.graph.find_one(Selector(has_kind=BoPPolicy, label=incident["policy"]))
+            if policy.pending is None or policy.pending <= policy.level:
+                incident["status"] = "lapsed"
+                self._headline("lapsed", target=self.country(incident["target"]).name)
+        self.locals["incidents"] = list(self.locals["incidents"])
 
 
 #: This world's own handlers, consulted only for its stories (``get_authorities``).
