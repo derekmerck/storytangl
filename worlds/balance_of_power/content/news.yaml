@@ -11,4 +11,6 @@ backs_down: "{loser_short} backs down over {target}."
 coup: "Coup d'état in {target}. The new government looks to {winner_short}."
 revolution: "Rebels take power in {target}. The new government looks to {winner_short}."
 finlandization: "{target} bows to pressure from {winner_short}."
+clash: "American and Soviet troops are fighting in {target}."
+withdrawal: "{sponsor_short} withdraws troops from {target}: {level}."
 events: {coup: "a coup", revolution: "a revolution", finlandization: "Finlandization"}

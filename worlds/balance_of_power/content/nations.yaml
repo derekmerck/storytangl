@@ -24,6 +24,7 @@ principals:
     side: -1
     map_region: soviet_union   # Crawford's label on the map
     adventurousness: 1.0
+    borders: [poland]          # contested nations it can reach overland (Crawford's Contigus)
 minors:
   nicaragua:
     name: Nicaragua

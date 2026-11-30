@@ -20,11 +20,22 @@ Or replay the maintained witness: `run_script worlds/balance_of_power/cli_witnes
 
 ## What you play
 
-You are the US President, 1989–1996. Each year you set five kinds of policy
+You are the US President, 1989–1996. Each year you set seven kinds of policy
 toward four contested nations (economic aid to the government, arms to its
-insurgents, treaty ties, destabilization and diplomatic pressure), then end the
-year. Destabilization and pressure are this year's work, as in Crawford: they
-lapse to nothing when the year closes, so they must be renewed.
+insurgents, treaty ties, destabilization, diplomatic pressure, and troops for the
+government or for its rebels), then end the year. Destabilization and pressure
+are this year's work, as in Crawford: they lapse to nothing when the year closes,
+so they must be renewed.
+
+Troops come in Crawford's strengths, from 1,000 to 500,000 men, and count twice
+what aid or arms do. They need something to carry them:
+- **for a government,** a treaty: military bases carry 5,000 men, a conventional
+  defense treaty 100,000, a nuclear one 500,000;
+- **for rebels,** a border: across one, up to 500,000; otherwise 5,000;
+- **in all,** no more than 600,000 men per superpower.
+
+The setting page offers only the levels you can carry, and Moscow plays by the
+same caps.
 
 1. **Objections.** Moscow weighs what each change is worth to Moscow against what
    it is worth to you, as Crawford's computer does: the size of the change, the
@@ -78,7 +89,12 @@ lapse to nothing when the year closes, so they must be renewed.
    backed still turn the country against its old camp. After a coup or revolution
    the losing side's treaty and aid end and its integrity suffers in proportion to
    the treaty it failed to keep; a Finlandized country moves a quarter of the way
-   toward the presser. Every government weighs its protector's integrity as it stood
+   toward the presser. After a revolution the troops change sides, as in
+   Crawford: the winners' troops for the rebels now guard the government, under a
+   treaty raised to carry them, and the losers' troops now back the old regime.
+   Troops a treaty no longer carries come home. If one superpower's troops guard a
+   government while the other's back its rebels, American and Soviet troops are
+   fighting: tension and nastiness go to the limit. Every government weighs its protector's integrity as it stood
    when the year closed, so one fall cannot decide another that year. Each change of
    government is recorded in the country's history, shown in its hub. Prestige
    follows from the new leanings.
@@ -206,10 +222,10 @@ would need its own scenario, written from Moscow, not a swap of names.
 
 | Part | Lines | What it holds |
 | --- | --- | --- |
-| `content/` (10 YAML files) | 898 | Prose and turn loop, nations, policy types with their levels, effects and the computer's need, crisis rungs, move and outcome lines, Moscow's reply grammar, the advisors and their lines, the map's chain codes (351 lines) and views, headlines, levels of play and tunable constants |
+| `content/` (10 YAML files) | 939 | Prose and turn loop, nations, policy types with their levels, effects and the computer's need, crisis rungs, move and outcome lines, Moscow's reply grammar, the advisors and their lines, the map's chain codes (351 lines) and views, headlines, levels of play and tunable constants |
 | `codec.py` | 233 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the country, policy and setting pages (generic or stamped), the questions at the briefing, and a check that generated expressions read only declared names |
-| `rules.py` | 161 | The formulas, as pure functions over numbers |
-| `domain.py` | 757 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
+| `rules.py` | 167 | The formulas, as pure functions over numbers |
+| `domain.py` | 829 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
 | `worldmap.py` | 114 | Draws the map plate from the chain codes (`python -m balance_of_power.worldmap` rewrites it) |
 
 Line counts include docstrings and comments. Adding a nation, a crisis rung or a
@@ -229,7 +245,12 @@ and about 100 lines of code: three pure rule functions, two computer needs and t
 bookkeeping of a change of government. The new policy types needed no codec code.
 The navigation slice split the hub into country and policy hubs and a setting page,
 for 35 lines of content and about 95 lines of code: both ways of lowering the
-pages, and the ten-line `Profiled` page that binds its subject.
+pages, and the ten-line `Profiled` page that binds its subject. Part 4b added
+military intervention for 41 lines of content and about 80 lines of code: the
+caps and the troop ceiling, two computer needs, the clash, the withdrawals and the
+revolution's change of sides. The pages needed nothing: both new policy types
+appeared in every hub and on the setting page, with their caps hiding what cannot
+be carried.
 
 ## Maintained evidence and limits
 
@@ -239,8 +260,10 @@ pages, and the ten-line `Profiled` page that binds its subject.
   with another queued, questioning a Soviet move, two incidents with opposite roles
   sharing the crisis scene across a JSON restore, arms raising insurgency,
   replanning the hub without side effects, mid-crisis JSON restore, a full term,
-  the three ways a government falls, and both indexes reaching one setting page in
-  either navigation mode.
+  the three ways a government falls, both indexes reaching one setting page in
+  either navigation mode, and intervention: the caps and the ceiling, troops
+  holding off rebels, a superpower clash, troops coming home, troops changing sides
+  after a revolution, and Moscow defending a friend.
 - [CLI witness](../../apps/cli/tests/test_world_cli_witnesses.py): one full year
   through the real CLI, answering an objection and questioning a Soviet move.
 
@@ -259,6 +282,7 @@ persistence, warm process):
 | Part 4 (five policy types, 40 policies, governments) | 170 ms | 207 ms | | 259 ms |
 | Navigation, `sponsored` (3 generic pages) | 142 ms | 148 ms | | 220 ms |
 | Navigation, `stamped` (29 pages) | 246 ms | 369 ms | | 563 ms |
+| Part 4b (seven policy types, 56 policies, `sponsored`) | 154 ms | 167 ms | | 240 ms |
 | Crossroads Sponsor First, for scale | 30 ms | 20 ms | | |
 
 A profile puts the cost in the engine, not the world: reopening the ledger for each
@@ -273,8 +297,10 @@ instead of 24 of each. The navigation slice was measured back to back with Part 
 (2026-11-30) over the same three years of aid to Angola, now 32 choices instead of
 20 because each setting takes five clicks. The three generic pages are faster than
 Part 4's flat hub of 40 choices; the 29 stamped pages are slower than either, at
-every kind of choice, ending the year included. Re-measure when adding nations,
-policy types or long-lived state.
+every kind of choice, ending the year included. Part 4b measured 18% slower than
+the navigation slice back to back (141 → 167 ms), from 16 more policy concepts on
+the graph; its pages are unchanged. Re-measure when adding nations, policy types or
+long-lived state.
 
 Four stand-ins wait on engine contracts, each named in `domain.py`:
 
@@ -299,8 +325,9 @@ full. Even so, his first pass very likely took hundreds of hours rather than ten
 minutes, and most of the difference is that the engine already had the seams this
 world needed.
 
-**Later parts:** military intervention for a government or its rebels; readerless
-play; doctrines that own crises once custody exposure
+**Later parts:** military aid to governments, Crawford's eighth policy type; readerless
+play; wars between minor countries and projected
+military power in Finlandization (Crawford's level 4); doctrines that own crises once custody exposure
 lands. *Balance of Power Plus* will be a sibling
 world with its own rules module and its own contemporary events content, while
 this world keeps its 1980s setting.
