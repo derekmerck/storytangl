@@ -1,0 +1,61 @@
+# The President's advisors. Each weighs a crisis through the same stake as the
+# computer, but with a bias: an exponent above 1 inflates that factor, below 1
+# discounts it (Crawford's GImpt `Bias`, 1990 Edition; steeper here because these
+# factors sit near 1 where his ran up to 32). Titles are this world's;
+# the biases and portraits are Crawford's.
+#
+# `lines` are what an advisor says, from worst for Washington to best, chosen by
+# how much more the crisis is worth to Washington than to Moscow as that advisor
+# weighs it. From Chris Crawford, Balance of Power: The 1990 Edition (1988),
+# NewResrc.r STR# 550, https://www.erasmatazz.com/library/source-code/bop2.zip .
+# Copyright (c) 1988 Chris Crawford, MIT License; see CRAWFORD_LICENSE.txt.
+advisors:
+  state:
+    title: Secretary of State
+    portrait: advisor1.png
+    bias: {affinity: 3.0, treaty: 0.33}
+  ambassador:
+    title: Ambassador to the UN
+    portrait: advisor2.png
+    bias: {treaty: 3.0, sphere: 0.33}
+  security:
+    title: National Security Adviser
+    portrait: advisor3.png
+    bias: {sphere: 3.0, nerve: 0.33}
+  defense:
+    title: Secretary of Defense
+    portrait: advisor4.png
+    bias: {nerve: 3.0, affinity: 0.33}
+lines:
+  - "They will ream us on this one!"
+  - "They've got a lock on this one."
+  - "Give it up; it's hopeless."
+  - "Don't touch this one."
+  - "They've got us cold."
+  - "Back down."
+  - "This one is theirs."
+  - "We've got no case here."
+  - "Not this time."
+  - "We can't win this."
+  - "They won't back down."
+  - "This is not worth fighting over."
+  - "I don't think we can win this."
+  - "This is a fight I'd rather avoid."
+  - "This is a touch risky."
+  - "We can go either way here."
+  - "This is a very close judgment call."
+  - "Perhaps we should give it a whirl."
+  - "I think we can win this."
+  - "Don't be afraid."
+  - "I think we should go for it."
+  - "We can win this one."
+  - "They'll back down."
+  - "They're out of line here."
+  - "Stand firm on this."
+  - "We've got them cold."
+  - "They really goofed this time."
+  - "This one is ours."
+  - "Don't let them get away with this."
+  - "Jump all over them."
+  - "Stick it to 'em!"
+  - "Nuke 'em!"

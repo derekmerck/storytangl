@@ -28,8 +28,13 @@ insurgents, and treaty ties), then end the year:
    it is worth to you, as Crawford's computer does: the size of the change, the
    country's importance and leaning, whose sphere of influence it lies in, and
    each side's treaty obligation to it. It objects only when it cares more.
-2. **Moscow's move.** The Soviets arm rebels where the country is leaning your
-   way, or else match your aid. At the briefing you may question that move.
+2. **Moscow's move.** The Soviets play Crawford's computer strategy: for every
+   country and policy they want the level its situation calls for (aid for
+   friends, more where they are unstable; arms for the rebels of countries leaning
+   your way; treaties for important friends), scaled by how friendly the country
+   is and capped by a budget per policy. They hold back from any raise you would
+   care about more than they do, never give up a treaty, and make their largest
+   few changes each year. At the briefing you may question any of them.
 3. **Crisis.** A nine-rung ladder from a diplomatic note to nuclear war, played
    the same way whether Moscow challenged you or you challenged Moscow. Whoever
    holds the ball stands firm or backs down. Moscow decides by how much more it
@@ -42,6 +47,13 @@ insurgents, and treaty ties), then end the year:
      advisors' word for each side's interest.
    - From DEFCON 4 down, every escalation risks an accidental war, likelier as
      superpower tension rises.
+   - Four advisors, each with Crawford's portrait, read the crisis through a
+     bias: the Secretary of State inflates diplomatic affinity, the Ambassador
+     treaty obligations, the National Security Adviser spheres of influence, the
+     Secretary of Defense nerve. Each speaks one of Crawford's 32 lines, from
+     "They will ream us on this one!" to "Nuke 'em!".
+   - Taking the oath as a beginner makes the advisors faithful and Moscow
+     milder; as an expert they wander and Moscow is nastier and busier.
 
    The respondent's contested change stands if the respondent wins; otherwise it
    is withdrawn. The winner gains sphere of influence over the country. Standing
@@ -61,10 +73,10 @@ would need its own scenario, written from Moscow, not a swap of names.
 
 | Part | Lines | What it holds |
 | --- | --- | --- |
-| `content/` (7 YAML files) | 313 | Prose and turn loop, nations, policy types with their levels and effects, crisis rungs, move and outcome lines, Moscow's reply grammar, headlines, tunable constants |
+| `content/` (8 YAML files) | 424 | Prose and turn loop, nations, policy types with their levels, effects and the computer's need, crisis rungs, move and outcome lines, Moscow's reply grammar, the advisors and their lines, headlines, levels of play and tunable constants |
 | `codec.py` | 112 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the policy choices on the hub and the questions at the briefing, and a check that generated expressions read only declared names |
-| `rules.py` | 105 | The formulas, as pure functions over numbers |
-| `domain.py` | 511 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
+| `rules.py` | 126 | The formulas, as pure functions over numbers |
+| `domain.py` | 582 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
 
 Line counts include docstrings and comments. Adding a nation, a crisis rung or a
 headline is a data edit only; so is retuning the game. Part 2 added a policy type,
@@ -72,7 +84,9 @@ insurgency and questioning Moscow's moves for 35 lines of content and about 110
 lines of code, most of it the crisis generalized to either side. Part 3a added
 treaties, sphere of influence, anticipation, Crawford's reply grammar, prestige at
 risk, interest ratings, accidental war, integrity, tension and nastiness for 78
-lines of content and about 140 lines of code.
+lines of content and about 140 lines of code. Part 3b added the advisors, the
+levels of play and the computer's strategy for 111 lines of content (32 of them
+Crawford's advisor lines) and about 90 lines of code, plus four portraits.
 
 ## Maintained evidence and limits
 
@@ -95,13 +109,16 @@ persistence, warm process):
 | Part 1 (one policy type, 8 policies) | 45 ms | 55 ms | 35 → 60 ms | 94 ms |
 | Part 2 (two policy types, 16 policies) | 55 ms | 77 ms | 42 → 77 ms | 116 ms |
 | Part 3a (three policy types, 24 policies) | 78 ms | 112 ms | 55 → 106 ms | 164 ms |
+| Part 3b (computer strategy, advisors) | | about 15–20% over 3a | | |
 | Crossroads Sponsor First, for scale | 30 ms | 20 ms | | |
 
 A profile puts the cost in the engine, not the world: reopening the ledger for each
 choice is about a third, namespace gathering about a quarter, and planning most
 of the rest, all growing with graph size. Indexing the facade's lookups made no
-measurable difference, and in Part 3a the world's own code is under 1% of the time. Re-measure when adding nations, policy types or long-lived
-state.
+measurable difference, and in Part 3a the world's own code is under 1% of the time.
+Part 3b was measured against 3a back to back on a busy machine, where both ran
+about eight times slower than the quiet figures above; only the ratio is
+comparable. Re-measure when adding nations, policy types or long-lived state.
 
 Three stand-ins wait on engine contracts, each named in `domain.py`:
 
@@ -145,4 +162,4 @@ went next.
 - Chris Crawford. Assumptions Underlying the Erasmatron Interactive Storytelling Engine. In Michael Mateas and Phoebe Sengers, editors, *Narrative Intelligence: Papers from the 1999 AAAI Fall Symposium*, number FS-99-01 in AAAI Technical Report, 112–114. North Falmouth, MA, November 1999. AAAI Press. URL: [https://aaai.org/papers/0019-FS99-01-019-assumptions-underlying-the-erasmatron-interactive-storytelling-engine/](https://aaai.org/papers/0019-FS99-01-019-assumptions-underlying-the-erasmatron-interactive-storytelling-engine/).
 - Chris Crawford. *Chris Crawford on Interactive Storytelling*. New Riders, Berkeley, CA, 2005. ISBN 978-0-321-27890-6.
 
-Crawford also published the Pascal source of *Balance of Power: The 1990 Edition* ([bop2.zip](https://www.erasmatazz.com/library/source-code/bop2.zip), 1988). The code is MIT licensed, copyright 1988 Chris Crawford, as published with Ben Larson's [Free Pascal port](https://github.com/bentlartson/bop1990); the license text is in [`content/CRAWFORD_LICENSE.txt`](content/CRAWFORD_LICENSE.txt). This world uses data extracted from it, each file naming its origin and license in its header: Moscow's reply grammar and the advisors' interest words (`content/replies.yaml`, `crisis.yaml`, from `NewResrc.r`), and the starting treaties, spheres of influence and superpower tension (`policies.yaml`, `nations.yaml`, from `Init.p`). Its country outlines are the reference for the planned map.
+Crawford also published the Pascal source of *Balance of Power: The 1990 Edition* ([bop2.zip](https://www.erasmatazz.com/library/source-code/bop2.zip), 1988). The code is MIT licensed, copyright 1988 Chris Crawford, as published with Ben Larson's [Free Pascal port](https://github.com/bentlartson/bop1990); the license text is in [`content/CRAWFORD_LICENSE.txt`](content/CRAWFORD_LICENSE.txt). This world uses data extracted from it, each file naming its origin and license in its header: Moscow's reply grammar, the advisors' interest words and their 32 lines of advice (`content/replies.yaml`, `crisis.yaml`, `advisors.yaml`, from `NewResrc.r`), the advisors' biases (from `GImpt`) and portraits (`media/images/`, unchanged from the port, recorded in `media/manifest.json`), and the starting treaties, spheres of influence and superpower tension (`policies.yaml`, `nations.yaml`, from `Init.p`). Its country outlines are the reference for the planned map.

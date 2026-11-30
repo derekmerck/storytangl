@@ -1,0 +1,43 @@
+{
+  "pack": "balance-of-power-advisors",
+  "source": "https://github.com/bentlartson/bop1990/tree/main/advisorimages",
+  "license": "MIT, Copyright (c) 1988 Chris Crawford; see content/CRAWFORD_LICENSE.txt",
+  "assets": {
+    "advisor1": {
+      "file": "advisor1.png",
+      "size": [
+        64,
+        64
+      ],
+      "mode": "RGBA",
+      "sha256": "0298adcd33b5f1e05f478c640edf097181e83876f81a2a2ca5d722a573a775bb"
+    },
+    "advisor2": {
+      "file": "advisor2.png",
+      "size": [
+        64,
+        64
+      ],
+      "mode": "RGBA",
+      "sha256": "2c12a4e608dcf92ac11e77b94fbd8fd6da4e68e935be3cda1ab544fb7447e543"
+    },
+    "advisor3": {
+      "file": "advisor3.png",
+      "size": [
+        64,
+        64
+      ],
+      "mode": "RGBA",
+      "sha256": "d40029ded7827eebcce950168032d8e9a1d69f0d4910274c5decf524433b6644"
+    },
+    "advisor4": {
+      "file": "advisor4.png",
+      "size": [
+        64,
+        64
+      ],
+      "mode": "RGBA",
+      "sha256": "d991748bd94475059d37f4bff4e2bdd031fbfbbb0440ab9f4d2b615e9676a81a"
+    }
+  }
+}

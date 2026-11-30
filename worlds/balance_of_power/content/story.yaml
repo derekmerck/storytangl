@@ -20,6 +20,12 @@ scenes:
         actions:
           - text: Take the oath of office
             successor: hub
+          - text: Take the oath of office as a beginner (faithful advisors)
+            successor: hub
+            effects: ["bop.set_level('beginner')"]
+          - text: Take the oath of office as an expert (advisors you cannot trust)
+            successor: hub
+            effects: ["bop.set_level('expert')"]
 
       hub:
         content: |
@@ -80,6 +86,12 @@ scenes:
     title: Crisis
     blocks:
       stand:
+        # Crawford's advisory panel: the four faces beside their lines.
+        media:
+          - {name: advisor1.png, media_role: avatar_im}
+          - {name: advisor2.png, media_role: avatar_im}
+          - {name: advisor3.png, media_role: avatar_im}
+          - {name: advisor4.png, media_role: avatar_im}
         content: |
           **Crisis over {{ bop.crisis_target.name }}: {{ bop.rung.name }}.**
 
@@ -92,6 +104,9 @@ scenes:
 
           Prestige at risk: {{ bop.prestige_at_risk }}. Your advisors rate American interest
           {{ bop.interest('usa') }}, Soviet interest {{ bop.interest('ussr') }}.
+          {% for advice in bop.advisors %}
+          - **{{ advice.title }}:** "{{ advice.line }}"
+          {% endfor %}
           {% endif %}
         continues:
           - {successor: over, trigger: last, conditions: ["bop.outcome in ('prevailed', 'backed_down')"]}

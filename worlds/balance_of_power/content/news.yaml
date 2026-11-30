@@ -2,6 +2,7 @@
 settled: "{sponsor_short}'s {policy} to {target} now stands at {level}."
 challenged: "{rival_short} objects to {sponsor_short}'s {policy} to {target}. A crisis is brewing."
 rival_move: "{sponsor_short} steps up {policy} to {target}: {level}."
+rival_cut: "{sponsor_short} scales back {policy} to {target}: {level}."
 unrest: "Unrest spreads in {target} as the government's grip weakens."
 insurgency: "Insurgents gain ground in {target}."
 drift_up: "{target} drifts toward {side_up}."

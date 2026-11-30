@@ -17,7 +17,7 @@ import yaml
 from tangl.loaders.codec import DecodeResult, EncodeResult, SourceRef
 from tangl.loaders.bundle import WorldBundle
 
-DATA_FILES = ("nations", "policies", "crisis", "news", "rules", "replies")
+DATA_FILES = ("nations", "policies", "crisis", "news", "rules", "replies", "advisors")
 #: Names the generated expressions may read: the facade and its arguments' literals.
 DECLARED_NAMES = {"bop"}
 
