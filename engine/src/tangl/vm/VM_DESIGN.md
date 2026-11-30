@@ -646,6 +646,28 @@ a Frame from current ledger state, runs it, validates the resulting return stack
 writes back cursor, trace, and step counters through small sync helpers. Callers never
 construct Frames directly.
 
+**Two ways to move the cursor: do and jump (#757).**
+
+- *Do*: `Ledger.resolve_choice(edge_id)` resolves a choice the story offered. Before
+  any frame runs, the ledger refuses an edge whose predecessor is not the current cursor,
+  or one that is an automatic continuation (`trigger_phase` set). The error points at
+  jump. While a call is open the cursor is the callee, so the callee's own choices pass.
+  Hidden or unavailable choices are refused later, by availability during VALIDATE.
+  The purpose is logical consistency, not security: a story only advances by a choice it
+  actually offered.
+- *Jump*: `Ledger.jump_to_node(node_id)` is any digressive cursor move: a developer
+  goto, a bespoke client's own navigation, a backdoor to chapter 2. It enters the target
+  through `Frame.goto_node`, so the destination is provisioned just in time, and commits
+  like a choice (step records, graph commit, snapshot cadence), except that its steps
+  record `was_choice=False` and `choice_steps` does not move. A jump is *forced*; see
+  Causality Modes. A jump bypasses only the target's availability: `goto_node` enters
+  through an `AnonymousEdge` at PLANNING, skipping VALIDATE. Everything after that is
+  the target's ordinary pipeline. Its PREREQS and POSTREQS redirects are followed, and
+  UPDATE, JOURNAL and FINALIZE run. Skipping redirects is not supported; it would need a
+  stop-before-phase counterpart to `entry_phase`, on the call/return side. `Ledger.enter_node(node)` is the same entry without the forced mark,
+  and is how a fresh story enters its initial cursor. Service exposes jump as
+  `story.jump`, a client operation, and the CLI dev command `goto_node` calls it.
+
 **Event sourcing via OrderedRegistry.** Ledger's output accumulates in a single
 `OrderedRegistry` across all frames. Replay slices this registry by step range and
 re-executes fragments to reconstruct any point-in-time state.
@@ -779,17 +801,41 @@ discarded, not retried. This does not change normal runtime-validation rejection
 
 Runtime context carries a monotonic causality mode:
 
-- `CLEAN` — normal authored traversal assumptions hold; bounded `inspect` reads do not
+- `CLEAN`: normal authored traversal assumptions hold. Bounded `inspect` reads do not
   change this mode.
-- `SOFT_DIRTY` — `check`, `apply`, or another explicit non-structural debug mutation
-  occurred, but authored availability still runs.
-- `HARD_DIRTY` — the privileged Service debug `goto` operation, forced unavailable
-  traversal, an accepted unresolved `STUB`, or explicit structural mutation broke the
-  causal chain; availability becomes permissive and STUB linking is allowed automatically.
+- `SOFT_DIRTY`: the record contains forced moves (a jump) or explicit non-structural
+  debug mutations (`check`, `apply`). It is no longer reproducible from choices alone,
+  but authored rules still apply: availability runs, and STUBs are not linked
+  automatically.
+- `HARD_DIRTY`: a forced unavailable traversal, an accepted unresolved `STUB`, or an
+  explicit structural mutation broke the causal chain. Availability becomes permissive,
+  and STUB linking is allowed automatically. A jump never sets this mode; it stays
+  reserved for those cases and for a future explicit debug mode.
 
-The low-level `Frame.goto_node()` method is also used for ordinary initialization and
-internal cursor movement, so calling it does not itself define a dirty transition. A
-privileged debug operation records the `HARD_DIRTY` transition before calling it.
+**A jump is forced.** "Forced" means only "this result can't be reproduced
+deterministically from choices": a debugging fact about the record, not a change to the
+rules. `Ledger.jump_to_node` writes it in three places:
+
+- the target node gains the `forced` tag, assigned before the frame runs so it lands in
+  that step's graph delta, and survives JSON restore and rollback;
+- a `ForcedJumpRecord` names the target (`cursor_id`), one per jump. It is stamped at the
+  jump's first traversal step, the jump's update boundary. Rollback to a jump restores that
+  boundary, so the current update holds only the jumped page. Rollback to before a jump
+  truncates the record along with the jump's steps and tag;
+- the session moves `CLEAN` → `SOFT_DIRTY`, recorded once as a
+  `CausalityTransitionRecord`. A later jump writes another `ForcedJumpRecord`, but no
+  transition record, because the mode does not change.
+
+All three are written only when entry succeeds. A jump whose entry raises leaves no tag,
+record or mode change behind. The causality mode itself is session-wide and is not
+rolled back.
+
+The jump provisions its target with ordinary rules (`allow_stubs=False`). A client using
+jump for legitimate client-space fan-out would deserve no mark; that refinement is
+deferred until it matters.
+
+The low-level `Frame.goto_node()` method is also used for ordinary initialization
+(`Ledger.enter_node`), so calling it does not itself define a dirty transition.
 Transitions are append-only audit records in the ledger output stream via
 `CausalityTransitionRecord`.
 
@@ -917,6 +963,9 @@ Every source of non-determinism in the VM is either eliminated or seeded:
 Replay works by re-running `resolve_choice` with the same sequence of chosen edges
 against the same initial graph state. The seeded RNG ensures random effects produce the
 same outcomes. The ordered output stream accumulates replay-stable records.
+A jump is not a choice, so re-choosing cannot reproduce it. Rollback restores a jumped
+record from its checkpoints and stored deltas, and its `ForcedJumpRecord`s mark where
+choice replay stops being sufficient.
 
 **`rand=None` is backward-compatible in RuntimeOp.** Expressions that don't use `rand`
 are unaffected by whether a seeded `Random` is injected. Expressions that do use `rand`

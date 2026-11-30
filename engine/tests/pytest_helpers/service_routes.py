@@ -3,6 +3,7 @@
 ROUTES = {
     "story.create": {("POST", "/story/create")},
     "story.do": {("POST", "/story/do")},
+    "story.jump": {("POST", "/story/jump")},
     "story.update": {("GET", "/story/update")},
     "story.info": {("GET", "/story/info")},
     "story.drop": {("DELETE", "/story/drop")},

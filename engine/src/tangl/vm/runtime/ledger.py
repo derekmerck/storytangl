@@ -40,6 +40,7 @@ from .frame import Frame, PhaseCtx, StepTrace
 from ..replay import (
     CausalityTransitionRecord,
     CheckpointRecord,
+    ForcedJumpRecord,
     RollbackRecord,
     StepRecord,
     get_replay_engine,
@@ -403,6 +404,17 @@ class Ledger(Entity):
         edge = self.graph.get(edge_id)
         if edge is None:
             raise ValueError(f"Choice edge not found: {edge_id}")
+        if edge.predecessor_id != self.cursor_id:
+            raise ValueError(
+                f"Edge {edge_id} does not leave the current cursor {self.cursor_id}; "
+                "a choice must be offered here. Use jump to move the cursor elsewhere."
+            )
+        if edge.trigger_phase is not None:
+            raise ValueError(
+                f"Edge {edge_id} is an automatic continuation "
+                f"(trigger_phase={edge.trigger_phase.name}), not a choice. "
+                "Use jump to move the cursor elsewhere."
+            )
         return edge
 
     def _run_frame_choice(
@@ -429,8 +441,9 @@ class Ledger(Entity):
                 self.reentrant_steps += 1
             prev_id = node_id
 
-    def _sync_from_frame(self, *, frame: Frame) -> None:
-        self.choice_steps += 1
+    def _sync_from_frame(self, *, frame: Frame, was_choice: bool) -> None:
+        if was_choice:
+            self.choice_steps += 1
         self.cursor_steps += frame.cursor_steps
         self.allocation_step = self.cursor_steps
         self._sync_reentrant_steps(frame=frame)
@@ -463,20 +476,68 @@ class Ledger(Entity):
         if delta is not None:
             self._committed_graph = Graph.structure(self.graph.unstructure())
 
-    def _commit_frame_choice(self, *, frame: Frame) -> None:
+    def _commit_frame(self, *, frame: Frame, was_choice: bool) -> None:
         self._validate_frame_return_stack(frame)
         self._commit_frame_graph()
-        self._sync_from_frame(frame=frame)
+        self._sync_from_frame(frame=frame, was_choice=was_choice)
         self.save_snapshot(cadence=self.checkpoint_cadence)
 
     def resolve_choice(self, edge_id: UUID, *, choice_payload: Any = None) -> None:
-        """Resolve a player choice and sync frame results into ledger state."""
+        """Do: resolve a choice offered at the cursor and sync frame results.
+
+        Only an edge that leaves the current cursor and is not an automatic
+        continuation is accepted; anything else is refused before the frame runs.
+        Moving the cursor elsewhere is a jump (:meth:`jump_to_node`).
+        """
         update_start_step = max(self.cursor_steps + 1, 0)
         edge = self._require_choice_edge(edge_id)
 
         frame = self.get_frame()
         self._run_frame_choice(frame=frame, edge=edge, choice_payload=choice_payload)
-        self._commit_frame_choice(frame=frame)
+        self._commit_frame(frame=frame, was_choice=True)
+        self.current_update_start_step = update_start_step
+
+    def enter_node(self, node: TraversableNode) -> None:
+        """Enter ``node`` through ``Frame.goto_node`` and commit it as a non-choice step.
+
+        The target is provisioned just in time. This is how a fresh story enters its
+        initial cursor; :meth:`jump_to_node` adds the forced mark for any other move.
+        """
+        frame = self.get_frame()
+
+        def record_entry_step(trace: StepTrace) -> None:
+            trace.was_choice = False
+            self._record_step(trace)
+
+        frame.step_observer = record_entry_step
+        frame.goto_node(node)
+        self._commit_frame(frame=frame, was_choice=False)
+
+    def jump_to_node(self, node_id: UUID) -> None:
+        """Jump: move the cursor to any node, outside the choices the story offered.
+
+        Causality may be violated, so the target is tagged ``forced``, a
+        :class:`ForcedJumpRecord` names it, and the session becomes at least
+        ``SOFT_DIRTY``: the record is no longer reproducible from choices alone.
+        Availability and provisioning rules are unchanged (no automatic STUBs).
+        """
+        node = self.graph.get(node_id)
+        if not isinstance(node, TraversableNode):
+            raise ValueError(f"Jump target is not a traversable node: {node_id}")
+        update_start_step = max(self.cursor_steps + 1, 0)
+        if self.committed_state_hash is None:
+            self.save_snapshot(force=True)
+        previous_tags = node.tags
+        # Assigned (so unstructure() keeps it) before the frame, so it lands in the delta.
+        node.tags = previous_tags | {"forced"}
+        try:
+            self.enter_node(node)
+        except Exception:
+            node.tags = previous_tags
+            raise
+        # Stamped at the jump's first step: the update boundary, and what rollback truncates.
+        self.output_stream.append(ForcedJumpRecord(step=update_start_step, cursor_id=node.uid))
+        self.mark_soft_dirty("jump")
         self.current_update_start_step = update_start_step
 
     @staticmethod
@@ -999,8 +1060,10 @@ class Ledger(Entity):
         self.allocation_step = target_step
         self.allocation_counter = 0
         self.choice_steps = choice_steps
-        self.current_update_start_step = next(
-            (record.step for record in reversed(all_active_steps) if record.was_choice), 0,
+        self.current_update_start_step = max(
+            [record.step for record in all_active_steps if record.was_choice]
+            + [record.step for record in kept_records if isinstance(record, ForcedJumpRecord)],
+            default=0,
         )
         self.cursor_history = history
         self.reentrant_steps = reentrant_steps

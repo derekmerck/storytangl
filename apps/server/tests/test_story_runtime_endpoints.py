@@ -576,6 +576,26 @@ def test_story_do_accepts_find_edge_command_requests(
     assert resolved.json()["step"] > created["step"]
 
 
+def test_story_jump_moves_the_cursor_and_refuses_unknown_nodes(
+    story_client: tuple[TestClient, dict[str, str], str],
+) -> None:
+    client, headers, world_label = story_client
+    create = client.post(
+        "story/create",
+        params={"world_id": world_label, "init_mode": "EAGER"},
+        headers=headers,
+    )
+    assert create.status_code == 200
+    created = create.json()
+
+    jumped = client.post("story/jump", params={"node_id": created["cursor_id"]}, headers=headers)
+    assert jumped.status_code == 200
+    assert jumped.json()["step"] > created["step"]
+
+    missing = client.post("story/jump", params={"node_id": str(uuid4())}, headers=headers)
+    assert missing.status_code == 400
+
+
 def test_story_update_preserves_choice_payload_contracts(
     payload_story_client: tuple[TestClient, dict[str, str], str],
 ) -> None:
@@ -637,6 +657,7 @@ def test_story_runtime_endpoints_publish_envelope_payload_schema() -> None:
         ("/story/create", "post"),
         ("/story/update", "get"),
         ("/story/do", "post"),
+        ("/story/jump", "post"),
     ):
         response_schema = schema["paths"][path][method]["responses"]["200"]["content"][
             "application/json"

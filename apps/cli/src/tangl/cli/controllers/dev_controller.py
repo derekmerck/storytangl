@@ -6,6 +6,10 @@ from uuid import UUID
 
 from cmd2 import CommandSet, with_argparser, with_default_category
 
+from tangl.service.exceptions import InvalidOperationError
+
+from .story_controller import StoryController
+
 if TYPE_CHECKING:
     from ..app import StoryTanglCLI
 
@@ -28,11 +32,17 @@ class DevController(CommandSet):
             self._cmd.poutput("No active ledger.")
             return
         try:
-            UUID(args.node_id)
+            node_id = UUID(args.node_id)
         except ValueError:
             self._cmd.poutput("Invalid node id.")
             return
-        self._not_implemented()
+        try:
+            envelope = self._cmd.call_service("jump_to_node", node_id=node_id)
+        except (InvalidOperationError, ValueError) as exc:
+            self._cmd.poutput(str(exc))
+            return
+        story = next(iter(self._cmd.find_commandsets(StoryController)))
+        story.show_envelope(envelope)
 
     @with_argparser(node_parser)
     def do_inspect(self, args: argparse.Namespace) -> None:

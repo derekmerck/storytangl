@@ -5,6 +5,7 @@ Organized by concept:
 - Call stack: push_call / pop_call
 - Frame creation: get_frame produces a Frame with shared state
 - Choice resolution: resolve_choice delegates to frame and syncs state
+- Do versus jump: a choice must leave the cursor; a jump is forced and recorded
 
 .. storytangl-topic::
    :topics: ledger, frame, resolution_phase
@@ -25,7 +26,13 @@ from tangl.journal.media import MediaFragment as JournalMediaFragment
 from tangl.media.media_data_type import MediaDataType
 from tangl.vm import TraversableGraphFactory
 from tangl.vm.dispatch import on_prereqs
-from tangl.vm.replay import CausalityTransitionRecord, RollbackRecord, StepRecord
+from tangl.persistence.serializers import JsonSerializationHandler as Json
+from tangl.vm.replay import (
+    CausalityTransitionRecord,
+    ForcedJumpRecord,
+    RollbackRecord,
+    StepRecord,
+)
 from tangl.vm.resolution_phase import ResolutionPhase
 from tangl.vm.runtime.frame import Frame, PhaseCtx
 from tangl.vm.runtime.causality import CausalityMode
@@ -508,6 +515,92 @@ class TestLedgerResolveChoice:
         assert ledger.cursor_steps == initial_cursor_steps
         assert ledger.cursor_id == initial_cursor_id
         assert ledger.cursor_history == initial_history
+
+
+def _records(ledger: Ledger, kind: type) -> list:
+    return [record for record in ledger.output_stream if isinstance(record, kind)]
+
+
+class TestLedgerDoAndJump:
+    """#757: a "do" resolves a choice offered at the cursor; anything else is a jump."""
+
+    def test_off_cursor_edge_is_refused_before_any_effect(self) -> None:
+        ledger, [a, b, _c] = _make_ledger("a", "b", "c")
+        off_cursor = list(b.edges_out())[0]
+        ledger.get_frame()  # settle the initial checkpoint before measuring
+        before = (ledger.graph.value_hash(), len(ledger.output_stream), ledger.cursor_steps)
+
+        with pytest.raises(ValueError, match="Use jump"):
+            ledger.resolve_choice(off_cursor.uid)
+
+        assert ledger.cursor is a
+        assert (ledger.graph.value_hash(), len(ledger.output_stream), ledger.cursor_steps) == before
+
+    def test_automatic_continuation_is_refused(self) -> None:
+        ledger, [a, b] = _make_ledger("a", "b")
+        auto = _edge(
+            ledger.graph,
+            predecessor_id=a.uid,
+            successor_id=b.uid,
+            trigger_phase=ResolutionPhase.PREREQS,
+        )
+
+        with pytest.raises(ValueError, match="automatic continuation"):
+            ledger.resolve_choice(auto.uid)
+
+        assert ledger.cursor is a
+        assert ledger.choice_steps == 0
+
+    def test_jump_marks_the_target_forced_and_records_it(self) -> None:
+        """Provisioning needs the system handlers; see the service jump test."""
+        ledger, [a, _b, c] = _make_ledger("a", "b", "c")
+
+        ledger.jump_to_node(c.uid)
+
+        assert ledger.cursor is c
+        assert "forced" in c.tags
+        assert [record.cursor_id for record in _records(ledger, ForcedJumpRecord)] == [c.uid]
+        assert ledger.causality_mode is CausalityMode.SOFT_DIRTY
+        assert ledger.choice_steps == 0
+        steps = _records(ledger, StepRecord)
+        assert steps and not any(record.was_choice for record in steps)
+        assert ledger.current_update_start_step == 1
+
+        # A second jump is recorded, but no mode changed, so no second transition.
+        ledger.jump_to_node(a.uid)
+        assert [record.cursor_id for record in _records(ledger, ForcedJumpRecord)] == [c.uid, a.uid]
+        transitions = _records(ledger, CausalityTransitionRecord)
+        assert [(t.from_mode, t.to_mode) for t in transitions] == [("clean", "soft_dirty")]
+
+    def test_jump_refuses_a_missing_target(self) -> None:
+        ledger, [a] = _make_ledger("a")
+        with pytest.raises(ValueError, match="Jump target"):
+            ledger.jump_to_node(uuid4())
+        assert ledger.cursor is a
+        assert ledger.causality_mode is CausalityMode.CLEAN
+
+    def test_jumped_ledger_survives_json_round_trip_and_rollback(self) -> None:
+        ledger, [a, b, c] = _make_ledger("a", "b", "c")
+        ledger.jump_to_node(b.uid)
+        jump_step = ledger.cursor_steps
+
+        restored = Ledger.structure(Json.deserialize(Json.serialize(ledger.unstructure())))
+
+        assert restored.cursor_id == b.uid
+        assert "forced" in restored.graph.get(b.uid).tags
+        assert restored.causality_mode is CausalityMode.SOFT_DIRTY
+        assert [r.cursor_id for r in _records(restored, ForcedJumpRecord)] == [b.uid]
+
+        restored.resolve_choice(list(restored.cursor.edges_out())[0].uid)
+        assert restored.cursor_id == c.uid
+
+        restored.rollback_to_step(jump_step)
+        assert restored.cursor_id == b.uid
+        assert "forced" in restored.graph.get(b.uid).tags
+
+        restored.rollback_to_step(0)
+        assert restored.cursor_id == a.uid
+        assert "forced" not in restored.graph.get(b.uid).tags
 
 
 class TestLedgerJournal:

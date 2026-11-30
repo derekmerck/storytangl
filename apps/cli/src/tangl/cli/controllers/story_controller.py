@@ -85,6 +85,11 @@ class StoryController(CommandSet):
             return False
         return True
 
+    def show_envelope(self, envelope: RuntimeEnvelope) -> None:
+        """Adopt a runtime envelope as the current update and render it."""
+        self._apply_runtime_envelope(envelope)
+        self._render_current_story_update()
+
     def _render_current_story_update(self) -> None:
         self._cmd.emit_terminal(
             self._cmd.terminal_renderer.story_update(
