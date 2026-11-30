@@ -77,6 +77,8 @@ class BoPPrincipal(BoPCountry):
     side: int = 1
     adventurousness: float = 1.0
     integrity: float = 127.0
+    #: Contested nations it can reach overland (Crawford's ``Contigus``).
+    borders: list[str] = Field(default_factory=list)
 
 
 class Advisor(HasPortraits, NamedActor):
@@ -115,6 +117,11 @@ class BoPPolicy(Node):
 
 #: The computer's own reckoning: its nerve enters the decision, not the stake.
 HONEST = {"nerve": 0.0}
+
+
+def _proposed(policy: BoPPolicy) -> int:
+    """A policy's level as it will stand: its pending change, or else its level."""
+    return policy.level if policy.pending is None else policy.pending
 
 
 class Bop:
@@ -209,9 +216,30 @@ class Bop:
 
     def can_set(self, sponsor: str, target: str, ptype: str, level: int) -> bool:
         policy = self.policy(sponsor, target, ptype)
-        current = policy.level if policy.pending is None else policy.pending
-        levels = len(self.data["policies"][ptype]["levels"])
-        return not self.over and level != current and 0 <= level < levels
+        current = _proposed(policy)
+        return (not self.over and level != current and 0 <= level <= self.cap(sponsor, target, ptype)
+                and self._troops_fit(policy, level))
+
+    def cap(self, sponsor: str, target: str, ptype: str) -> int:
+        """The highest level ``sponsor`` may hold: troops need a treaty, or a border, to carry them."""
+        spec = self.data["policies"][ptype]
+        top = len(spec["levels"]) - 1
+        if "cap_by_treaty" in spec:
+            top = min(top, spec["cap_by_treaty"][_proposed(self.policy(sponsor, target, "treaty"))])
+        if "cap_by_border" in spec:
+            top = min(top, spec["cap_by_border"][target in self.country(sponsor).borders])
+        return top
+
+    def _troops_fit(self, policy: BoPPolicy, level: int) -> bool:
+        """Whether ``policy`` at ``level`` keeps its sponsor's troops under the ceiling."""
+        troops = self.data["policies"][policy.policy_type].get("troops")
+        if troops is None:
+            return True
+        committed = sum(self.data["policies"][p.policy_type]["troops"][_proposed(p)]
+                        for p in self._policies()
+                        if p.sponsor_label == policy.sponsor_label and p is not policy
+                        and "troops" in self.data["policies"][p.policy_type])
+        return committed + troops[level] <= self.rules["troop_ceiling"]
 
     def set_policy(self, sponsor: str, target: str, ptype: str, level: int) -> None:
         """Propose ``level``; proposing the standing level withdraws the change."""
@@ -310,7 +338,8 @@ class Bop:
                                     rules=self.rules)
                 room = self.rules["budgets"][ptype] - (sum(held.values()) - held[country.label])
                 level = held[country.label]
-                target = int(rules.clamp(round(wanted), 0, min(len(spec["levels"]) - 1, room)))
+                top = min(self.cap(computer.label, country.label, ptype), room)
+                target = int(rules.clamp(round(wanted), 0, max(top, 0)))
                 if spec.get("computer_keeps"):
                     target = max(target, level)
                 while target > level and (
@@ -325,17 +354,17 @@ class Bop:
         # Spend each budget as moves are chosen, so that raises together stay within it.
         totals = {ptype: sum(self.policy(computer.label, c.label, ptype).level for c in self.minors)
                   for ptype in self.data["policies"]}
-        chosen = []
+        moves = 0
         for _, ptype, country, target in proposals:
-            if len(chosen) == self.rules["computer_moves"]:
+            if moves == self.rules["computer_moves"]:
                 break
-            level = self.policy(computer.label, country.label, ptype).level
-            if totals[ptype] + target - level > self.rules["budgets"][ptype] and target > level:
-                continue
-            totals[ptype] += target - level
-            chosen.append((ptype, country, target))
-        for ptype, country, target in chosen:
             policy = self.policy(computer.label, country.label, ptype)
+            if target > policy.level and (
+                    totals[ptype] + target - policy.level > self.rules["budgets"][ptype]
+                    or not self._troops_fit(policy, target)):
+                continue
+            totals[ptype] += target - policy.level
+            moves += 1
             policy.pending = target
             self._headline("rival_move" if target > policy.level else "rival_cut",
                            sponsor_short=computer.short, policy=self.title(ptype),
@@ -386,7 +415,11 @@ class Bop:
                 self._headline("insurgency", target=country.name)
             if country.stability < self.rules["unrest_below"]:
                 self._headline("unrest", target=country.name)
+            if self._clash(country):
+                self.locals["tension"] = self.locals["nastiness"] = 127
+                self._headline("clash", target=country.name)
             self._government(country, credibility)
+            self._withdraw(country)
         for policy in self._policies():
             if self.data["policies"][policy.policy_type].get("lapses"):
                 policy.level = 0
@@ -402,14 +435,38 @@ class Bop:
     def _sum(self, country: BoPCountry, ptype: str) -> dict[str, int]:
         return {p.label: self.policy(p.label, country.label, ptype).level for p in self.principals}
 
+    def _clash(self, country: BoPCountry) -> bool:
+        """Troops for the government and the other side's troops for its rebels: the
+        superpowers are fighting (Crawford sets their relations, nastiness and
+        pugnacity to the limit)."""
+        governing = self._sum(country, "intervention_government")
+        rebels = self._sum(country, "intervention_rebels")
+        return any(governing[p.label] and rebels[self.other(p).label] for p in self.principals)
+
+    def _withdraw(self, country: BoPCountry) -> None:
+        """Troops a treaty or border no longer carries come home (Crawford's ``MinorRej``)."""
+        for ptype, spec in self.data["policies"].items():
+            if "troops" not in spec:
+                continue
+            for principal in self.principals:
+                policy = self.policy(principal.label, country.label, ptype)
+                cap = self.cap(principal.label, country.label, ptype)
+                if policy.level > cap:
+                    policy.level = cap
+                    self._headline("withdrawal", sponsor_short=principal.short,
+                                   target=country.name, level=self.level_name(ptype, cap))
+
     def _government(self, country: BoPCountry, credibility: dict[str, float]) -> None:
         """A government may fall to a coup or a revolution, or bow to pressure (Crawford)."""
         destab = self._sum(country, "destabilization")
         arms = self._sum(country, "arms_to_insurgents")
+        troops = self._sum(country, "intervention_rebels")
         if rules.coup(country.stability, sum(destab.values()), self.rules):
             self._turnover(country, "coup", backers=destab)
         elif rules.revolution(country.insurgency, country.stability, self.rules):
-            self._turnover(country, "revolution", backers=arms)
+            # Troops for the rebels count twice what arms do, as in Crawford.
+            self._turnover(country, "revolution",
+                           backers={p: arms[p] + 2 * troops[p] for p in arms})
             country.insurgency = 0.0
         else:
             self._finlandize(country, credibility)
@@ -435,7 +492,22 @@ class Bop:
         for ptype in ("treaty", "economic_aid"):
             self.policy(loser.label, country.label, ptype).level = 0
         self.policy(winner.label, country.label, "arms_to_insurgents").level = 0
+        if event == "revolution":
+            self._swap_sides(country, winner)
         self._record(country, event, winner)
+
+    def _swap_sides(self, country: BoPCountry, winner: BoPPrincipal) -> None:
+        """After a revolution, troops for the rebels are troops for the government, and
+        troops for the old government back the old regime in its turn. The winner's
+        treaty rises until it carries its troops (Crawford)."""
+        for principal in self.principals:
+            governing = self.policy(principal.label, country.label, "intervention_government")
+            rebels = self.policy(principal.label, country.label, "intervention_rebels")
+            governing.level, rebels.level = rebels.level, governing.level
+        troops = self.policy(winner.label, country.label, "intervention_government").level
+        treaty = self.policy(winner.label, country.label, "treaty")
+        carries = self.data["policies"]["intervention_government"]["cap_by_treaty"]
+        treaty.level = max(treaty.level, next(t for t, top in enumerate(carries) if top >= troops))
 
     def _finlandize(self, country: BoPCountry, credibility: dict[str, float]) -> None:
         """The country gives way to the superpower pulling hardest, if it pulls hard enough."""

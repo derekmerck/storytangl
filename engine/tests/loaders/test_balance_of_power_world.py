@@ -681,3 +681,108 @@ def test_passive_play_topples_no_government(tmp_path, monkeypatch):
         bop = _bop(session.ledger)
         assert bop.year == 1997
         assert all(country.history == [] for country in bop.minors)
+
+
+# -- Part 4b: military intervention ---------------------------------------------------
+
+
+def _troops(bop, sponsor: str, target: str, side: str) -> int:
+    return bop.policy(sponsor, target, f"intervention_{side}").level
+
+
+def test_troops_need_a_treaty_or_a_border_to_carry_them(tmp_path, monkeypatch):
+    """No treaty, no troops for a government; a defense treaty carries 100,000, not 500,000."""
+    def levels(game):
+        return [text for text in game.choices() if text.startswith("Set to")]
+
+    game = Game(tmp_path, monkeypatch).play(
+        "Take the oath of office", "Visit Angola", "Intervention for the government: Angola")
+    assert levels(game) == []
+    game.play("Back to Angola", "Intervention for the rebels: Angola")
+    assert levels(game) == ["Set to 1,000 troops", "Set to 5,000 troops"]  # no border
+    game.play("Back to Angola", "Return to the Situation Room", "Visit the Philippines",
+              "Intervention for the government: the Philippines")
+    assert levels(game)[-1] == "Set to 100,000 troops"
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        assert bop.cap("ussr", "poland", "intervention_rebels") == 5  # across its border
+
+
+def test_every_side_keeps_its_troops_under_the_ceiling(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        for target in ("philippines", "angola"):
+            bop.policy("usa", target, "treaty").level = 5
+        assert bop.can_set("usa", "philippines", "intervention_government", 5)
+        bop.set_policy("usa", "philippines", "intervention_government", 5)   # 500,000 men
+        assert not bop.can_set("usa", "angola", "intervention_government", 5)
+        assert bop.can_set("usa", "angola", "intervention_government", 4)    # 100,000 more fits
+
+
+def test_troops_for_a_government_hold_off_its_rebels(tmp_path, monkeypatch):
+    def angola(troops: int):
+        game = Game(tmp_path / str(troops), monkeypatch).play("Take the oath of office")
+        with game.ledger() as session:
+            bop = _bop(session.ledger)
+            bop.policy("ussr", "angola", "intervention_government").level = troops
+            bop.close_year()
+            country = bop.country("angola")
+            return country.stability, country.insurgency
+
+    (held, rebels), (alone, rebels_alone) = angola(2), angola(0)
+    assert held > alone and rebels < rebels_alone
+
+
+def test_troops_on_both_sides_mean_the_superpowers_are_fighting(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        bop.policy("ussr", "angola", "intervention_government").level = 1
+        bop.policy("usa", "angola", "intervention_rebels").level = 1
+        bop.close_year()
+        assert "American and Soviet troops are fighting in Angola." in bop.report
+        # At the limit when the year closed, less one year's fading.
+        assert bop.tension == 127 - bop.rules["tension_decay"]
+        assert bop.nastiness == 127 - bop.rules["nastiness_decay"]
+
+
+def test_troops_one_treaty_no_longer_carries_come_home(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        bop.policy("usa", "philippines", "intervention_government").level = 4
+        bop.policy("usa", "philippines", "treaty").level = 3   # down to military bases
+        bop.close_year()
+        assert _troops(bop, "usa", "philippines", "government") == 2
+        assert "Washington withdraws troops from the Philippines: 5,000 troops." in bop.report
+
+
+def test_after_a_revolution_the_troops_change_sides(tmp_path, monkeypatch):
+    """The rebels' troops now guard the government, under a treaty that carries them;
+    the old government's troops now back the old regime (Crawford)."""
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        angola = bop.country("angola")
+        angola.insurgency, angola.stability = 9.0, 3.0
+        bop.policy("usa", "angola", "intervention_rebels").level = 2
+        bop.policy("ussr", "angola", "intervention_government").level = 1
+        bop.close_year()
+        assert angola.history == [{"year": 1989, "event": "revolution", "toward": "usa"}]
+        assert _troops(bop, "usa", "angola", "government") == 2
+        assert _troops(bop, "usa", "angola", "rebels") == 0
+        assert bop.policy("usa", "angola", "treaty").level == 3   # bases carry 5,000 men
+        assert _troops(bop, "ussr", "angola", "rebels") == 1
+        assert _troops(bop, "ussr", "angola", "government") == 0
+
+
+def test_moscow_sends_troops_to_a_friend_its_rebels_are_beating(tmp_path, monkeypatch):
+    """Crawford's computer defends a friendly government, as far as its treaty carries troops."""
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        angola = bop.country("angola")
+        angola.insurgency, angola.stability = 8.0, 3.0
+        bop.advance()
+        assert bop.policy("ussr", "angola", "intervention_government").pending == 2  # bases carry 2

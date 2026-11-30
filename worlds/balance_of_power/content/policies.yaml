@@ -62,3 +62,33 @@ pressure:
   lapses: true
   effects:
     alignment: -0.01
+# Military intervention, after Crawford's IntvGovt and IntvRebl. The levels are
+# his troop strengths (IntvConv, in thousands of men), and troops count twice what
+# aid or arms do (his `2*IntvGovt`). Troops for a government need a treaty that
+# will carry them (IntvGMax: military bases allow 2, a conventional defense
+# treaty 4, nuclear defense 5); troops for rebels go furthest across a border
+# (InsgIMax: 5 if the sponsor borders the country, otherwise 2). Every
+# superpower's troops together stay under `troop_ceiling` in rules.yaml.
+# Copyright (c) 1988 Chris Crawford, MIT License; see CRAWFORD_LICENSE.txt.
+intervention_government:
+  title: intervention for the government
+  levels: [none, "1,000 troops", "5,000 troops", "20,000 troops", "100,000 troops", "500,000 troops"]
+  troops: [0, 1, 5, 20, 100, 500]
+  cap_by_treaty: [0, 0, 0, 2, 4, 5]
+  hurt_weight: 2.5
+  computer_need: defend
+  effects:
+    stability: 0.6
+    insurgency: -0.3
+    alignment: 0.02
+intervention_rebels:
+  title: intervention for the rebels
+  levels: [none, "1,000 troops", "5,000 troops", "20,000 troops", "100,000 troops", "500,000 troops"]
+  troops: [0, 1, 5, 20, 100, 500]
+  cap_by_border: [2, 5]   # without a border, across one
+  hurt_weight: 3.0
+  computer_need: invade
+  effects:
+    insurgency: 0.8
+    stability: -0.4
+    alignment: 0.02
