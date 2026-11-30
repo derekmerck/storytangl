@@ -109,16 +109,15 @@ persistence, warm process):
 | Part 1 (one policy type, 8 policies) | 45 ms | 55 ms | 35 → 60 ms | 94 ms |
 | Part 2 (two policy types, 16 policies) | 55 ms | 77 ms | 42 → 77 ms | 116 ms |
 | Part 3a (three policy types, 24 policies) | 78 ms | 112 ms | 55 → 106 ms | 164 ms |
-| Part 3b (computer strategy, advisors) | | about 15–20% over 3a | | |
+| Part 3b (computer strategy, advisors) | 89 ms | 120 ms | | 171 ms |
 | Crossroads Sponsor First, for scale | 30 ms | 20 ms | | |
 
 A profile puts the cost in the engine, not the world: reopening the ledger for each
 choice is about a third, namespace gathering about a quarter, and planning most
 of the rest, all growing with graph size. Indexing the facade's lookups made no
 measurable difference, and in Part 3a the world's own code is under 1% of the time.
-Part 3b was measured against 3a back to back on a busy machine, where both ran
-about eight times slower than the quiet figures above; only the ratio is
-comparable. Re-measure when adding nations, policy types or long-lived state.
+Part 3b measured 15–20% slower than 3a back to back under heavy load, and
+7% slower (112 → 120 ms) on a quiet machine. Re-measure when adding nations, policy types or long-lived state.
 
 Three stand-ins wait on engine contracts, each named in `domain.py`:
 
