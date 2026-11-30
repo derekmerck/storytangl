@@ -308,6 +308,23 @@ def test_the_codec_refuses_a_gap_in_the_ladder(tmp_path, monkeypatch):
         lower(content)
 
 
+@pytest.mark.parametrize("file, old, new, match", [
+    ("nations.yaml", "  angola:\n", "  angola:\n    map_region: poland\n", "both claim map region poland"),
+    ("views.yaml", "labels: [soviet-ally, leans-moscow, neutral, leans-washington, american-ally]",
+     "labels: [soviet-ally, neutral, american-ally]", "one more label than bounds"),
+])
+def test_the_codec_refuses_a_malformed_map_declaration(tmp_path, monkeypatch, file, old, new, match):
+    monkeypatch.syspath_prepend(str(WORLDS / "balance_of_power"))
+    from balance_of_power.codec import lower
+
+    content = _copy_world(tmp_path) / "balance_of_power" / "content"
+    path = content / file
+    assert path.read_text().count(old) == 1
+    path.write_text(path.read_text().replace(old, new))
+    with pytest.raises(ValueError, match=match):
+        lower(content)
+
+
 def _texts(game):
     # Media fragments are content fragments too, carrying a resource rather than text.
     return " ".join(f.content for f in game.envelope.fragments
@@ -467,7 +484,8 @@ def test_the_map_view_names_each_region_with_a_semantic_label(tmp_path, monkeypa
         return {row.presentation_hints["region"]: row.presentation_hints["label"] for row in kv.content}
 
     game = Game(tmp_path, monkeypatch).play("Take the oath of office", "Study the map")
-    assert any(getattr(f, "media_role", None) == "map_im" for f in game.envelope.fragments)
+    (plate,) = [f for f in game.envelope.fragments if getattr(f, "media_role", None) == "map_im"]
+    assert plate.presentation_handle == "world"  # the plate the close-up tags name
     relations = rows(game)
     assert set(relations) == {"nicaragua", "angola", "poland", "philippines"}
     assert relations["poland"] == "leans-moscow" and relations["philippines"] == "leans-washington"

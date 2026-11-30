@@ -57,7 +57,7 @@ scenes:
         # The codec adds a choice per view and a close-up per contested country.
         kind: balance_of_power.domain.MapBlock
         media:
-          - {name: world_map.svg, media_role: map_im}
+          - {name: world_map.svg, media_role: map_im, presentation_handle: world}
         content: |
           **The world by {{ bop.view_title }}.** The contested nations:
         actions:

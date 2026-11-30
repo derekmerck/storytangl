@@ -43,10 +43,19 @@ def lower(content: Path) -> dict[str, Any]:
     }
     # The map stays out of the story's globals: only its labels are checked here.
     regions = yaml.safe_load((content / "map.yaml").read_text())["countries"]
+    claims: dict[str, str] = {}
     for group in ("principals", "minors"):
         for label, spec in nations[group].items():
-            if spec.get("map_region", label) not in regions:
+            region = spec.get("map_region", label)
+            if region not in regions:
                 raise ValueError(f"{label} has no region on the map")
+            if region in claims:
+                raise ValueError(f"{label} and {claims[region]} both claim map region {region}")
+            claims[region] = label
+    for name, view in data["views"].items():
+        bounds = view["bounds"]
+        if bounds != sorted(bounds) or len(view["labels"]) != len(bounds) + 1:
+            raise ValueError(f"map view {name} needs ascending bounds and one more label than bounds")
     advisors = data["advisors"]["advisors"]
     story["actors"].update({
         f"advisor_{key}": {"kind": "balance_of_power.domain.Advisor", "name": spec["title"],
