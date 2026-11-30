@@ -1,7 +1,46 @@
 # The authored frame: prose and the turn loop, written from the American side of
-# the desk. The `bop` codec adds the nations, their policies, the policy choices
-# on `world.hub` and the questions on `world.briefing`.
+# the desk. The `bop` codec adds the nations, their policies and the questions on
+# `world.briefing`, and lowers the `patterns` below into the world scene.
 label: balance_of_power
+
+# Lowered by the codec, as `navigation` in rules.yaml says: a country hub
+# (`active_nation`), a policy hub (`active_policy`), and the page that sets one policy
+# toward one country (both), reached by place or by policy.
+patterns:
+  country:
+    content: |
+      {% set c = bop.country(active_nation) %}
+      **{{ c.name[:1] | upper }}{{ c.name[1:] }}**, {{ c.region }}. Worth {{ c.importance | int }} in prestige.
+
+      - Relations: {{ bop.view_label('relations', c) | replace('-', ' ') }} ({{ c.alignment | round(2) }}).
+      - Sphere of influence: {{ bop.view_label('sphere', c) | replace('-', ' ') }}.
+      - Government: {{ bop.view_label('stability', c) | replace('-', ' ') }} ({{ c.stability | round(1) }}); insurgency: {{ bop.view_label('insurgency', c) | replace('-', ' ') }} ({{ c.insurgency | round(1) }}).
+      - Changes of government: {{ bop.history_text(c) }}.
+      {% for p in bop.data.policies %}
+      - {{ bop.title(p) | capitalize }}: American {{ bop.policy_text('usa', c, p) }}; Soviet {{ bop.policy_text('ussr', c, p) }}.
+      {% endfor %}
+    actions:
+      - text: Return to the Situation Room
+        successor: hub
+      - text: Study the map
+        successor: map
+  policy:
+    content: |
+      **{{ bop.title(active_policy) | capitalize }}.**
+      {% for c in bop.minors %}
+      - {{ c.name[:1] | upper }}{{ c.name[1:] }}: American {{ bop.policy_text('usa', c, active_policy) }}; Soviet {{ bop.policy_text('ussr', c, active_policy) }}.
+      {% endfor %}
+    actions:
+      - text: Back to policies
+        successor: policies
+      - text: Return to the Situation Room
+        successor: hub
+  setting:
+    content: |
+      {% set c = bop.country(active_nation) %}
+      **{{ bop.title(active_policy) | capitalize }} to {{ c.name }}.** American: {{ bop.policy_text('usa', c, active_policy) }}. Soviet: {{ bop.policy_text('ussr', c, active_policy) }}.
+
+      {{ c.name[:1] | upper }}{{ c.name[1:] }} leans {{ bop.leaning(c) }}, stability {{ c.stability | round(1) }}, insurgency {{ c.insurgency | round(1) }}.
 
 scenes:
   world:
@@ -28,6 +67,7 @@ scenes:
             effects: ["bop.set_level('expert')"]
 
       hub:
+        # The codec adds a way into each contested country's hub.
         content: |
           **{{ bop.year }}.** American prestige {{ bop.prestige('usa') }}, Soviet prestige
           {{ bop.prestige('ussr') }}. Superpower tension {{ bop.tension }}, world nastiness
@@ -38,12 +78,10 @@ scenes:
 
           {% for c in bop.minors %}
           - **{{ c.name[:1] | upper }}{{ c.name[1:] }}** leans {{ bop.leaning(c) }}, stability {{ c.stability | round(1) }}, insurgency {{ c.insurgency | round(1) }}.
-            American aid: {{ bop.policy_text('usa', c, 'economic_aid') }}; arms to rebels: {{ bop.policy_text('usa', c, 'arms_to_insurgents') }}.
-            Soviet aid: {{ bop.policy_text('ussr', c, 'economic_aid') }}; arms to rebels: {{ bop.policy_text('ussr', c, 'arms_to_insurgents') }}.
-            Treaties: American {{ bop.policy_text('usa', c, 'treaty') }}, Soviet {{ bop.policy_text('ussr', c, 'treaty') }}.
-            This year: American destabilization {{ bop.policy_text('usa', c, 'destabilization') }}, pressure {{ bop.policy_text('usa', c, 'pressure') }}; Soviet destabilization {{ bop.policy_text('ussr', c, 'destabilization') }}, pressure {{ bop.policy_text('ussr', c, 'pressure') }}.
           {% endfor %}
         actions:
+          - text: Set policies
+            successor: policies
           - text: Study the map
             successor: map
           - text: End the year
@@ -54,8 +92,16 @@ scenes:
             successor: verdict
             conditions: ["bop.over"]
 
+      policies:
+        # The codec adds a way into each policy type's hub.
+        content: |
+          **American policy.** Choose a policy to see it toward every contested nation.
+        actions:
+          - text: Return to the Situation Room
+            successor: hub
+
       map:
-        # The codec adds a choice per view and a close-up per contested country.
+        # The codec adds a choice per view and one per contested country's hub.
         kind: balance_of_power.domain.MapBlock
         media:
           - {name: world_map.svg, media_role: map_im, presentation_handle: world}
@@ -64,21 +110,6 @@ scenes:
         actions:
           - text: Return to the Situation Room
             successor: hub
-
-      closeup:
-        content: |
-          {% set c = bop.focus_country %}
-          **{{ c.name[:1] | upper }}{{ c.name[1:] }}**, {{ c.region }}. Worth {{ c.importance | int }} in prestige.
-
-          - Relations: {{ bop.view_label('relations', c) | replace('-', ' ') }} ({{ c.alignment | round(2) }}).
-          - Sphere of influence: {{ bop.view_label('sphere', c) | replace('-', ' ') }}.
-          - Government: {{ bop.view_label('stability', c) | replace('-', ' ') }}; insurgency: {{ bop.view_label('insurgency', c) | replace('-', ' ') }}.
-          - Changes of government: {{ bop.history_text(c) }}.
-          - American aid {{ bop.policy_text('usa', c, 'economic_aid') }}, arms to rebels {{ bop.policy_text('usa', c, 'arms_to_insurgents') }}, treaty {{ bop.policy_text('usa', c, 'treaty') }}.
-          - Soviet aid {{ bop.policy_text('ussr', c, 'economic_aid') }}, arms to rebels {{ bop.policy_text('ussr', c, 'arms_to_insurgents') }}, treaty {{ bop.policy_text('ussr', c, 'treaty') }}.
-        actions:
-          - text: Back to the map
-            successor: map
 
       briefing:
         content: |

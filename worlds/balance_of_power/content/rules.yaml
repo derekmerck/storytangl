@@ -2,6 +2,10 @@
 # differently or add its own.
 start_year: 1989
 end_year: 1996
+# How the codec lowers the country, policy and setting pages: `sponsored` makes one
+# generic page of each, bound to its subject by the choice that enters it; `stamped`
+# makes one page per country, per policy type and per pair, every page spelled out.
+navigation: sponsored
 challenge_threshold: 2.5   # how much hurt the rival must feel before objecting
 war_dread: 9.0            # how much the rival fears the bottom of the ladder
 bluff: 3.0                # willingness to escalate early, shrinking as the crisis worsens

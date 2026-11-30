@@ -17,9 +17,16 @@ from tangl.vm.dispatch import do_provision
 
 
 WORLDS = Path(__file__).resolve().parents[3] / "worlds"
-OPEN_CRISIS = ["Take the oath of office", "Raise economic aid to Nicaragua",
-               "Raise economic aid to Nicaragua", "End the year",
-               "Receive the Soviet ambassador about Nicaragua"]
+
+
+def propose(country: str, policy: str, level: str) -> list[str]:
+    """From the Situation Room, by way of the country's hub, and back again."""
+    return [f"Visit {country}", f"{policy}: {country}", f"Set to {level}",
+            f"Back to {country}", "Return to the Situation Room"]
+
+
+OPEN_CRISIS = ["Take the oath of office", *propose("Nicaragua", "Economic aid", "modest"),
+               "End the year", "Receive the Soviet ambassador about Nicaragua"]
 PREVAIL = [*OPEN_CRISIS, "Stand firm: escalate to a formal protest",
            "Stand firm: escalate to a trade embargo threat", "Stand firm: escalate to DEFCON 4"]
 
@@ -82,7 +89,7 @@ def test_backing_down_countermands_and_emboldens_moscow(tmp_path, monkeypatch):
 
 def test_a_small_change_slips_through_without_a_crisis(tmp_path, monkeypatch):
     game = Game(tmp_path, monkeypatch).play(
-        "Take the oath of office", "Raise economic aid to Angola", "End the year")
+        "Take the oath of office", *propose("Angola", "Economic aid", "token"), "End the year")
     assert "Return to the Situation Room" in game.choices()
     assert not any(text.startswith("Receive") for text in game.choices())
     with game.ledger() as session:
@@ -93,8 +100,7 @@ def test_a_small_change_slips_through_without_a_crisis(tmp_path, monkeypatch):
 
 def test_standing_firm_over_poland_ends_in_war(tmp_path, monkeypatch):
     game = Game(tmp_path, monkeypatch).play(
-        "Take the oath of office", "Raise economic aid to Poland", "Raise economic aid to Poland",
-        "End the year", "Receive the Soviet ambassador about Poland",
+        "Take the oath of office", *propose("Poland", "Economic aid", "modest"), "End the year", "Receive the Soviet ambassador about Poland",
         "Stand firm: escalate to a formal protest", "Stand firm: escalate to a trade embargo threat",
         "Stand firm: escalate to DEFCON 4", "Stand firm: escalate to DEFCON 2")
     assert not any(choice.available for choice in game.choices().values())
@@ -105,7 +111,7 @@ def test_standing_firm_over_poland_ends_in_war(tmp_path, monkeypatch):
 def test_each_challenged_change_is_its_own_incident(tmp_path, monkeypatch):
     game = Game(tmp_path, monkeypatch).play(
         *PREVAIL, "Return to the briefing", "Return to the Situation Room",
-        "Raise economic aid to Poland", "End the year")
+        *propose("Poland", "Economic aid", "token"), "End the year")
     with game.ledger() as session:
         first, second = _bop(session.ledger).locals["incidents"]
         assert first["status"] == "prevailed" and first["target"] == "nicaragua"
@@ -155,7 +161,9 @@ def test_a_full_term_reaches_the_verdict(tmp_path, monkeypatch):
     year = ["End the year", "Return to the Situation Room"]
     game = Game(tmp_path, monkeypatch).play(
         "Take the oath of office",
-        *["Raise economic aid to Angola", *year] * 3, *year * 5, "Leave office")
+        *(step for level in ("token", "modest", "substantial")
+          for step in (*propose("Angola", "Economic aid", level), *year)),
+        *year * 5, "Leave office")
     assert any("History will remember" in getattr(f, "content", "")
                for f in game.envelope.fragments)
     with game.ledger() as session:
@@ -166,8 +174,8 @@ def test_a_full_term_reaches_the_verdict(tmp_path, monkeypatch):
                    for value in (c.alignment, c.stability, c.insurgency))
 
 
-QUEUE = ["Take the oath of office", *["Raise economic aid to Nicaragua"] * 2,
-         "Raise economic aid to Poland", "End the year",
+QUEUE = ["Take the oath of office", *propose("Nicaragua", "Economic aid", "modest"),
+         *propose("Poland", "Economic aid", "token"), "End the year",
          "Receive the Soviet ambassador about Nicaragua"]
 
 
@@ -184,8 +192,8 @@ def test_a_queued_incident_waits_until_the_entered_one_ends(tmp_path, monkeypatc
 
 def test_war_ends_the_game_even_with_incidents_queued(tmp_path, monkeypatch):
     game = Game(tmp_path, monkeypatch).play(
-        "Take the oath of office", *["Raise economic aid to Poland"] * 2,
-        *["Raise arms to insurgents to Nicaragua"] * 2, "End the year",
+        "Take the oath of office", *propose("Poland", "Economic aid", "modest"),
+        *propose("Nicaragua", "Arms to insurgents", "heavy weapons"), "End the year",
         "Receive the Soviet ambassador about Poland",
         "Stand firm: escalate to a formal protest", "Stand firm: escalate to a trade embargo threat",
         "Stand firm: escalate to DEFCON 4", "Stand firm: escalate to DEFCON 2")
@@ -215,7 +223,7 @@ def test_questioning_a_soviet_move_reverses_the_roles(tmp_path, monkeypatch):
 def test_two_incidents_share_one_scene_with_their_own_roles(tmp_path, monkeypatch):
     """An objection to the player, then, after a JSON restore, a question by the player."""
     game = Game(tmp_path, monkeypatch).play(
-        "Take the oath of office", *["Raise economic aid to Nicaragua"] * 2, "End the year",
+        "Take the oath of office", *propose("Nicaragua", "Economic aid", "modest"), "End the year",
         "Receive the Soviet ambassador about Nicaragua", "Back down", "Return to the briefing")
     with game.ledger() as session:
         restored = Ledger.structure(Json.deserialize(Json.serialize(session.ledger.unstructure())))
@@ -248,7 +256,7 @@ def test_arms_to_rebels_raise_insurgency_over_a_year(tmp_path, monkeypatch):
         with game.ledger() as session:
             return _bop(session.ledger).country("angola").insurgency
 
-    assert angola("Raise arms to insurgents to Angola") > angola()
+    assert angola(*propose("Angola", "Arms to insurgents", "light weapons")) > angola()
 
 
 def test_the_ladder_is_as_tall_as_the_content_makes_it(tmp_path, monkeypatch):
@@ -377,10 +385,10 @@ def test_prestige_at_risk_is_what_backing_down_costs(tmp_path, monkeypatch):
     """Near the bounds the preview must clamp as settlement does (Poland leans hard to Moscow)."""
     year = ["Return to the briefing", "Return to the Situation Room"]
     game = Game(tmp_path, monkeypatch).play(
-        "Take the oath of office", "Raise economic aid to Poland", "End the year",
+        "Take the oath of office", *propose("Poland", "Economic aid", "token"), "End the year",
         "Receive the Soviet ambassador about Poland", "Stand firm: escalate to a formal protest",
         "Stand firm: escalate to a trade embargo threat", "Stand firm: escalate to DEFCON 4",
-        "Back down", *year, "Raise economic aid to Poland", "End the year",
+        "Back down", *year, *propose("Poland", "Economic aid", "token"), "End the year",
         "Receive the Soviet ambassador about Poland", "Stand firm: escalate to a formal protest",
         "Stand firm: escalate to a trade embargo threat")
     with game.ledger() as session:
@@ -401,8 +409,8 @@ def test_objections_weigh_one_treaty_snapshot(tmp_path, monkeypatch):
             head, treaty = text.split("treaty:\n", 1)
             policies.write_text("treaty:\n" + treaty.rstrip() + "\n" + head)
         game = Game(tmp_path / order / "store", monkeypatch, worlds).play(
-            "Take the oath of office", "Raise economic aid to Poland", "Cut treaty ties to Poland",
-            "End the year")
+            "Take the oath of office", *propose("Poland", "Economic aid", "token"),
+            *propose("Poland", "Treaty ties", "none"), "End the year")
         with game.ledger() as session:
             return _bop(session.ledger).locals["incidents"][0]["stakes"]
 
@@ -411,7 +419,7 @@ def test_objections_weigh_one_treaty_snapshot(tmp_path, monkeypatch):
 
 def test_advisors_speak_their_own_lines_beside_their_own_faces(tmp_path, monkeypatch):
     game = Game(tmp_path, monkeypatch).play(
-        "Take the oath of office", "Raise economic aid to Poland", "End the year",
+        "Take the oath of office", *propose("Poland", "Economic aid", "token"), "End the year",
         "Receive the Soviet ambassador about Poland")
     fragments = game.envelope.fragments
     lines = {f.speaker_id: f.content for f in fragments if type(f).__name__ == "AttributedFragment"}
@@ -492,10 +500,72 @@ def test_the_map_view_names_each_region_with_a_semantic_label(tmp_path, monkeypa
     game.play("Show the map by insurgency")
     assert rows(game)["angola"] == "guerrilla-war"
     tags = {c.text: c.tags for c in game.envelope.fragments if isinstance(c, ChoiceFragment)}
-    assert tags["Close up on Angola"] == {"ui:plate:world:angola"}
-    game.play("Close up on Angola")
+    assert tags["Visit Angola"] == {"ui:plate:world:angola"}
+    game.play("Visit Angola")
     assert "**Angola**, africa." in _texts(game) and "insurgency: guerrilla war" in _texts(game)
 
+
+
+@pytest.mark.parametrize("navigation", ["sponsored", "stamped"])
+def test_one_setting_is_reached_by_place_or_by_policy(tmp_path, monkeypatch, navigation):
+    """Both indexes lead to the same setting page, whichever way the codec lowers them."""
+    worlds = _copy_world(tmp_path)
+    rules = worlds / "balance_of_power" / "content" / "rules.yaml"
+    rules.write_text(rules.read_text().replace("navigation: sponsored", f"navigation: {navigation}"))
+    game = Game(tmp_path / "store", monkeypatch, worlds).play("Take the oath of office")
+    assert {"Visit Angola", "Visit Nicaragua", "Visit Poland", "Visit the Philippines",
+            "Set policies"} <= set(game.choices())
+
+    def offered(*path: str) -> UUID:
+        """The page "Economic aid: Angola" leads to, as offered (menus rebuild each visit)."""
+        edge_id = game.play(*path).choices()["Economic aid: Angola"].edge_id
+        with game.ledger() as session:
+            return session.ledger.graph.get(edge_id).successor.uid
+
+    assert offered("Visit Angola") == offered("Return to the Situation Room", "Set policies",
+                                              "Economic aid")
+    game.play("Economic aid: Angola", "Set to modest", "Back to Angola")
+    assert "Economic aid: American none (changing to modest)" in _texts(game)
+    game.play("Economic aid: Angola", "Back to economic aid")
+    assert "Angola: American none (changing to modest)" in _texts(game)
+
+
+
+def test_a_setting_page_keeps_its_subject_whatever_the_client_sends(tmp_path, monkeypatch):
+    """A self-loop is not an entry: a payload naming another country cannot rebind the page."""
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office", "Visit Angola",
+                                            "Economic aid: Angola")
+    choice = game.choices()["Set to modest"]
+    game.envelope = game.service.resolve_choice(user_id=game.user, request=DirectEdgeRequest(
+        edge_id=choice.edge_id, payload={"active_nation": "poland", "active_policy": "treaty"}))
+    assert "**Economic aid to Angola.** American: none (changing to modest)." in _texts(game)
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        assert bop.policy("usa", "angola", "economic_aid").pending == 2
+        assert bop.policy("usa", "poland", "economic_aid").pending is None
+        assert not {"active_nation", "active_policy"} & set(session.ledger.cursor.parent.locals), \
+            "a page's subject stays on the page, never in the scene"
+
+def test_only_ending_the_year_changes_the_world(tmp_path, monkeypatch):
+    """Moving between pages and picking levels are steps of the story; only proposals move."""
+    def world(bop):
+        return ({c.label: (c.alignment, c.stability, c.insurgency) for c in bop.minors},
+                {p.label: (p.integrity, p.adventurousness) for p in bop.principals},
+                {key: bop.locals[key] for key in ("year", "tension", "nastiness", "incidents", "news")},
+                {p.label: p.level for p in bop._policies()})
+
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office")
+    with game.ledger() as session:
+        before = world(_bop(session.ledger))
+    game.play(*propose("Angola", "Destabilization", "riots"), "Set policies", "Treaty ties",
+              "Treaty ties: Poland", "Set to nuclear defense", "Back to treaty ties",
+              "Return to the Situation Room", "Study the map", "Visit Nicaragua",
+              "Economic aid: Nicaragua", "Set to massive", "Set to none")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        assert world(bop) == before
+        assert {p.label: p.pending for p in bop._policies() if p.pending is not None} == {
+            "usa_destabilization_angola": 3, "usa_treaty_poland": 5}
 
 FIRM = ["Stand firm: escalate to a formal protest", "Stand firm: escalate to a trade embargo threat",
         "Stand firm: escalate to DEFCON 4"]
@@ -503,7 +573,7 @@ FIRM = ["Stand firm: escalate to a formal protest", "Stand firm: escalate to a t
 
 def test_destabilization_moscow_cannot_stop_ends_in_a_coup(tmp_path, monkeypatch):
     game = Game(tmp_path, monkeypatch).play(
-        "Take the oath of office", *["Raise destabilization to Angola"] * 3, "End the year",
+        "Take the oath of office", *propose("Angola", "Destabilization", "riots"), "End the year",
         "Receive the Soviet ambassador about Angola", *FIRM, "Return to the briefing",
         "Return to the Situation Room")
     assert "Coup d'état in Angola. The new government looks to Washington." in _texts(game)
@@ -518,13 +588,14 @@ def test_destabilization_moscow_cannot_stop_ends_in_a_coup(tmp_path, monkeypatch
         assert bop.computer.integrity < 127
         # Destabilization is this year's work, not a standing policy.
         assert bop.policy("usa", "angola", "destabilization").level == 0
-    game.play("Study the map", "Close up on Angola")
+    game.play("Visit Angola")
     assert "Changes of government: a coup in 1989, toward Washington." in _texts(game)
 
 
 def test_pressure_nicaragua_cannot_resist_finlandizes_it(tmp_path, monkeypatch):
     game = Game(tmp_path, monkeypatch).play(
-        "Take the oath of office", *["Raise diplomatic pressure to Nicaragua"] * 5, "End the year",
+        "Take the oath of office", *propose("Nicaragua", "Diplomatic pressure", "a diplomatic offensive"),
+        "End the year",
         "Receive the Soviet ambassador about Nicaragua", *FIRM,
         "Stand firm: escalate to DEFCON 2", "Return to the briefing",
         "Return to the Situation Room")

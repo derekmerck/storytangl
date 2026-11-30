@@ -80,13 +80,99 @@ lapse to nothing when the year closes, so they must be renewed.
    the treaty it failed to keep; a Finlandized country moves a quarter of the way
    toward the presser. Every government weighs its protector's integrity as it stood
    when the year closed, so one fall cannot decide another that year. Each change of
-   government is recorded in the country's history, shown in its close-up. Prestige
+   government is recorded in the country's history, shown in its hub. Prestige
    follows from the new leanings.
 5. **Verdict.** Prestige is a projection over relations, never a stored score.
 
+**Pages and turns.** The Situation Room leads to each contested country's hub,
+which shows the country and its five policies; "Set policies" leads to a hub per
+policy type, which shows that policy toward every country. Both lead to the same
+page for one policy toward one country, where you pick its level, and back to
+either hub. Every choice is a step of the story, but only one is a turn of the
+world:
+- Moving between pages changes nothing.
+- Picking a level only proposes this year's policy (`pending` on the policy).
+- **End the year** is the turn: Moscow moves, the briefing and any crises follow,
+  and only then does the world change.
+
+The codec builds these pages two ways (`navigation` in `rules.yaml`):
+- **`sponsored`** (the default): one generic page of each kind. A page is a
+  `Profiled` block that binds its subject (`active_nation`, `active_policy` or
+  both) when it is entered: from the entering choice's authored payload, or else
+  from the namespace of the page it was entered from. A self-loop keeps the subject
+  it has, whatever a client sends with the choice. So "Back to economic aid" from the
+  Angola page lands on the economic aid hub. Three pages serve every country, policy
+  and pair, and their level choices are self-loops that keep the subject.
+- **`stamped`**: the expanded form, and the first approach that worked: a page
+  per country, per policy type and per pair (4 + 5 + 20), tied together by menu
+  fanout over tags.
+
+Neither is better in every circumstance. The expanded graph names every setting as
+a node, so graphing, coverage and analysis tools can enumerate and visit each one.
+The generic pages are the runtime form, because every turn reopens and recommits
+the whole graph (see Responsiveness below). Three nodes or m + n + m·n is a choice
+about who reads the graph.
+
+**Stamped**, drawn for 2 countries × 2 policy types. Every hub and every pair is
+its own page, and each hub finds its pages by menu fanout over tags. BoP's 4 × 5
+makes 4 + 5 + 20 = 29 pages, and the pairs grow as the product.
+
+```mermaid
+flowchart LR
+  room["Situation Room<br/>menu over tag country"]
+  pols["Set policies<br/>menu over tag policy"]
+  cA["country_angola<br/>menu over setting + country:angola"]
+  cN["country_nicaragua"]
+  pE["policy_economic_aid<br/>menu over setting + policy:economic_aid"]
+  pT["policy_treaty"]
+  sEA["set_economic_aid_angola"]
+  sEN["set_economic_aid_nicaragua"]
+  sTA["set_treaty_angola"]
+  sTN["set_treaty_nicaragua"]
+  room --> cA & cN
+  room --> pols
+  pols --> pE & pT
+  cA --> sEA & sTA
+  cN --> sEN & sTN
+  pE --> sEA & sEN
+  pT --> sTA & sTN
+  sEA -- "Set to level" --> sEA
+  sEN -- "Set to level" --> sEN
+  sTA -- "Set to level" --> sTA
+  sTN -- "Set to level" --> sTN
+```
+
+**Sponsored**: the same space as three pages, whatever n and m are. The subject
+travels on the choices. Each page takes the keys it binds from the entering
+choice's payload, or else from the namespace of the page it was entered from.
+Choices grow with n + m; pages do not grow at all.
+
+```mermaid
+flowchart LR
+  room["Situation Room"]
+  pols["Set policies"]
+  country["country<br/>binds active_nation"]
+  policy["policy<br/>binds active_policy"]
+  setting["setting<br/>binds active_nation, active_policy"]
+  room -- "Visit Angola<br/>active_nation: angola" --> country
+  room --> pols
+  pols -- "Economic aid<br/>active_policy: economic_aid" --> policy
+  country -- "Economic aid: Angola<br/>active_policy: economic_aid<br/>(active_nation inherited)" --> setting
+  policy -- "Economic aid: Angola<br/>active_nation: angola<br/>(active_policy inherited)" --> setting
+  setting -- "Set to modest<br/>(both kept)" --> setting
+  setting -- "Back to economic aid<br/>(active_policy inherited)" --> policy
+  setting -- "Back to Angola<br/>(active_nation inherited)" --> country
+```
+
+| | Stamped | Sponsored |
+| --- | --- | --- |
+| Pages | n + m + n·m (29) | 3 |
+| Where the subject lives | in each page's identity | bound on entry, in the page's locals |
+| Reads well for | graphing, coverage, analysis | runtime |
+
 **The map.** "Study the map" shows Crawford's world map, drawn from his own chain
 codes, with the contested nations under one of four views (relations, sphere of
-influence, insurgency, stability), and a close-up of any of them.
+influence, insurgency, stability). Choosing a country on it enters that country's hub.
 
 The chain codes are preserved exactly as Crawford typed them in 1984: each
 country is an origin and a string of steps such as `NE2N3E`. He traced a world
@@ -106,7 +192,7 @@ The world *curates* the map and does not *present* it:
 - Each view is emitted as key/value rows. Every row carries `region` (the SVG
   `id`) and a semantic `label` such as `leans-moscow` or `near-revolution`; the
   CLI shows them as text.
-- Each close-up choice is tagged `ui:plate:world:<region>`, the convention
+- Each country's choice is tagged `ui:plate:world:<region>`, the convention
   sandbox map plates use, so a click on a country can choose it.
 
 A client's SVG controller styles each `id` by its label: allied, contested,
@@ -120,10 +206,10 @@ would need its own scenario, written from Moscow, not a swap of names.
 
 | Part | Lines | What it holds |
 | --- | --- | --- |
-| `content/` (10 YAML files) | 863 | Prose and turn loop, nations, policy types with their levels, effects and the computer's need, crisis rungs, move and outcome lines, Moscow's reply grammar, the advisors and their lines, the map's chain codes (351 lines) and views, headlines, levels of play and tunable constants |
-| `codec.py` | 152 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the policy choices on the hub and the questions at the briefing, and a check that generated expressions read only declared names |
+| `content/` (10 YAML files) | 898 | Prose and turn loop, nations, policy types with their levels, effects and the computer's need, crisis rungs, move and outcome lines, Moscow's reply grammar, the advisors and their lines, the map's chain codes (351 lines) and views, headlines, levels of play and tunable constants |
+| `codec.py` | 233 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the country, policy and setting pages (generic or stamped), the questions at the briefing, and a check that generated expressions read only declared names |
 | `rules.py` | 161 | The formulas, as pure functions over numbers |
-| `domain.py` | 727 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
+| `domain.py` | 757 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
 | `worldmap.py` | 114 | Draws the map plate from the chain codes (`python -m balance_of_power.worldmap` rewrites it) |
 
 Line counts include docstrings and comments. Adding a nation, a crisis rung or a
@@ -141,6 +227,9 @@ Part 4 added governments that fall (coups, revolutions and Finlandization) and t
 two levers that topple them, destabilization and pressure, for 41 lines of content
 and about 100 lines of code: three pure rule functions, two computer needs and the
 bookkeeping of a change of government. The new policy types needed no codec code.
+The navigation slice split the hub into country and policy hubs and a setting page,
+for 35 lines of content and about 95 lines of code: both ways of lowering the
+pages, and the ten-line `Profiled` page that binds its subject.
 
 ## Maintained evidence and limits
 
@@ -149,7 +238,9 @@ bookkeeping of a change of government. The new policy types needed no codec code
   record per challenged change, a queued incident waiting for the entered one, war
   with another queued, questioning a Soviet move, two incidents with opposite roles
   sharing the crisis scene across a JSON restore, arms raising insurgency,
-  replanning the hub without side effects, mid-crisis JSON restore and a full term.
+  replanning the hub without side effects, mid-crisis JSON restore, a full term,
+  the three ways a government falls, and both indexes reaching one setting page in
+  either navigation mode.
 - [CLI witness](../../apps/cli/tests/test_world_cli_witnesses.py): one full year
   through the real CLI, answering an objection and questioning a Soviet move.
 
@@ -166,6 +257,8 @@ persistence, warm process):
 | Part 3b (computer strategy, advisors) | 89 ms | 120 ms | | 171 ms |
 | Part 3c (map, views, close-ups) | 119 ms | 137 ms | | 199 ms |
 | Part 4 (five policy types, 40 policies, governments) | 170 ms | 207 ms | | 259 ms |
+| Navigation, `sponsored` (3 generic pages) | 142 ms | 148 ms | | 220 ms |
+| Navigation, `stamped` (29 pages) | 246 ms | 369 ms | | 563 ms |
 | Crossroads Sponsor First, for scale | 30 ms | 20 ms | | |
 
 A profile puts the cost in the engine, not the world: reopening the ledger for each
@@ -176,15 +269,21 @@ Part 3b measured 15–20% slower than 3a back to back under heavy load, and
 7% slower (112 → 120 ms) on a quiet machine. Part 4 measured 50% slower than 3c
 back to back (137 → 207 ms). A profile again puts the world's own code near 1%: the
 growth is the engine's, with 40 policy nodes and 40 policy choices on the hub
-instead of 24 of each. Re-measure when adding nations, policy types or long-lived state.
+instead of 24 of each. The navigation slice was measured back to back with Part 4
+(2026-11-30) over the same three years of aid to Angola, now 32 choices instead of
+20 because each setting takes five clicks. The three generic pages are faster than
+Part 4's flat hub of 40 choices; the 29 stamped pages are slower than either, at
+every kind of choice, ending the year included. Re-measure when adding nations,
+policy types or long-lived state.
 
-Three stand-ins wait on engine contracts, each named in `domain.py`:
+Four stand-ins wait on engine contracts, each named in `domain.py`:
 
 | Stand-in | Waits on |
 | --- | --- |
 | The crisis block reads the open incident from world state rather than being told which one it serves | Invocation context for scoped donation |
 | Moscow's reply is computed inside your move rather than as its own automatic step | Automatic chains within one turn (asked on #719) |
 | War jumps to a terminal block; crises are entered by plain jumps, so no call is left open | Run-ending completion (#732) |
+| A generic page writes its subject to its own locals when entered | The visit's arrival edge and payload on the phase context (#754) |
 
 Policies are graph concepts with a standing level and a provisional change. They
 are not yet tokens over singleton policy types held in a sponsor's wallet: nothing

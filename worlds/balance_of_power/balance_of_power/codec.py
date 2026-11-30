@@ -2,9 +2,15 @@
 
 ``story.yaml`` is the authored frame. The data files add what the frame does not
 spell out: each nation as an actor bound to a Situation Room role, each
-sponsor's policy of each type toward each minor as a graph concept, a pair of
-policy choices per minor and type on the hub, and a choice at the briefing to
-question each move the computer could make. Nothing here subclasses a compiler.
+sponsor's policy of each type toward each minor as a graph concept, and a choice
+at the briefing to question each move the computer could make.
+
+The frame's three ``patterns`` are the country hub, the policy hub and the page
+that sets one policy toward one country, reached from either hub. ``navigation``
+in ``rules.yaml`` picks how they are lowered: ``sponsored`` makes each a single
+generic page bound to its subject by the choice that enters it; ``stamped`` makes
+one page per country, per policy type and per pair, tied together by menu fanout.
+Nothing here subclasses a compiler.
 """
 from __future__ import annotations
 
@@ -81,14 +87,9 @@ def lower(content: Path) -> dict[str, Any]:
     }
     player = nations["player"]
     (computer,) = [label for label in nations["principals"] if label != player]
-    policy_choices = [
-        {"text": f"{verb} {spec['title']} to {minor['name']}", "successor": "hub",
-         "conditions": [f"bop.can_adjust({player!r}, {target!r}, {ptype!r}, {delta})"],
-         "effects": [f"bop.adjust({player!r}, {target!r}, {ptype!r}, {delta})"]}
-        for target, minor in nations["minors"].items()
-        for ptype, spec in policies.items()
-        for verb, delta in (("Raise", 1), ("Cut", -1))
-    ]
+    blocks = world["blocks"]
+    navigate = {"stamped": _stamped, "sponsored": _sponsored}[data["rules"]["navigation"]]
+    map_entries = navigate(blocks, story.pop("patterns"), nations, policies, player)
     question_choices = [
         {"text": f"Question {nations['principals'][computer]['short']}'s {spec['title']} "
                  f"to {minor['name']}",
@@ -98,19 +99,15 @@ def lower(content: Path) -> dict[str, Any]:
         for target, minor in nations["minors"].items()
         for ptype, spec in policies.items()
     ]
-    _check_names(policy_choices + question_choices)
-    blocks = world["blocks"]
-    blocks["hub"]["actions"] = policy_choices + blocks["hub"]["actions"]
+    _check_names(question_choices)
     map_choices = [
         *({"text": f"Show the map by {view['title']}", "successor": "map",
            "conditions": [f"bop.map_view != {name!r}"], "effects": [f"bop.set_map_view({name!r})"]}
           for name, view in data["views"].items()),
         # `ui:plate:` binds the choice to the country's region on the plate, the
         # convention sandbox map plates already use.
-        *({"text": f"Close up on {minor['name']}", "successor": "closeup",
-           "tags": [f"ui:plate:world:{minor.get('map_region', target)}"],
-           "conditions": [], "effects": [f"bop.focus({target!r})"]}
-          for target, minor in nations["minors"].items()),
+        *({**entry, "tags": [f"ui:plate:world:{minor.get('map_region', target)}"]}
+          for (target, minor), entry in zip(nations["minors"].items(), map_entries, strict=True)),
     ]
     _check_names(map_choices)
     blocks["map"]["actions"] = map_choices + blocks["map"]["actions"]
@@ -118,17 +115,101 @@ def lower(content: Path) -> dict[str, Any]:
     return story
 
 
-def _check_names(choices: list[dict[str, Any]]) -> None:
+def _stamped(blocks: dict, patterns: dict, nations: dict, policies: dict,
+             player: str) -> list[dict[str, Any]]:
+    """Stamp every page: a hub per country and per policy type, a setting per pair.
+
+    The expanded form, and the first approach that worked: every page spelled out,
+    each setting tagged with its country and its policy, and both hubs menus over
+    those tags. A graph or an analysis can enumerate it; a turn pays for its size.
+    """
+    blocks["hub"].update(kind="MenuBlock", menu_items={"has_tags": ["country"]})
+    blocks["policies"].update(kind="MenuBlock", menu_items={"has_tags": ["policy"]})
+    for target, minor in nations["minors"].items():
+        blocks[f"country_{target}"] = {
+            **patterns["country"], "kind": "MenuBlock", "tags": ["country"],
+            "locals": {"active_nation": target, "action_text": f"Visit {minor['name']}"},
+            "menu_items": {"has_tags": ["setting", f"country:{target}"]}}
+    for ptype, spec in policies.items():
+        blocks[f"policy_{ptype}"] = {
+            **patterns["policy"], "kind": "MenuBlock", "tags": ["policy"],
+            "locals": {"active_policy": ptype, "action_text": spec["title"].capitalize()},
+            "menu_items": {"has_tags": ["setting", f"policy:{ptype}"]}}
+    for target, minor in nations["minors"].items():
+        for ptype, spec in policies.items():
+            label = f"set_{ptype}_{target}"
+            choices = [
+                {"text": f"Set to {name}", "successor": label,
+                 "conditions": [f"bop.can_set({player!r}, {target!r}, {ptype!r}, {level})"],
+                 "effects": [f"bop.set_policy({player!r}, {target!r}, {ptype!r}, {level})"]}
+                for level, name in enumerate(spec["levels"])]
+            _check_names(choices)
+            blocks[label] = {
+                **patterns["setting"], "tags": ["setting", f"country:{target}", f"policy:{ptype}"],
+                "locals": {"active_nation": target, "active_policy": ptype,
+                           "action_text": f"{spec['title'].capitalize()}: {minor['name']}"},
+                "actions": [*choices,
+                            {"text": f"Back to {minor['name']}", "successor": f"country_{target}"},
+                            {"text": f"Back to {spec['title']}", "successor": f"policy_{ptype}"}]}
+    return [{"successor": f"country_{target}"} for target in nations["minors"]]
+
+
+def _sponsored(blocks: dict, patterns: dict, nations: dict, policies: dict,
+               player: str) -> list[dict[str, Any]]:
+    """Three generic pages, each bound to its subject by the choice that enters it.
+
+    The country hub binds ``active_nation`` and offers a setting per policy type; the
+    policy hub binds ``active_policy`` and offers a setting per country; the setting
+    page binds both, each from the hub it was entered from or the choice that
+    entered it. The same page serves every pair.
+    """
+    profiled = "balance_of_power.domain.Profiled"
+    blocks["hub"]["actions"] = [
+        {"text": f"Visit {minor['name']}", "successor": "country", "payload": {"active_nation": t}}
+        for t, minor in nations["minors"].items()] + blocks["hub"]["actions"]
+    blocks["policies"]["actions"] = [
+        {"text": spec["title"].capitalize(), "successor": "policy", "payload": {"active_policy": p}}
+        for p, spec in policies.items()] + blocks["policies"]["actions"]
+    blocks["country"] = {
+        **patterns["country"], "kind": profiled, "binds": ["active_nation"],
+        "actions": patterns["country"]["actions"] + [
+            {"text": f"{spec['title'].capitalize()}: {{{{ bop.country(active_nation).name }}}}",
+             "successor": "setting", "payload": {"active_policy": p}}
+            for p, spec in policies.items()]}
+    blocks["policy"] = {
+        **patterns["policy"], "kind": profiled, "binds": ["active_policy"],
+        "actions": patterns["policy"]["actions"] + [
+            {"text": f"{{{{ bop.title(active_policy) | capitalize }}}}: {minor['name']}",
+             "successor": "setting", "payload": {"active_nation": t}}
+            for t, minor in nations["minors"].items()]}
+    subject = f"{player!r}, active_nation, active_policy"
+    choices = [
+        {"text": f"Set to {{{{ bop.level_name(active_policy, {level}) }}}}", "successor": "setting",
+         "conditions": [f"bop.can_set({subject}, {level})"],
+         "effects": [f"bop.set_policy({subject}, {level})"]}
+        for level in range(max(len(spec["levels"]) for spec in policies.values()))]
+    _check_names(choices, bound={"active_nation", "active_policy"})
+    blocks["setting"] = {
+        **patterns["setting"], "kind": profiled, "binds": ["active_nation", "active_policy"],
+        "actions": [*choices,
+                    {"text": "Back to {{ bop.country(active_nation).name }}", "successor": "country"},
+                    {"text": "Back to {{ bop.title(active_policy) }}", "successor": "policy"}]}
+    return [{"text": f"Visit {minor['name']}", "successor": "country",
+             "payload": {"active_nation": t}} for t, minor in nations["minors"].items()]
+
+
+def _check_names(choices: list[dict[str, Any]], bound: set[str] = frozenset()) -> None:
     """Refuse a generated choice whose conditions or effects read an undeclared name.
 
     Only what this codec writes is checked: authored expressions in ``story.yaml``
-    are evaluated against the ordinary scoped namespace, roles included.
+    are evaluated against the ordinary scoped namespace, roles included. ``bound``
+    names the subject keys a generic page binds for its own choices.
     """
     for choice in choices:
-        for expr in [*choice["conditions"], *choice["effects"]]:
+        for expr in [*choice.get("conditions", []), *choice.get("effects", [])]:
             names = {n.id for n in ast.walk(ast.parse(expr)) if isinstance(n, ast.Name)}
-            if missing := names - DECLARED_NAMES:
-                raise ValueError(f"{choice['text']!r} reads undeclared {sorted(missing)}: {expr}")
+            if missing := names - DECLARED_NAMES - bound:
+                raise ValueError(f"{choice.get('text')!r} reads undeclared {sorted(missing)}: {expr}")
 
 
 class BopCodec:

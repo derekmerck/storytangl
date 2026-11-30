@@ -13,7 +13,8 @@ The ``bop`` codec lowers ``content/`` into ordinary story data (``codec.py``) an
 Effects run at UPDATE, so every mutation below happens there. Re-entering a
 block without choosing anything changes nothing.
 
-A year runs: the player sets provisional policies; *End the year* hears the
+A year runs: the player sets provisional policies, which changes nothing else in
+the world, however many pages are visited; *End the year* hears the
 computer's objections and records its own provisional move; at the briefing the
 player answers objections and may question the computer's move; *Return to the
 Situation Room* settles what is left and runs the world processes.
@@ -30,11 +31,16 @@ Stand-ins, each to be replaced when its engine contract lands:
   as its own automatic step (automatic chains within one turn, asked on #719).
 - **War** jumps to a terminal block; crises are entered by plain jumps, so no
   call is left open (#732 run-ending completion).
+- **A generic page's subject** is written to its locals when it is entered, rather
+  than read from the visit's arrival record (#754).
 """
 from __future__ import annotations
 
 import hashlib
+from collections import ChainMap
 from typing import Any
+
+from pydantic import Field
 
 from tangl.core import Node, Priority, Selector
 from tangl.journal.fragments import KvFragment
@@ -44,6 +50,7 @@ from tangl.prose.naming import NamedActor, naming_dispatch
 from tangl.prose.portraits import HasPortraits, portrait_dispatch
 from tangl.story import Actor, Block
 from tangl.vm import TraversableNode
+from tangl.vm.runtime.frame import PhaseCtx
 
 from . import rules
 from .codec import BopCodec
@@ -78,6 +85,18 @@ class Advisor(HasPortraits, NamedActor):
 
 class MapBlock(Block):
     """The Situation Room map: the plate as media, the current view as key/value rows."""
+
+
+class Profiled(Block):
+    """A generic page bound to a subject: the keys named in ``binds``.
+
+    Entering it records each key from the entering choice's authored payload, or
+    else from the namespace of the page it was entered from, in its own locals. So
+    one page serves every country, or every policy, or every pair, and its
+    self-loops keep the subject. This stands in for the visit's own arrival record (storytangl #754).
+    """
+
+    binds: list[str] = Field(default_factory=list)
 
 
 class BoPPolicy(Node):
@@ -137,10 +156,10 @@ class Bop:
     def other(self, principal: BoPPrincipal) -> BoPPrincipal:
         return self.computer if principal is self.player else self.player
 
-    def _title(self, ptype: str) -> str:
+    def title(self, ptype: str) -> str:
         return self.data["policies"][ptype]["title"]
 
-    def _level_name(self, ptype: str, level: int) -> str:
+    def level_name(self, ptype: str, level: int) -> str:
         return self.data["policies"][ptype]["levels"][level]
 
     # -- readouts ----------------------------------------------------------
@@ -181,22 +200,23 @@ class Bop:
 
     def policy_text(self, sponsor: str, country: BoPCountry, ptype: str) -> str:
         policy = self.policy(sponsor, country.label, ptype)
-        text = self._level_name(ptype, policy.level)
+        text = self.level_name(ptype, policy.level)
         if policy.pending is not None:
-            text += f" (changing to {self._level_name(ptype, policy.pending)})"
+            text += f" (changing to {self.level_name(ptype, policy.pending)})"
         return text
 
     # -- the policy phase --------------------------------------------------
 
-    def can_adjust(self, sponsor: str, target: str, ptype: str, delta: int) -> bool:
+    def can_set(self, sponsor: str, target: str, ptype: str, level: int) -> bool:
         policy = self.policy(sponsor, target, ptype)
         current = policy.level if policy.pending is None else policy.pending
-        return not self.over and 0 <= current + delta < len(self.data["policies"][ptype]["levels"])
+        levels = len(self.data["policies"][ptype]["levels"])
+        return not self.over and level != current and 0 <= level < levels
 
-    def adjust(self, sponsor: str, target: str, ptype: str, delta: int) -> None:
+    def set_policy(self, sponsor: str, target: str, ptype: str, level: int) -> None:
+        """Propose ``level``; proposing the standing level withdraws the change."""
         policy = self.policy(sponsor, target, ptype)
-        new = (policy.level if policy.pending is None else policy.pending) + delta
-        policy.pending = None if new == policy.level else new
+        policy.pending = None if level == policy.level else level
 
     def _headline(self, key: str, **names: Any) -> None:
         self.locals["news"] = [*self.news, self.data["news"][key].format(**names)]
@@ -243,8 +263,8 @@ class Bop:
         policy.level, policy.pending = policy.pending, None
         if not quiet:
             self._headline("settled", sponsor_short=self.country(policy.sponsor_label).short,
-                           level=self._level_name(policy.policy_type, policy.level),
-                           policy=self._title(policy.policy_type),
+                           level=self.level_name(policy.policy_type, policy.level),
+                           policy=self.title(policy.policy_type),
                            target=self.country(policy.target_label).name)
 
     def advance(self) -> None:
@@ -261,7 +281,7 @@ class Bop:
                     stakes[computer.label], stakes[player.label], self._nerve(computer), self.rules):
                 self._open(policy, challenger=computer, stakes=stakes)
                 self._headline("challenged", rival_short=computer.short, sponsor_short=player.short,
-                               policy=self._title(policy.policy_type),
+                               policy=self.title(policy.policy_type),
                                target=self.country(policy.target_label).name)
             else:
                 self._settle(policy)
@@ -318,8 +338,8 @@ class Bop:
             policy = self.policy(computer.label, country.label, ptype)
             policy.pending = target
             self._headline("rival_move" if target > policy.level else "rival_cut",
-                           sponsor_short=computer.short, policy=self._title(ptype),
-                           target=country.name, level=self._level_name(ptype, target))
+                           sponsor_short=computer.short, policy=self.title(ptype),
+                           target=country.name, level=self.level_name(ptype, target))
 
     def can_question(self, sponsor: str, target: str, ptype: str) -> bool:
         policy = self.policy(sponsor, target, ptype)
@@ -439,7 +459,7 @@ class Bop:
         self._headline(event, target=country.name, winner_short=winner.short)
 
     def history_text(self, country: BoPCountry) -> str:
-        """The country's changes of government, for a close-up."""
+        """The country's changes of government, for its hub."""
         names = self.data["news"]["events"]
         return "; ".join(f"{names[h['event']]} in {h['year']}, toward {self.country(h['toward']).short}"
                          for h in country.history) or "none"
@@ -584,14 +604,6 @@ class Bop:
     def region(self, country: BoPCountry) -> str:
         return country.map_region or country.label
 
-    def focus(self, label: str) -> None:
-        """Choose the country the close-up shows."""
-        self.locals["focus"] = label
-
-    @property
-    def focus_country(self) -> BoPCountry:
-        return self.country(self.locals["focus"])
-
     @property
     def war_text(self) -> str:
         """How the war began: a standoff nobody broke, or an accident nobody chose."""
@@ -603,12 +615,12 @@ class Bop:
         part = "challenger" if crisis["challenger"] == self.player.label else "respondent"
         return self.data["crisis"]["outcomes"][part][crisis["status"]].format(
             other=self.computer.short, player=self.player.short, target=self.crisis_target.name,
-            policy=self._title(crisis["policy_type"]))
+            policy=self.title(crisis["policy_type"]))
 
     def _log(self, incident: dict, move: str, actor: BoPPrincipal) -> None:
         incident["log"].append(self.data["crisis"]["log"][move].format(
             actor=actor.short, other=self.other(actor).short, rung=self._rung(incident["rung"])["name"],
-            policy=self._title(incident["policy_type"]), target=self.country(incident["target"]).name))
+            policy=self.title(incident["policy_type"]), target=self.country(incident["target"]).name))
         self.locals["incidents"] = list(self.locals["incidents"])
 
     def _say(self, incident: dict, kind: str, *, rung: int | None = None, grade: int = 0) -> bool:
@@ -701,6 +713,24 @@ bop_dispatch = BehaviorRegistry(label="balance_of_power", default_dispatch_layer
 def contribute_bop(*, caller: TraversableNode, **_kw: object) -> dict[str, Bop]:
     """Publish the facade wherever a Balance of Power story is being read."""
     return {"bop": Bop(caller.graph)}
+
+
+@bop_dispatch.register(task="apply_update", wants_caller_kind=Profiled, wants_exact_kind=False,
+                       priority=Priority.EARLY)
+def bind_subject(*, caller: Profiled, ctx: PhaseCtx, **_kw: object) -> None:
+    """Record the page's whole subject on entry; a self-loop keeps the one it has.
+
+    The subject comes from the entering choice's own authored payload over the
+    namespace of the page it was entered from, never from what a client sends with
+    the choice, so the page's effects and its text always agree on whom they concern.
+    """
+    edge = ctx.incoming_edge
+    if edge.predecessor is caller:
+        return
+    known = ChainMap(edge.payload or {}, ctx.get_ns(edge.predecessor))
+    if missing := [key for key in caller.binds if key not in known]:
+        raise ValueError(f"{caller.label} entered without its subject {missing}")
+    caller.locals.update({key: known[key] for key in caller.binds})
 
 
 @bop_dispatch.register(task="render_journal", wants_caller_kind=MapBlock, wants_exact_kind=False,
