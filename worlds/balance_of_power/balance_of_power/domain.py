@@ -38,6 +38,8 @@ from typing import Any
 
 from tangl.core import Node, Selector
 from tangl.core.behavior import BehaviorRegistry, DispatchLayer
+from tangl.prose.naming import NamedActor, naming_dispatch
+from tangl.prose.portraits import HasPortraits, portrait_dispatch
 from tangl.story import Actor
 from tangl.vm import TraversableNode
 
@@ -65,6 +67,10 @@ class BoPPrincipal(BoPCountry):
     integrity: float = 127.0
 
 
+class Advisor(HasPortraits, NamedActor):
+    """One of the President's advisors: a named speaker with Crawford's portrait."""
+
+
 class BoPPolicy(Node):
     """One sponsor's standing policy of one type toward one minor.
 
@@ -79,6 +85,10 @@ class BoPPolicy(Node):
     pending: int | None = None
 
 
+#: The computer's own reckoning: its nerve enters the decision, not the stake.
+HONEST = {"nerve": 0.0}
+
+
 class Bop:
     """Read and change the world on behalf of authored text, conditions and effects."""
 
@@ -86,7 +96,7 @@ class Bop:
         self.graph = graph
         self.locals = graph.locals
         self.data = graph.locals["bop_data"]
-        self.rules = self.data["rules"]
+        self.rules = self._level_rules()
 
     # -- lookups -----------------------------------------------------------
 
@@ -184,12 +194,29 @@ class Bop:
 
     def _stake(self, policy: BoPPolicy, principal: BoPPrincipal) -> float:
         """What a proposed change is worth to ``principal``, from its own side of the desk."""
-        target = self.country(policy.target_label)
-        felt = rules.hurt(policy.pending - policy.level,
-                          self.data["policies"][policy.policy_type]["hurt_weight"],
-                          target.importance, target.alignment, principal.side)
-        return rules.outrage(felt, target.sphere, self._obligation(principal, target),
-                             principal.side, self.rules)
+        return self._weighed(self.country(policy.target_label), policy.policy_type,
+                             policy.pending - policy.level, principal, HONEST)
+
+    def _weighed(self, country: BoPCountry, ptype: str, delta: int, principal: BoPPrincipal,
+                 bias: dict[str, float]) -> float:
+        """A change's stake for ``principal``, weighed through ``bias`` (empty is honest)."""
+        magnitude = abs(delta) * self.data["policies"][ptype]["hurt_weight"] * country.importance
+        factors = rules.stake_factors(country.alignment, country.sphere,
+                                      self._obligation(principal, country), self._nerve(principal),
+                                      principal.side, self.rules)
+        return rules.weigh(magnitude, factors, bias)
+
+    def _level_rules(self) -> dict[str, Any]:
+        """The rules, with the chosen level's overrides on top."""
+        base = self.data["rules"]
+        return {**base, **base["levels"][self.locals.get("level", "intermediate")]}
+
+    def set_level(self, level: str) -> None:
+        """Choose the level of play; its rules override the defaults from then on."""
+        self.locals["level"] = level
+        self.rules = self._level_rules()
+        self.locals["nastiness"] = self.data["rules"]["levels"][level].get(
+            "nastiness_start", self.data["rules"]["nastiness_start"])
 
     def _obligation(self, principal: BoPPrincipal, country: BoPCountry) -> float:
         """Crawford's treaty obligation of ``principal`` toward ``country``."""
@@ -232,24 +259,58 @@ class Bop:
         self._computer_move()
 
     def _computer_move(self) -> None:
-        """The computer arms rebels where the player is winning, else matches the player's aid."""
+        """The computer's own policy, after Crawford's CompuAI.
+
+        For each minor and policy type it proposes the level the country needs,
+        scaled by how friendly or hostile it is and capped by the type's budget. A
+        raise is then stepped down while it would matter more to the player than to
+        the computer, so it does not start fights it expects to lose. The largest
+        changes are made, up to ``computer_moves`` a year.
+        """
         player, computer = self.player, self.computer
-
-        def open_to(ptype: str, country: BoPCountry) -> bool:
-            return self.can_adjust(computer.label, country.label, ptype, 1)
-
-        leaning_away = [c for c in self.minors
-                        if c.alignment * player.side > 0 and open_to("arms_to_insurgents", c)]
-        outbid = [c for c in self.minors if open_to("economic_aid", c)
-                  and self.policy(player.label, c.label, "economic_aid").level
-                  > self.policy(computer.label, c.label, "economic_aid").level]
-        ptype, choices = ("arms_to_insurgents", leaning_away) if leaning_away else ("economic_aid", outbid)
-        if choices:
-            target = max(choices, key=lambda c: c.importance)
-            policy = self.policy(computer.label, target.label, ptype)
-            policy.pending = policy.level + 1
-            self._headline("rival_move", sponsor_short=computer.short, policy=self._title(ptype),
-                           target=target.name, level=self._level_name(ptype, policy.pending))
+        proposals = []
+        for ptype, spec in self.data["policies"].items():
+            held = {c.label: self.policy(computer.label, c.label, ptype).level for c in self.minors}
+            for country in self.minors:
+                lean = country.alignment * computer.side
+                friendliness = max(0.0, 2 * lean + self._obligation(computer, country) / 128)
+                hostility = max(0.0, -2 * lean) * (1 + self.nastiness / 128)
+                wanted = rules.need(spec["computer_need"], friendliness=friendliness,
+                                    hostility=hostility, stability=country.stability,
+                                    insurgency=country.insurgency, importance=country.importance,
+                                    rules=self.rules)
+                room = self.rules["budgets"][ptype] - (sum(held.values()) - held[country.label])
+                level = held[country.label]
+                target = int(rules.clamp(round(wanted), 0, min(len(spec["levels"]) - 1, room)))
+                if spec.get("computer_keeps"):
+                    target = max(target, level)
+                while target > level and (
+                        self._weighed(country, ptype, target - level, player, HONEST)
+                        > self._weighed(country, ptype, target - level, computer, HONEST)
+                        + self.rules["restraint_slack"]
+                        * self._rand("restraint", self.year, ptype, country.label)):
+                    target -= 1
+                if target != level:
+                    proposals.append((abs(target - level) * country.importance, ptype, country, target))
+        proposals.sort(key=lambda p: (-p[0], p[1], p[2].label))
+        # Spend each budget as moves are chosen, so that raises together stay within it.
+        totals = {ptype: sum(self.policy(computer.label, c.label, ptype).level for c in self.minors)
+                  for ptype in self.data["policies"]}
+        chosen = []
+        for _, ptype, country, target in proposals:
+            if len(chosen) == self.rules["computer_moves"]:
+                break
+            level = self.policy(computer.label, country.label, ptype).level
+            if totals[ptype] + target - level > self.rules["budgets"][ptype] and target > level:
+                continue
+            totals[ptype] += target - level
+            chosen.append((ptype, country, target))
+        for ptype, country, target in chosen:
+            policy = self.policy(computer.label, country.label, ptype)
+            policy.pending = target
+            self._headline("rival_move" if target > policy.level else "rival_cut",
+                           sponsor_short=computer.short, policy=self._title(ptype),
+                           target=country.name, level=self._level_name(ptype, target))
 
     def can_question(self, sponsor: str, target: str, ptype: str) -> bool:
         policy = self.policy(sponsor, target, ptype)
@@ -405,6 +466,19 @@ class Bop:
         return words[rules.grade(abs(crisis["stakes"][label] + error), self.rules["interest_step"],
                                  len(words))]
 
+    def advice(self, key: str) -> str:
+        """What advisor ``key`` says about the open crisis, read through that advisor's bias."""
+        crisis, data = self.crisis, self.data["advisors"]
+        if crisis["status"] != "open":
+            return ""
+        country, ptype = self.country(crisis["target"]), crisis["policy_type"]
+        delta = crisis["change"][1] - crisis["change"][0]
+        bias = data["advisors"][key]["bias"]
+        advantage = (self._weighed(country, ptype, delta, self.player, bias)
+                     - self._weighed(country, ptype, delta, self.computer, bias))
+        advantage += (2 * self._rand(crisis["id"], "advisor", key) - 1) * self.rules["advisor_noise"]
+        return data["lines"][rules.advice(advantage, self.rules["advice_step"], len(data["lines"]))]
+
     @property
     def war_text(self) -> str:
         """How the war began: a standoff nobody broke, or an accident nobody chose."""
@@ -517,8 +591,8 @@ def contribute_bop(*, caller: TraversableNode, **_kw: object) -> dict[str, Bop]:
 
 
 def get_authorities() -> list[BehaviorRegistry]:
-    """Scope this world's handlers to its own stories."""
-    return [bop_dispatch]
+    """This world's handlers, plus speaker naming and portraits for the advisors' lines."""
+    return [bop_dispatch, naming_dispatch, portrait_dispatch]
 
 
 def get_story_codecs() -> dict[str, BopCodec]:

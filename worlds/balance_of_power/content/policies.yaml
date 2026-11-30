@@ -1,7 +1,8 @@
 # One entry per policy type. Each sponsor holds one policy of each type toward
 # each minor, starting at `initial`. `effects` apply per level per turn once a
 # policy is settled; `alignment` moves toward the sponsor. `hurt_weight` is how
-# much a rival minds each level of change.
+# much a rival minds each level of change. `computer_need` names the rule the
+# computer uses to decide how much of this policy a country should get.
 economic_aid:
   title: economic aid
   levels: [none, token, modest, substantial, major, massive]
@@ -9,6 +10,7 @@ economic_aid:
     ussr: {nicaragua: 2, angola: 2, poland: 3}
     usa: {philippines: 2}
   hurt_weight: 1.0
+  computer_need: support
   effects:
     stability: 0.3
     alignment: 0.04
@@ -20,6 +22,7 @@ arms_to_insurgents:
     ussr: {philippines: 1}
     usa: {nicaragua: 1, angola: 1}
   hurt_weight: 1.5
+  computer_need: subvert
   effects:
     insurgency: 0.4
     stability: -0.2
@@ -33,5 +36,7 @@ treaty:
     usa: {poland: 1, philippines: 4}
     ussr: {nicaragua: 2, angola: 3, poland: 5, philippines: 1}
   hurt_weight: 0.6
+  computer_need: ally
+  computer_keeps: true    # the computer never lowers its own treaties (Crawford)
   effects:
     alignment: 0.01

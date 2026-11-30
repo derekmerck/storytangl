@@ -17,7 +17,7 @@ import yaml
 from tangl.loaders.codec import DecodeResult, EncodeResult, SourceRef
 from tangl.loaders.bundle import WorldBundle
 
-DATA_FILES = ("nations", "policies", "crisis", "news", "rules", "replies")
+DATA_FILES = ("nations", "policies", "crisis", "news", "rules", "replies", "advisors")
 #: Names the generated expressions may read: the facade and its arguments' literals.
 DECLARED_NAMES = {"bop"}
 
@@ -41,8 +41,20 @@ def lower(content: Path) -> dict[str, Any]:
         **{label: {"kind": "balance_of_power.domain.BoPCountry", **spec}
            for label, spec in nations["minors"].items()},
     }
+    advisors = data["advisors"]["advisors"]
+    story["actors"].update({
+        f"advisor_{key}": {"kind": "balance_of_power.domain.Advisor", "name": spec["title"],
+                           "portraits": {"default_look": "desk",
+                                         "looks": {"desk": {"base": spec["portrait"]}}}}
+        for key, spec in advisors.items()})
+    crisis = story["scenes"]["crisis"]
+    crisis["roles"] = {f"advisor_{key}": {"actor_ref": f"advisor_{key}"} for key in advisors}
+    crisis["blocks"]["stand"]["prose"] += [
+        {"dialog_class": f"advisor_{key}", "template": f"{{{{ bop.advice({key!r}) }}}}"}
+        for key in advisors]
     world = story["scenes"]["world"]
-    world["roles"] = {label: {"actor_ref": label} for label in story["actors"]}
+    world["roles"] = {label: {"actor_ref": label} for label in story["actors"]
+                      if label in nations["principals"] or label in nations["minors"]}
     world["templates"] = {
         f"{sponsor}_{ptype}_{target}": {
             "kind": "balance_of_power.domain.BoPPolicy", "label": f"{sponsor}_{ptype}_{target}",

@@ -20,6 +20,12 @@ scenes:
         actions:
           - text: Take the oath of office
             successor: hub
+          - text: Take the oath of office as a beginner (faithful advisors)
+            successor: hub
+            effects: ["bop.set_level('beginner')"]
+          - text: Take the oath of office as an expert (advisors you cannot trust)
+            successor: hub
+            effects: ["bop.set_level('expert')"]
 
       hub:
         content: |
@@ -80,19 +86,23 @@ scenes:
     title: Crisis
     blocks:
       stand:
-        content: |
-          **Crisis over {{ bop.crisis_target.name }}: {{ bop.rung.name }}.**
+        # The codec appends one dialog unit per advisor, each line spoken by that
+        # advisor's actor with Crawford's portrait.
+        kind: tangl.prose.naming.ProseBlock
+        prose:
+          - template: |
+              **Crisis over {{ bop.crisis_target.name }}: {{ bop.rung.name }}.**
 
-          {% for line in bop.crisis.log %}
-          - {{ line }}
-          {% endfor %}
+              {% for line in bop.crisis.log %}
+              - {{ line }}
+              {% endfor %}
 
-          {{ bop.rung_text }}
-          {% if not bop.outcome %}
+              {{ bop.rung_text }}
+              {% if not bop.outcome %}
 
-          Prestige at risk: {{ bop.prestige_at_risk }}. Your advisors rate American interest
-          {{ bop.interest('usa') }}, Soviet interest {{ bop.interest('ussr') }}.
-          {% endif %}
+              Prestige at risk: {{ bop.prestige_at_risk }}. Your advisors rate American interest
+              {{ bop.interest('usa') }}, Soviet interest {{ bop.interest('ussr') }}.
+              {% endif %}
         continues:
           - {successor: over, trigger: last, conditions: ["bop.outcome in ('prevailed', 'backed_down')"]}
           - {successor: war, trigger: last, conditions: ["bop.outcome == 'war'"]}

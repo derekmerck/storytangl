@@ -125,6 +125,9 @@ class MuBlockHandler(ABC):
                     raise ValueError("An explicit micro-block template requires a phase context")
                 session = TextRenderSession(ctx=ctx)
                 content = session.environment.from_string(authored.template).render(ns or {})
+                if not content.strip():
+                    # A template that renders nothing says nothing: no empty utterance.
+                    continue
             elif isinstance(authored.text, str):
                 content = authored.text
             elif parts_resolver is not None:

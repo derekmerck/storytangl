@@ -6,7 +6,7 @@ from uuid import UUID
 import pytest
 
 from tangl.core import Selector
-from tangl.journal.fragments import ChoiceFragment
+from tangl.journal.fragments import ChoiceFragment, ContentFragment
 from tangl.persistence import PersistenceManagerFactory
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.service import ServiceManager, world_registry
@@ -173,7 +173,7 @@ QUEUE = ["Take the oath of office", *["Raise economic aid to Nicaragua"] * 2,
 
 def test_a_queued_incident_waits_until_the_entered_one_ends(tmp_path, monkeypatch):
     game = Game(tmp_path, monkeypatch).play(*QUEUE, "Back down")
-    text = " ".join(getattr(f, "content", None) or "" for f in game.envelope.fragments)
+    text = _texts(game)
     assert "The crisis over Nicaragua" in text and "Poland" not in text
     game.play("Return to the briefing", "Receive the Soviet ambassador about Poland")
     with game.ledger() as session:
@@ -195,20 +195,21 @@ def test_war_ends_the_game_even_with_incidents_queued(tmp_path, monkeypatch):
         assert statuses == ["war", "open"]
 
 
-QUESTION = "Question Moscow's arms to insurgents to the Philippines"
+QUESTION = "Question Moscow's economic aid to Poland"
 
 
 def test_questioning_a_soviet_move_reverses_the_roles(tmp_path, monkeypatch):
     game = Game(tmp_path, monkeypatch).play("Take the oath of office", "End the year", QUESTION)
-    text = " ".join(getattr(f, "content", None) or "" for f in game.envelope.fragments)
-    assert "Moscow blinks and withdraws its increase in arms to insurgents to the Philippines" in text
+    assert "categorically refuses" in _texts(game)
+    game.play("Back down")
+    assert "Moscow's increase in economic aid to Poland stands" in _texts(game)
     with game.ledger() as session:
         bop = _bop(session.ledger)
         (incident,) = bop.locals["incidents"]
         assert (incident["challenger"], incident["respondent"]) == ("usa", "ussr")
-        assert incident["change"] == [1, 2] and incident["status"] == "prevailed"
-        policy = bop.policy("ussr", "philippines", "arms_to_insurgents")
-        assert (policy.level, policy.pending) == (1, None)
+        assert incident["status"] == "backed_down"
+        policy = bop.policy("ussr", "poland", "economic_aid")
+        assert (policy.level, policy.pending) == (incident["change"][1], None)
 
 
 def test_two_incidents_share_one_scene_with_their_own_roles(tmp_path, monkeypatch):
@@ -263,20 +264,20 @@ def test_the_ladder_is_as_tall_as_the_content_makes_it(tmp_path, monkeypatch):
 
 
 def test_each_side_weighs_its_own_stake_against_the_other(tmp_path, monkeypatch):
-    """Moscow defends its Philippine arms by what they are worth to Moscow, against Washington's stake."""
+    """Moscow defends its Polish aid by what it is worth to Moscow, against Washington's stake."""
+    monkeypatch.syspath_prepend(str(WORLDS / "balance_of_power"))
     from balance_of_power import rules
 
     game = Game(tmp_path, monkeypatch).play("Take the oath of office", "End the year", QUESTION)
     with game.ledger() as session:
         bop = _bop(session.ledger)
         incident = bop.locals["incidents"][0]
-        stakes, top = incident["stakes"], bop.top_rung
-        # The Philippines lie in the American sphere under an American defense treaty.
-        assert stakes["usa"] > stakes["ussr"]
-        nerve = bop._nerve(bop.computer)
-        assert rules.decision_margin(stakes["ussr"], stakes["usa"], top, top, nerve, 0, bop.rules) < 0
-        assert rules.decision_margin(stakes["usa"], stakes["ussr"], top, top, nerve, 0, bop.rules) > 0
-        assert incident["status"] == "prevailed" and incident["rung"] == top
+        stakes, top, nerve = incident["stakes"], bop.top_rung, bop._nerve(bop.computer)
+        # Poland is in the Soviet sphere under a Soviet nuclear treaty.
+        assert stakes["ussr"] > stakes["usa"]
+        assert rules.decision_margin(stakes["ussr"], stakes["usa"], top, top, nerve, 0, bop.rules) > 0
+        assert rules.decision_margin(stakes["usa"], stakes["ussr"], top, top, nerve, 0, bop.rules) < 0
+        assert incident["status"] == "open" and incident["rung"] == top - 1
 
 
 def _copy_world(tmp_path: Path) -> Path:
@@ -308,7 +309,9 @@ def test_the_codec_refuses_a_gap_in_the_ladder(tmp_path, monkeypatch):
 
 
 def _texts(game):
-    return " ".join(getattr(f, "content", None) or "" for f in game.envelope.fragments)
+    # Media fragments are content fragments too, carrying a resource rather than text.
+    return " ".join(f.content for f in game.envelope.fragments
+                    if isinstance(f, ContentFragment) and isinstance(f.content, str))
 
 
 def test_moscow_speaks_from_crawfords_reply_grammar(tmp_path, monkeypatch):
@@ -387,3 +390,58 @@ def test_objections_weigh_one_treaty_snapshot(tmp_path, monkeypatch):
             return _bop(session.ledger).locals["incidents"][0]["stakes"]
 
     assert stakes("aid_first") == stakes("treaty_first")
+
+
+def test_advisors_speak_their_own_lines_beside_their_own_faces(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play(
+        "Take the oath of office", "Raise economic aid to Poland", "End the year",
+        "Receive the Soviet ambassador about Poland")
+    fragments = game.envelope.fragments
+    lines = {f.speaker_id: f.content for f in fragments if type(f).__name__ == "AttributedFragment"}
+    faces = {str(f.speaker_id): f.content.label if hasattr(f.content, "label") else f.content
+             for f in fragments if getattr(f, "media_role", None) == "dialog_im"}
+    assert len(lines) == 4 and set(lines) == set(faces), "each line pairs with its speaker's face"
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        catalog = bop.data["advisors"]
+        assert set(lines.values()) <= set(catalog["lines"])
+        assert len(set(lines.values())) > 1, "the biases should disagree over Poland"
+        assert sorted(bop.advice(key) for key in catalog["advisors"]) == sorted(lines.values())
+
+
+def test_advisors_fall_silent_once_the_crisis_ends(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play(*OPEN_CRISIS, "Back down")
+    assert not [f for f in game.envelope.fragments if type(f).__name__ == "AttributedFragment"]
+
+
+def test_the_level_of_play_changes_the_rules(tmp_path, monkeypatch):
+    game = Game(tmp_path, monkeypatch).play(
+        "Take the oath of office as an expert (advisors you cannot trust)")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        assert bop.locals["level"] == "expert" and bop.nastiness == 32
+        assert bop.rules["advisor_noise"] > 0 and bop.rules["computer_moves"] == 4
+        bop.set_level("beginner")
+        assert bop.rules["computer_moves"] == 2, "the same facade sees the new level"
+
+
+def test_the_computer_keeps_to_its_budgets_and_treaties(tmp_path, monkeypatch):
+    year = ["End the year", "Return to the Situation Room"]
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office", *year * 7)
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        start = bop.data["policies"]["treaty"]["initial"]["ussr"]
+        for ptype, budget in bop.rules["budgets"].items():
+            assert sum(bop.policy("ussr", c.label, ptype).level for c in bop.minors) <= budget
+        for country, level in start.items():
+            assert bop.policy("ussr", country, "treaty").level >= level
+
+
+def test_the_advisor_portraits_match_their_manifest():
+    import hashlib, json
+
+    media = WORLDS / "balance_of_power" / "media"
+    manifest = json.loads((media / "manifest.json").read_text())
+    for asset in manifest["assets"].values():
+        data = (media / "images" / asset["file"]).read_bytes()
+        assert hashlib.sha256(data).hexdigest() == asset["sha256"]

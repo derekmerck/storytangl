@@ -14,26 +14,30 @@ def clamp(value: float, low: float, high: float) -> float:
     return float(max(low, min(high, value)))
 
 
-def hurt(delta: int, hurt_weight: float, importance: float, alignment: float, side: int) -> float:
-    """How much a policy change pains the rival on ``side`` (+1 American, -1 Soviet).
+def stake_factors(alignment: float, sphere: float, obligation: float, nerve_: float, side: int,
+                  rules: Rules) -> dict[str, float]:
+    """The factors that make a change matter to the side it is weighed for (Crawford's GImpt).
 
-    A rival minds half as much about a minor already leaning away from it, and
-    more the further the minor sits inside its own camp.
+    A side minds half as much about a minor leaning away from it, more the further
+    the minor sits in its own camp (affinity) or sphere of influence, more with
+    its treaty obligation, and more with its own nerve.
     """
-    in_rival_camp = max(0.0, alignment * side)
-    return abs(delta) * hurt_weight * importance * (0.5 + in_rival_camp)
+    return {"affinity": 0.5 + max(0.0, alignment * side),
+            "sphere": 1 + rules["sphere_weight"] * max(0.0, sphere * side),
+            "treaty": 1 + obligation / rules["obligation_scale"],
+            "nerve": nerve_}
 
 
-def outrage(hurt_felt: float, sphere: float, obligation: float, side: int,
-            rules: Rules) -> float:
-    """What a change is worth to the side it is weighed for (Crawford's Outrage).
+def weigh(magnitude: float, factors: Mapping[str, float], bias: Mapping[str, float]) -> float:
+    """A stake: the change's magnitude times its factors, each raised to the weigher's bias.
 
-    The plain hurt grows when the country lies in that side's sphere of influence
-    and with the treaty obligation that side has toward it.
+    An empty bias is the honest reckoning; an advisor's bias inflates one factor
+    and discounts another.
     """
-    in_sphere = max(0.0, sphere * side)
-    return (hurt_felt * (1 + rules["sphere_weight"] * in_sphere)
-            * (1 + obligation / rules["obligation_scale"]))
+    product = magnitude
+    for name, value in factors.items():
+        product *= value ** bias.get(name, 1.0)
+    return product
 
 
 def nerve(adventurousness: float, nastiness: float) -> float:
@@ -96,3 +100,28 @@ def turn_drift(policies: list[tuple[int, int, Mapping[str, float]]]) -> dict[str
 def insurgency_pressure(insurgency: float, stability: float, rules: Rules) -> tuple[float, float]:
     """Stable governments wear insurgencies down; insurgencies wear governments down."""
     return -rules["insurgency_damping"] * stability, -rules["insurgency_drag"] * insurgency
+
+
+def need(rule: str, *, friendliness: float, hostility: float, stability: float,
+         insurgency: float, importance: float, rules: Rules) -> float:
+    """The level of a policy the computer thinks a country should get (Crawford's CompuAI).
+
+    ``support`` gives friends a base of aid, more where their stability is short;
+    ``subvert`` arms the rebels
+    of a country leaning toward the player, more where they are already strong;
+    ``ally`` offers treaties to friends in proportion to their importance.
+    """
+    if rule == "support":
+        shortfall = max(0.0, rules["support_stability"] - stability) / rules["support_step"]
+        return friendliness * (rules["support_base"] + shortfall)
+    if rule == "subvert":
+        return (hostility * rules["subvert_scale"]
+                * (1 + insurgency / rules["subvert_insurgency"]))
+    if rule == "ally":
+        return friendliness * importance / rules["ally_step"]
+    raise ValueError(f"unknown computer need {rule!r}")
+
+
+def advice(advantage: float, step: float, lines: int) -> int:
+    """Which of an advisor's graded lines fits Washington's advantage, worst first."""
+    return int(clamp(advantage // step + lines // 2, 0, lines - 1))

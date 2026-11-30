@@ -181,7 +181,9 @@ def test_upper_first_is_shared_by_ordinary_and_explicit_mu_block_templates(
     template = "{{ phrase | upper_first }}"
     session = TextRenderSession(ctx=ctx)
     assert session.render(template, preserve_whitespace=True) == expected
-    assert DialogHandler.render([MuBlock(template=template)], ctx=ctx, ns=ns)[0].content == expected
+    rendered = DialogHandler.render([MuBlock(template=template)], ctx=ctx, ns=ns)
+    # A template unit that renders blank emits no fragment rather than an empty utterance.
+    assert [f.content for f in rendered] == ([expected] if expected.strip() else [])
     assert session.render("{{ phrase }}", preserve_whitespace=True) == text
 
 

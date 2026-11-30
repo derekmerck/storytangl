@@ -1,0 +1,7 @@
+# Adjudicated: see media/AGENTS.md in this directory.
+#
+# Four 64x64 advisor portraits, 1-bit art from Crawford's Balance of Power: The
+# 1990 Edition (MIT), under 1 KB each. Too small to be worth Git LFS, and kept as
+# ordinary git blobs so a checkout without LFS still has them. `-export-ignore`
+# is unset explicitly so they survive `git archive`, as in red_paperclip.
+*.png -filter -diff -merge -text -export-ignore
