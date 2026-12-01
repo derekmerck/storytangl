@@ -936,6 +936,7 @@ Key correspondences:
 | **Chatman** {cite}`chatman_story_1978` | Kernels vs. satellites | Required vs. optional dependency edges |
 | **Barthes** {cite}`barthes_introduction_1975` | Nuclei vs. catalyzers | Planning-phase offers (critical) vs. provisioning backfill (optional) |
 | **Propp** {cite}`propp_morphology_1968` | Morphological functions | What an occurrence does in this walk, judged by its antecedents and consequences; a re-entrant subgraph template is one way to produce one |
+| **Polti** {cite}`polti_thirty-six_1916` | Dramatic situations | A parameterized episode whose roles are bound to each other (this pursuer threatens this petitioner), offered wherever a viable cast exists |
 | **Aarseth** {cite}`aarseth_cybertext_1997` | Scriptons / textons | Journal output / graph + ledger |
 | **Short** {cite}`short_beyond_2016,short_storylets_2019` | Storylets + QBN | Offer system with dependency preconditions |
 
