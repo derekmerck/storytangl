@@ -90,3 +90,19 @@ The routing rule and visuals are client policy.
 - Confirming a choice sends its server-issued `edge_id`. StoryTangl resolves
   it and returns the next journal fragments.
 - The service host, port, and demo world ID are at the top of `main.lua`.
+
+## Music (research)
+
+TanglBit doesn't play music yet. The plan in
+[#770](https://github.com/derekmerck/storytangl/issues/770) is score first: a
+world's theme is a small MIDI file, and the Playdate plays it on its built-in
+synth, so tempo, key, and individual voices can change at runtime.
+[`notes/crossroads_theme.mid`](notes/crossroads_theme.mid) is a draft 16-bar
+theme for Crossroads Inn. It has four chip voices: two pulse waves, a triangle,
+and noise drums on MIDI channel 10. The score is written in
+[`notes/crossroads_theme.py`](notes/crossroads_theme.py). Run that script from
+the repository root to rewrite the MIDI file and render a WAV preview into
+`tmp/tanglbit-theme/`. It needs numpy.
+
+Playing it in TanglBit is a later step. The client would read the envelope's
+`presentation.music`, fetch the file, and give each track a synth instrument.
