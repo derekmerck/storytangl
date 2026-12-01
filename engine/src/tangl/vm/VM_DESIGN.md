@@ -668,6 +668,32 @@ construct Frames directly.
   and is how a fresh story enters its initial cursor. Service exposes jump as
   `story.jump`, a client operation, and the CLI dev command `goto_node` calls it.
 
+**A step that fails is not recovered.** There are three kinds of failure, and only the
+first two are expected:
+
+- *Refused before the frame:* an off-cursor edge, an automatic continuation, or an
+  unknown edge or jump target. Nothing has changed yet.
+- *Refused at VALIDATE:* an unavailable choice. Effects have not run, but provisioning
+  may already have added shape for the destination, such as a lazily materialized block.
+  That residue is intended: shape changes belong to provisioning and stay repeatable.
+  `test_refused_lazy_entry_roundtrips_before_replay` pins it.
+- *Raised mid-frame:* an effect, handler or render that throws, the depth limit, or a
+  handler meeting input it cannot handle (for example, a reusable page entered without
+  the payload it expects). This is an engine or content bug, not an outcome to recover
+  from cleanly. The ledger does not commit the step: there is no settled step record, no
+  cursor move, and no counter change. A failed frame is not an untouched stream, though.
+  The frame writes into the ledger's output stream as it goes, so hops that completed
+  before the failure leave unsettled `StepRecord`s and their journal fragments. The graph
+  also keeps whatever the partial frame mutated, and there is no transaction to roll back.
+  What survives depends on storage. The Service writes a session back only when the call
+  succeeds, so serialized storage (JSON and the like) drops the failed step entirely.
+  Native in-memory storage hands out the live ledger, so the partial records and graph
+  mutations stay. A jump's own forced bookkeeping is the one exception kept tidy: it is
+  written only after entry succeeds. To resume cleanly, reload a serialized copy. Rolling
+  back to the current step does not help: the failed frame left `cursor_steps` where it
+  was, so `rollback_to_step` sees nothing to do. Only a rollback to an *earlier* settled
+  step rebuilds the graph and truncates the leftovers, at the cost of that step.
+
 **Event sourcing via OrderedRegistry.** Ledger's output accumulates in a single
 `OrderedRegistry` across all frames. Replay slices this registry by step range and
 re-executes fragments to reconstruct any point-in-time state.
