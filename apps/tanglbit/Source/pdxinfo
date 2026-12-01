@@ -1,0 +1,5 @@
+name=TanglBit
+description=StoryTangl client for Playdate
+bundleID=org.storytangl.tanglbit
+version=0.1.0
+buildNumber=1

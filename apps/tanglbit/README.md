@@ -1,0 +1,92 @@
+# TanglBit
+
+TanglBit is a Lua client for StoryTangl on Playdate. A 400 × 240, one-bit
+display and a handful of controls make it a good test of what a reader needs
+to understand a scene and make a choice.
+
+The first playable demo runs **Crossroads Inn (Sponsor First)** through the
+existing StoryTangl HTTP service. The service runs the story and returns its
+journal. TanglBit lays out the prose and choices for the handheld and sends
+back the selected action. The same world can be played through another
+StoryTangl client, with the same choices and consequences.
+
+The original mockups sketch two uses for this interface. The
+[illustrated gamebook](notes/playdate-crossroad-mock.svg) pairs prose with a
+short choice list. The [geopolitical simulation](notes/playdate-bop-mock.svg)
+pairs a map and state indicators with reports and decisions. A self-contained
+game is a possible follow-up once the
+[portable story appliance](https://github.com/derekmerck/storytangl/issues/468)
+can provide a local backend. [TanglBit tracking issue #768](https://github.com/derekmerck/storytangl/issues/768)
+
+## Run in the Simulator
+
+Install the [Playdate SDK from Panic](https://play.date/dev/). TanglBit was
+built and tested with **SDK 3.1.2**. It includes the Simulator and the `pdc`
+compiler. Run `pdc --version` to check your installation.
+[Playdate Lua reference for 3.1.2](https://sdk.play.date/3.1.2/)
+
+Start StoryTangl from the same checkout as the client so it serves the
+bundled Crossroads Inn world and matching REST routes. With an installed Poetry
+environment in that checkout, use `poetry run python` in place of `python`.
+
+```sh
+PYTHONPATH=engine/src:apps/server/src python -m uvicorn tangl.rest.app:app --host 127.0.0.1 --port 8000
+```
+
+For the separate checkout at `tmp/tanglbit-checkout`, you can use
+`../../.venv/bin/python` to share the original repository's environment.
+Warnings about missing docs or web assets are expected in a fresh checkout.
+Text-only worlds can omit the media directory. Wait for Uvicorn to report
+that it is running on `http://127.0.0.1:8000`. Leave that terminal
+open. From a second terminal, check readiness with:
+
+```sh
+curl -fsS --max-time 3 http://127.0.0.1:8000/api/v2/system/info
+```
+
+Once that returns JSON, run these commands from the same TanglBit checkout.
+Adjust the Simulator path if installed elsewhere.
+
+```sh
+mkdir -p build
+pdc apps/tanglbit/Source build/TanglBit.pdx
+open -a "$HOME/Developer/PlaydateSDK/bin/Playdate Simulator.app" build/TanglBit.pdx
+```
+
+Press **A** on the title screen and allow the connection if prompted. The game
+creates its own player for this launch and opens at the inn's hearth. Try
+**Walk to the table**, then **Ask Aria about the northern road**, then
+**Leave with the news**. **B** returns to the title screen during play.
+On the title screen, **B** still checks the engine version.
+
+<img src="notes/crossroads-on-sim.png" alt="Crossroads Inn running in the Playdate Simulator, with Return to the hearth highlighted" width="320">
+
+## Reading and choosing
+
+**Up/Down** and the **crank** follow the same order. Down scrolls prose to the
+end. The next Down highlights the first choice, and further Down inputs move
+through the choices and keep the highlight in view. Up reverses that sequence.
+If the whole passage fits, the first choice starts highlighted. **A** submits
+the highlighted choice. Movement alone never submits a choice.
+
+Crossroads Inn's passages are short. The demo makes the choice list two rows
+tall so that its three opening choices exercise the menu viewport. A longer
+passage will exercise the handoff between prose and choices.
+
+Pygame models prose and choices as independently scrollable regions. It routes
+wheel motion by pointer location and uses Shift with the scroll keys to target
+choices. TanglBit keeps the independent positions and instead uses reading
+order to hand focus from one region to the other. The potential shared floor
+is the distinction between reading position, choice focus, and commitment.
+The routing rule and visuals are client policy.
+
+## Read the Lua
+
+- The HTTP callbacks in `Source/main.lua` collect response chunks and decode
+  the JSON when complete. Requests start in `update()`, where Playdate can
+  pause to show the connection permission prompt.
+- `showPassage()` extracts prose and playable choices from the journal.
+  `navigate()` changes the local prose offset or choice highlight.
+- Confirming a choice sends its server-issued `edge_id`. StoryTangl resolves
+  it and returns the next journal fragments.
+- The service host, port, and demo world ID are at the top of `main.lua`.
