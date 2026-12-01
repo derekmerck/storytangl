@@ -762,22 +762,19 @@ class PygameSessionBridge:
         return blocks
 
     def _flatten(self, fragments: list[BaseFragment]) -> list[BaseFragment]:
-        """Flatten grouping fragments, keeping the ones that are not decoration.
+        """Drop group overlays, keeping only the ones the player acts against.
 
-        A ``zone`` is a container the player acts against -- a ``pieces`` choice
-        names one in its constraints -- so it survives flattening. Every other
-        grouping is presentational and its members stand on their own.
+        A group is a relational overlay: it names peer fragments by
+        ``member_ids``, and those members already travel in the stream, so
+        nothing is nested inside it. A ``zone`` is a container the player acts
+        against -- a ``pieces`` choice names one in its constraints -- so it is
+        kept. Every other overlay (a beat, a piece's media) is skipped here.
         """
 
-        flat: list[BaseFragment] = []
-        for fragment in fragments:
-            if isinstance(fragment, GroupFragment):
-                if fragment.group_type == "zone":
-                    flat.append(fragment)
-                flat.extend(self._flatten(list(fragment.content or [])))
-                continue
-            flat.append(fragment)
-        return flat
+        return [
+            fragment for fragment in fragments
+            if not isinstance(fragment, GroupFragment) or fragment.group_type == "zone"
+        ]
 
     @staticmethod
     def _label(fragment: BaseFragment) -> str | None:

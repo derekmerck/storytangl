@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tangl.journal.fragments import MediaFragment
+from tangl.journal.fragments import GroupFragment, MediaFragment
 from tangl.pygame_client.bridge import PygameSessionBridge
 
 
@@ -146,3 +146,37 @@ def test_a_world_without_a_map_publishes_no_plate(
     bridge.start(repartee_world)
 
     assert bridge.map_plate() is None
+
+
+def test_beat_overlay_from_a_composed_world_reads_as_one_turn(
+    bridge: PygameSessionBridge,
+) -> None:
+    """A beat overlay names its peers by id; it must not become stream content.
+
+    Fogbound has no pygame client of its own. It is used here because it is the
+    reference producer of a beat overlay, and a group must mean the same thing
+    to every client.
+    """
+
+    opening = bridge.start("composed_beat_demo")
+    choice = next(
+        choice
+        for turn in bridge.build_turns(list(opening.fragments))
+        for choice in turn.choices
+        if "muddy" in choice.text
+    )
+    envelope = bridge.choose(choice.edge_id, choice.payload)
+    fragments = list(envelope.fragments)
+    assert any(
+        isinstance(fragment, GroupFragment) and fragment.group_type == "beat"
+        for fragment in fragments
+    )
+
+    turns = bridge.build_turns(fragments)
+    passages = bridge.build_passages(fragments)
+
+    assert [turn.step for turn in turns] == [2]
+    (turn,) = turns
+    assert len(turn.lines) == 1 and "trail of riverbank" in turn.lines[0].text
+    assert [choice.text for choice in turn.choices] == ["Hand over the manifest"]
+    assert [[passage.step for passage in block] for block in passages] == [[2]]
