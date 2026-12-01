@@ -960,3 +960,22 @@ def test_budgets_limit_what_moscow_proposes_not_what_it_inherits(tmp_path, monke
                        if p.sponsor_label == "ussr" and p.policy_type == "military_aid")
         bop.close_year()
         assert held() > budget                     # and kept
+
+
+def test_a_coup_sends_the_losers_troops_and_aid_home(tmp_path, monkeypatch):
+    """Within their caps when the year closes, cut back once the government falls: the
+    loser's treaty ends, so its troops go, and the new lean refuses its aid."""
+    game = Game(tmp_path, monkeypatch).play("Take the oath of office")
+    with game.ledger() as session:
+        bop = _bop(session.ledger)
+        angola = bop.country("angola")
+        bop.policy("ussr", "angola", "intervention_government").level = 1   # bases carry it
+        assert bop.policy("ussr", "angola", "military_aid").level == 3      # its lean allows 3
+        bop.policy("usa", "angola", "destabilization").level = 5
+        angola.stability = 2.0
+        bop.close_year()
+        assert angola.history[-1] == {"year": 1989, "event": "coup", "toward": "usa"}
+        assert bop.policy("ussr", "angola", "intervention_government").level == 0
+        assert bop.policy("ussr", "angola", "military_aid").level == 0
+        assert "Moscow withdraws troops from Angola: none." in bop.report
+        assert "Moscow scales back military aid to Angola: none." in bop.report
