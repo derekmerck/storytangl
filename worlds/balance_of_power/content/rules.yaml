@@ -39,10 +39,13 @@ advisor_noise: 0.0        # how far an advisor's reading can wander; set by the 
 # The computer's own policy, after Crawford's CompuAI: a need per policy type,
 # scaled by how friendly or hostile the computer is toward the country, capped
 # by a budget of total levels, then stepped down while it would provoke the
-# player more than it is worth to the computer.
+# player more than it is worth to the computer. A budget limits what the computer
+# proposes, not what it holds: a revolution can hand it commitments above budget
+# (arms turned into military aid), which it keeps, proposing no more raises of
+# that type until it is back under.
 computer_moves: 3         # most policy changes the computer makes in a year
 budgets: {economic_aid: 10, arms_to_insurgents: 6, treaty: 14, destabilization: 4, pressure: 5,
-          intervention_government: 6, intervention_rebels: 4}
+          intervention_government: 6, intervention_rebels: 4, military_aid: 8}
 support_base: 1.5         # aid a friend gets before any shortfall
 support_stability: 6.0    # aid tops up friends' stability toward this
 support_step: 1.5         # stability shortfall per level of aid
@@ -52,6 +55,7 @@ ally_step: 1.2            # importance per treaty level offered to a friend
 restraint_slack: 2.0      # how much more the player may care before the computer holds back
 destabilize_scale: 1.5    # destabilization per point of hostility, at stability 0
 press_step: 3.0           # importance per level of pressure on a hostile country
+arm_step: 2.0             # insurgency per level of military aid to a friend
 defend_step: 1.5          # how far rebels must outgrow a friend's government per level of troops
 invade_floor: 4.0         # rebels must be this strong before the computer sends them troops
 invade_step: 2.0          # insurgency above the floor per level of troops for rebels

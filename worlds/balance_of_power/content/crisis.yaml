@@ -14,17 +14,17 @@ rungs:
   "1": {name: nuclear war, text: "The missiles fly."}
 # One line per move in a crisis, about whichever principal made it.
 log:
-  question: "{actor} questions {other}'s {policy} to {target}."
+  question: "{actor} questions {other}'s {policy} {preposition} {target}."
   escalate: "{actor} escalates to {rung}."
   back_down: "{actor} backs down."
 # What the player reads when a crisis ends, by the player's part in it.
 outcomes:
   respondent:
-    prevailed: "{other} blinks. The objection is withdrawn, and your increase in {policy} to {target} stands. Capitals around the world take note."
+    prevailed: "{other} blinks. The objection is withdrawn, and your increase in {policy} {preposition} {target} stands. Capitals around the world take note."
     backed_down: "You withdraw the increase. The crisis over {target} ends, and the world concludes that {player} can be made to yield."
   challenger:
-    prevailed: "{other} blinks and withdraws its increase in {policy} to {target}. Capitals around the world take note."
-    backed_down: "You let the matter drop. {other}'s increase in {policy} to {target} stands, and its nerve grows."
+    prevailed: "{other} blinks and withdraws its increase in {policy} {preposition} {target}. Capitals around the world take note."
+    backed_down: "You let the matter drop. {other}'s increase in {policy} {preposition} {target} stands, and its nerve grows."
 # The advisors' words for how much a side cares, mildest first (Crawford, BoP2
 # NewResrc.r STR# 641).
 # Copyright (c) 1988 Chris Crawford, MIT License; see CRAWFORD_LICENSE.txt.

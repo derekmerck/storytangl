@@ -113,7 +113,8 @@ def need(rule: str, *, friendliness: float, hostility: float, stability: float,
     ``destabilize`` works against hostile governments, harder the weaker they are;
     ``press`` leans on hostile countries in proportion to their importance;
     ``defend`` sends troops to friends whose rebels outgrow the government;
-    ``invade`` sends troops to strong rebellions in hostile countries.
+    ``invade`` sends troops to strong rebellions in hostile countries;
+    ``arm`` sends weapons to friends in proportion to the rebels they face.
     """
     if rule == "support":
         shortfall = max(0.0, rules["support_stability"] - stability) / rules["support_step"]
@@ -131,6 +132,8 @@ def need(rule: str, *, friendliness: float, hostility: float, stability: float,
         return friendliness * max(0.0, insurgency - stability) / rules["defend_step"]
     if rule == "invade":
         return hostility * max(0.0, insurgency - rules["invade_floor"]) / rules["invade_step"]
+    if rule == "arm":
+        return friendliness * insurgency / rules["arm_step"]
     raise ValueError(f"unknown computer need {rule!r}")
 
 

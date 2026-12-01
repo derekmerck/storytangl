@@ -1,8 +1,8 @@
 # Headline templates, filled with the names of the countries involved.
-settled: "{sponsor_short}'s {policy} to {target} now stands at {level}."
-challenged: "{rival_short} objects to {sponsor_short}'s {policy} to {target}. A crisis is brewing."
-rival_move: "{sponsor_short} steps up {policy} to {target}: {level}."
-rival_cut: "{sponsor_short} scales back {policy} to {target}: {level}."
+settled: "{sponsor_short} settles {policy} {preposition} {target} at {level}."
+challenged: "{rival_short} objects to {sponsor_short}'s {policy} {preposition} {target}. A crisis is brewing."
+rival_move: "{sponsor_short} steps up {policy} {preposition} {target}: {level}."
+rival_cut: "{sponsor_short} scales back {policy} {preposition} {target}: {level}."
 unrest: "Unrest spreads in {target} as the government's grip weakens."
 insurgency: "Insurgents gain ground in {target}."
 drift_up: "{target} drifts toward {side_up}."
@@ -13,4 +13,6 @@ revolution: "Rebels take power in {target}. The new government looks to {winner_
 finlandization: "{target} bows to pressure from {winner_short}."
 clash: "American and Soviet troops are fighting in {target}."
 withdrawal: "{sponsor_short} withdraws troops from {target}: {level}."
+lapsed: "The objection over {target} lapses: there is no longer anything to object to."
+held: "Nothing carries {sponsor_short}'s {policy} {preposition} {target}; it is held at {level}."
 events: {coup: "a coup", revolution: "a revolution", finlandization: "Finlandization"}

@@ -92,7 +92,7 @@ def lower(content: Path) -> dict[str, Any]:
     map_entries = navigate(blocks, story.pop("patterns"), nations, policies, player)
     question_choices = [
         {"text": f"Question {nations['principals'][computer]['short']}'s {spec['title']} "
-                 f"to {minor['name']}",
+                 f"{spec.get('preposition', 'to')} {minor['name']}",
          "successor": "crisis.stand",
          "conditions": [f"bop.can_question({computer!r}, {target!r}, {ptype!r})"],
          "effects": [f"bop.question({computer!r}, {target!r}, {ptype!r})"]}
