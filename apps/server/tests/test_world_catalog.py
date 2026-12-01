@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -70,3 +71,13 @@ def test_top_level_rest_discovered_world_authors(catalog_manager: ServiceManager
 
     assert response.status_code == 200
     assert {world["label"]: world["author"] for world in response.json()} == EXPECTED_AUTHORS
+
+
+def test_startup_logs_version_and_available_worlds(
+    catalog_manager: ServiceManager, caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"), TestClient(app) as client:
+        info = client.get("/api/v2/system/info").json()
+
+    assert f"{info['engine']} {info['version']}" in caplog.text
+    assert "available worlds (3): anonymous, collaborative, solo" in caplog.text

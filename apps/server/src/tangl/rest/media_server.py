@@ -61,11 +61,14 @@ def initialize_media_mounts(app: FastAPI, world_registry: WorldRegistry) -> None
     """Mount media directories for every openable world at startup.
 
     Each book mounts its anthology's shared media under its own world id, the
-    id its media URLs carry.
+    id its media URLs carry. The conventional media directory is optional.
     """
 
     for world_id, (bundle, _story_key) in world_registry.openable.items():
-        mount_world_media(app, world_id, bundle.media_dir)
+        media_dir = bundle.media_dir
+        if "media_dir" not in bundle.manifest.model_fields_set and not media_dir.exists():
+            continue
+        mount_world_media(app, world_id, media_dir)
 
 
 def _is_within_root(root: Path, candidate: Path) -> bool:

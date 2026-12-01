@@ -25,9 +25,10 @@ def startup_media(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         bundle = tmp_path / label
         assets = bundle / media_dir / "nested"
         assets.mkdir(parents=True)
-        (bundle / "world.yaml").write_text(
-            yaml.safe_dump({"label": label, "media_dir": media_dir}), encoding="utf-8"
-        )
+        manifest = {"label": label}
+        if media_dir != "media":
+            manifest["media_dir"] = media_dir
+        (bundle / "world.yaml").write_text(yaml.safe_dump(manifest), encoding="utf-8")
         (bundle / "script.yaml").write_text(
             "metadata:\n"
             f"  title: {label}\n"
@@ -90,6 +91,25 @@ def test_top_level_startup_serves_discovered_media_without_compiling(
                 ]
                 assert len(mounts) == 1
     compile_world.assert_not_called()
+
+
+def test_startup_warns_only_for_missing_explicit_media_directory(
+    startup_media: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    implicit = startup_media / "text_only"
+    explicit = startup_media / "missing_media"
+    for bundle, manifest in (
+        (implicit, {"label": "text_only"}),
+        (explicit, {"label": "missing_media", "media_dir": "assets"}),
+    ):
+        bundle.mkdir()
+        (bundle / "world.yaml").write_text(yaml.safe_dump(manifest), encoding="utf-8")
+
+    with TestClient(app):
+        pass
+
+    assert f"Media directory {explicit / 'assets'} does not exist" in caplog.text
+    assert str(implicit / "media") not in caplog.text
 
 
 def test_rest_story_media_url_is_fetchable_after_startup(startup_media: Path) -> None:

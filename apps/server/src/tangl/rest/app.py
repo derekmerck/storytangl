@@ -41,10 +41,12 @@ from tangl.rest.dependencies_gateway import get_service_manager
 from tangl.rest.media_mounts import mount_system_media
 from tangl.rest.media_server import initialize_media_mounts
 from tangl.service import ServiceManager
+from tangl.service.exceptions import ServiceError
 from tangl.service.response import RuntimeInfo
 from tangl.service.world_registry import WorldRegistry
 
 logger = logging.getLogger(__name__)
+startup_logger = logging.getLogger("uvicorn.error")
 
 
 def get_user_credentials(service_manager: ServiceManager) -> UUID:
@@ -73,13 +75,27 @@ def get_user_credentials(service_manager: ServiceManager) -> UUID:
 
 @asynccontextmanager
 async def _app_lifespan(_: FastAPI):
-    """Initialize credentials and discovered bundle media for the REST app."""
+    """Initialize the REST app and announce the service catalog."""
     try:
-        get_user_credentials(get_service_manager())
+        service_manager = get_service_manager()
+        get_user_credentials(service_manager)
     except Exception:
         logger.exception("Failed to initialize dev user credentials during startup")
         raise
     initialize_media_mounts(media_server, WorldRegistry())
+    try:
+        info = service_manager.get_system_info()
+        worlds = sorted(world.label for world in service_manager.list_worlds())
+        startup_logger.info(
+            "%s %s | uptime %s | available worlds (%d): %s",
+            info.engine,
+            info.version,
+            info.uptime,
+            len(worlds),
+            ", ".join(worlds) or "none",
+        )
+    except ServiceError as exc:
+        startup_logger.warning("Could not report StoryTangl startup information: %s", exc)
     yield
 
 app = FastAPI(
