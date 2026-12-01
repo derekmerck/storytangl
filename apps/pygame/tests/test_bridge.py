@@ -353,17 +353,15 @@ def test_turns_group_by_step_in_order(bridge: PygameSessionBridge) -> None:
     assert [turn.lines[0].text for turn in turns] == ["first", "second"]
 
 
-def test_group_fragments_are_flattened(bridge: PygameSessionBridge) -> None:
-    turns = bridge.build_turns(
-        [
-            GroupFragment(
-                content=[ContentFragment(content="nested", step=1)],
-                step=1,
-            )
-        ]
-    )
+def test_group_overlays_name_peers_and_add_nothing(bridge: PygameSessionBridge) -> None:
+    line = ContentFragment(content="peer", step=1)
+    stream = [line, GroupFragment(group_type="beat", content="a_beat", member_ids=[line.uid], step=1)]
 
-    assert [line.text for line in turns[0].lines] == ["nested"]
+    turns = bridge.build_turns(stream)
+
+    assert [turn.step for turn in turns] == [1]
+    assert [item.text for item in turns[0].lines] == ["peer"]
+    assert len(bridge.build_passages(stream)) == 1
 
 
 def test_blank_content_produces_no_line(bridge: PygameSessionBridge) -> None:
