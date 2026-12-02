@@ -19,6 +19,7 @@ def main(phase: str, root: Path) -> None:
 
     from tangl.rest.app import app
     from tangl.media import MediaResourceInventoryTag
+    from tangl.media.media_resource.media_resource_inv_tag import _FILE_CACHE
     from tangl.service.response import RuntimeEnvelopePayload
     from tangl.story import World
     from tangl.utils import shelved2
@@ -94,8 +95,7 @@ def main(phase: str, root: Path) -> None:
                     assert current["cursor_id"] == item["middle"]["cursor_id"]
                 inspect(client, item["headers"], label, label)
             assert shelved2.miss_count >= 2
-            assert list((root / "cache_data").glob("rits-v2*"))
-            with shelve.open(str(root / "cache_data/rits-v2"), flag="r") as cached_media:
+            with shelve.open(str(root / "cache_data" / _FILE_CACHE), flag="r") as cached_media:
                 for label in labels:
                     path = root / "worlds" / label / "media/picture.svg"
                     key = shelved2.generate_key(MediaResourceInventoryTag, path)

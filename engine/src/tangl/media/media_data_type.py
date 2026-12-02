@@ -13,6 +13,8 @@ AUDIO_MIME_TYPES: dict[str, str] = {
     "ogg": "audio/ogg",
     "flac": "audio/flac",
     "m4a": "audio/mp4",
+    "mid": "audio/midi",
+    "midi": "audio/midi",
 }
 
 
