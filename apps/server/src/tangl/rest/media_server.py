@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from mimetypes import add_type
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -11,10 +12,15 @@ from starlette.responses import FileResponse
 
 from tangl.config import get_story_media_dir, settings
 from tangl.info import __author__, __author_email__, __desc__, __title__, __url__, __version__
+from tangl.media.media_data_type import AUDIO_MIME_TYPES
 from tangl.rest.media_mounts import mount_system_media
 from tangl.service.world_registry import WorldRegistry
 
 logger = logging.getLogger(__name__)
+
+# Keep HTTP file responses consistent with the journal on every OS.
+for extension in ("mid", "midi"):
+    add_type(AUDIO_MIME_TYPES[extension], f".{extension}")
 
 description = f"Media server for {__desc__.lower()}"
 
