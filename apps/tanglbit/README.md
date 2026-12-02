@@ -162,6 +162,16 @@ pdc "$asset_dir/Source" "$asset_dir/AssetCompile.pdx"
 The output is `AssetCompile.pdx/inn.pdi` inside the temporary directory.
 The probe world names that precompiled asset in `script.yaml`. StoryTangl
 classifies it as an image with `media_format: pdi` and serves its bytes
-through the ordinary world media URL. A future client profile can ask
-Service to select a PDI derivative of an illustration. The probe uses
-the explicitly authored file.
+through the ordinary world media URL. Serving a prepared PDI requires no
+SDK installation on the server.
+
+A future client profile could select PDI as a derivative of an authored
+SVG. A server that generates the derivative would need `pdc` as an
+optional dependency or a small PDI writer. The SVG renderer and Pillow
+can prepare the one-bit raster. The final encoding is a separate step.
+[Media design](../../engine/src/tangl/media/MEDIA_DESIGN.md#client-capability-tiers-and-what-a-payload-declares)
+
+Keep fixed card artwork in SVG and use compiled PDI on the Playdate.
+Native drawing is a reasonable option for live labels, counters, or
+region highlights. Drawing a whole authored SVG with Playdate geometry
+would also require implementing the SVG features that artwork relies on.

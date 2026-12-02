@@ -973,6 +973,17 @@ the lifecycle question (`POLL` / `FALLBACK` / `DISCARD`), which is the axis a pu
 format negotiation like `Accept:` does not have — a markdown-capable client never
 has to wait for its markdown to finish generating.
 
+**Playdate PDI.** A world can ship a precompiled one-bit PDI as a static
+image resource. The backend serves that file through the ordinary media URL
+without the Playdate SDK. If a future client profile requests a generated PDI
+variant, the generator can rasterize an SVG through the existing renderer and
+prepare one-bit pixels with Pillow. Writing the PDI requires either an optional
+configured `pdc` compiler or a small format adapter. Reuse the SVG source
+and cache the derivative by source hash, dimensions, dither policy, and
+renderer and encoder versions.
+[Panic SDK image documentation](https://sdk.play.date/3.1.2/)
+· [Community PDI format notes](https://github.com/cranksters/playdate-reverse-engineering/blob/main/formats/pdi.md)
+
 **Backing-store routing is a third axis and does not belong here.** Serving some
 data types from the media server and others from a CMS is *server configuration*
 with a deployment's lifetime; the render profile is per-request *client* policy.
