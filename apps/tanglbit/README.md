@@ -121,8 +121,11 @@ TANGL_SERVICE__PATHS__WORLDS='["@path ./worlds/", "@path ./apps/tanglbit/notes/w
 
 Press A at the title. The opening passage should appear and the downloaded
 jig should begin. Walk outside and back to check that it keeps playing.
-Press B to return home. To test replacement, swap in another four-part MIDI
-file on the server, restart the server and game, and use the same `.pdx`.
+Press B to return home. To test replacement, serve a second four-part MIDI
+file at the same URL, reopen the same `.pdx`, and press A. The probe downloads
+the score again on story entry. In Simulator 3.1.2, the saved
+`story-theme.mid` matched the replacement bytes and the sequencer started
+with the same compiled package.
 For a handheld test, set `serviceHost` to the Mac's LAN address and bind
 Uvicorn to that address.
 
