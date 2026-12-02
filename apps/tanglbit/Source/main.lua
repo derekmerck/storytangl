@@ -244,8 +244,9 @@ local function navigate(direction)
         choiceIndex = math.min(#passage.choices, choiceIndex + 1)
     elseif choiceIndex > 1 then
         choiceIndex = choiceIndex - 1
-    elseif proseOffset > 0 then
+    elseif choiceIndex == 1 and lastOffset > 0 then
         choiceIndex = 0
+    elseif proseOffset > 0 then
         proseOffset = math.max(0, proseOffset - 24)
     end
 end

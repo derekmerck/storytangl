@@ -34,6 +34,7 @@ from uuid import UUID
 from fastapi import FastAPI, APIRouter, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
 from starlette.responses import RedirectResponse
 
 from tangl.config import settings
@@ -94,7 +95,7 @@ async def _app_lifespan(_: FastAPI):
             len(worlds),
             ", ".join(worlds) or "none",
         )
-    except ServiceError as exc:
+    except (ServiceError, ValidationError) as exc:
         startup_logger.warning("Could not report StoryTangl startup information: %s", exc)
     yield
 

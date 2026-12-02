@@ -68,7 +68,7 @@ def arpeggio(chord: str) -> list[int]:
 
 def score() -> dict[int, list[tuple[int, int, int, int]]]:
     """Per channel: (start tick, length in ticks, note, velocity)."""
-    tracks: dict[int, list] = {0: [], 1: [], 2: [], 9: []}
+    tracks: dict[int, list[tuple[int, int, int, int]]] = {0: [], 1: [], 2: [], 9: []}
     for bar, chord in enumerate(CHORDS):
         t0 = bar * 6 * E
         assert sum(d for _, d in MELODY[bar]) == 6, bar

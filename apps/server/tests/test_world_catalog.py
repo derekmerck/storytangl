@@ -81,3 +81,19 @@ def test_startup_logs_version_and_available_worlds(
 
     assert f"{info['engine']} {info['version']}" in caplog.text
     assert "available worlds (3): anonymous, collaborative, solo" in caplog.text
+
+
+def test_startup_survives_invalid_catalog_author(
+    catalog_manager: ServiceManager, tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    (tmp_path / "solo" / "world.yaml").write_text(
+        yaml.safe_dump({"label": "solo", "metadata": {"author": 123}}),
+        encoding="utf-8",
+    )
+
+    with TestClient(app) as client:
+        response = client.get("/api/v2/system/info")
+
+    assert response.status_code == 200
+    assert "Could not report StoryTangl startup information" in caplog.text
+    assert "author" in caplog.text
