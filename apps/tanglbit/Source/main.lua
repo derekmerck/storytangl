@@ -163,7 +163,7 @@ local function showPassage(envelope, afterIllustration)
     end
 
     local paragraphs, choices = {}, {}
-    local illustrationUrl
+    local illustrationUrl, avatarUrl
     for _, fragment in ipairs(envelope.fragments) do
         if fragment.fragment_type == "content" or fragment.fragment_type == "block" then
             if type(fragment.content) == "string" then
@@ -174,9 +174,13 @@ local function showPassage(envelope, afterIllustration)
             and type(fragment.edge_id) == "string" then
             choices[#choices + 1] = fragment
         elseif fragment.fragment_type == "media" and fragment.step == envelope.step
-            and fragment.media_format == "pdi" and fragment.media_role == "narrative_im"
+            and fragment.media_format == "pdi"
             and type(fragment.url) == "string" and fragment.url:match("^/media/") then
-            illustrationUrl = fragment.url
+            if fragment.media_role == "narrative_im" then
+                illustrationUrl = fragment.url
+            elseif fragment.media_role == "avatar_im" then
+                avatarUrl = fragment.url
+            end
         end
     end
 
@@ -187,6 +191,7 @@ local function showPassage(envelope, afterIllustration)
     proseOffset = 0
     choiceIndex = height <= proseViewport and #choices > 0 and 1 or 0
 
+    illustrationUrl = illustrationUrl or avatarUrl
     nextRequest = afterIllustration
     if illustrationUrl then
         nextRequest = function()

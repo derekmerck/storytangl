@@ -80,6 +80,22 @@ order to hand focus from one region to the other. The potential shared floor
 is the distinction between reading position, choice focus, and commitment.
 The routing rule and visuals are client policy.
 
+## Text and font coverage
+
+The current client uses the SDK's Asheville 14 baseline. Newsleak Serif was
+also tried in the Simulator and was harder to read at this size. The
+baseline specimen showed missing-glyph markers for smart quotes, em dashes,
+and letters in `déjà vu` and `Æthelred`.
+
+Use straight quotes and apostrophes, hyphens, and three periods as the
+Playdate display equivalents of smart punctuation. Preserve letters such as
+`é`, `ñ`, and `Æ` in story text and choice labels. The StoryTangl turned G,
+`⅁` (U+2141), is also a required glyph for branding and live prompts.
+A rasterized wordmark can carry it in artwork. Live text needs it in the
+font. Check coverage with real names, passages, and prompts before choosing
+or extending a bitmap face. Any punctuation normalization belongs in the
+client before text measurement and wrapping.
+
 ## Read the Lua
 
 - The HTTP callbacks in `Source/main.lua` collect response chunks and decode
@@ -139,8 +155,15 @@ The opt-in media probe also serves a 128 × 96 one-bit
 Start it using the same instructions as the MIDI probe above. The hearth
 shows the picture beside the prose. Outside, the prose uses the full width.
 The device downloads the PDI through the media URL in the passage and reads
-it from its data folder. Neither media file is in the client package.
+it from its data folder. The probe's media is served separately from the
+client package.
 Verified in Simulator 3.1.2 by leaving and returning to the hearth.
+
+Choose **Ask Aria about the northern road** in the opt-in probe to try a
+[downloaded one-bit portrait](notes/worlds/tanglbit_music_probe/README.md).
+TanglBit uses the existing image slot for an `avatar_im` when the current
+passage has no Playdate `narrative_im`.
+[Reload world scripts while editing](../server/README.md#reload-world-scripts-while-editing).
 
 Pillow can resize and dither artwork to a one-bit PNG. Panic's `pdc`
 compiler turns PNG into PDI. To reproduce the probe asset from the repository's
@@ -163,10 +186,12 @@ classifies it as an image with `media_format: pdi` and serves its bytes
 through the ordinary world media URL. Serving a prepared PDI requires no
 SDK installation on the server.
 
-A future client profile could select PDI as a derivative of an authored
-SVG. A server that generates the derivative would need `pdc` as an
-optional dependency or a small PDI writer. The SVG renderer and Pillow
-can prepare the one-bit raster. The final encoding is a separate step.
+A future Playdate client profile can request PDI as a derivative of an
+authored or generated SVG. For on-demand conversion, the server will
+rasterize the SVG, prepare a one-bit PNG with Pillow, and compile it with
+Panic's `pdc`. Cache the resulting PDI by source content and conversion
+settings. Install the Playdate SDK on servers that generate these
+derivatives.
 [Media design](../../engine/src/tangl/media/MEDIA_DESIGN.md#client-capability-tiers-and-what-a-payload-declares)
 
 Keep fixed card artwork in SVG and use compiled PDI on the Playdate.

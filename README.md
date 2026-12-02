@@ -418,6 +418,8 @@ PYTHONPATH=engine/src:apps/pygame/src:worlds/repartee_loop \
   poetry run python -m tangl.pygame_client --world repartee_loop
 ```
 
+[REST server setup and world-script reloads](apps/server/README.md)
+
 ### Build Docs
 
 ```bash

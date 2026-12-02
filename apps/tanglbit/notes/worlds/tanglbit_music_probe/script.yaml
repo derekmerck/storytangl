@@ -3,7 +3,8 @@ scenes:
   inn:
     blocks:
       hearth:
-        content: A jig drifts from the inn as you warm your hands by the hearth.
+        content: >-
+          A jig drifts from the inn as you warm your hands by the hearth.
         media:
           - name: inn.pdi
             media_role: narrative_im
@@ -12,8 +13,20 @@ scenes:
             staging_hints:
               media_timing: loop
         actions:
+          - text: Ask Aria about the northern road
+            successor: meet_aria
           - text: Step outside
             successor: yard
+      meet_aria:
+        content: >-
+          Aria lowers her voice. "The northern road to Fnord is open again, if you
+          know where to cross. Look for the old milepost by the stream."
+        media:
+          - name: aria.pdi
+            media_role: avatar_im
+        actions:
+          - text: Return to the hearth
+            successor: hearth
       yard:
         content: The rain has let up. You can still hear the tune from the doorway.
         actions:
