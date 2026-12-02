@@ -37,6 +37,8 @@ jobs:
           pip install poetry
           poetry install --no-interaction --with dev -E dicebear
           pip install -e .
+      - name: Install TanglBit test interpreter
+        run: poetry run python -m pip install -r apps/tanglbit/tests/requirements.txt
       - name: Cutover import audit (post-swap)
         run: |
           python scripts/audit_cutover_edges.py --mode post-swap --enforce --json-out tmp/cutover_audit_ci.json

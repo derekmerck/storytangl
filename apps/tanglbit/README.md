@@ -118,6 +118,21 @@ client before text measurement and wrapping.
   it and returns the next journal fragments.
 - The in-game header uses the title returned when the service opens the world.
 
+## Run the REST contract test
+
+CI runs the shipping `main.lua` in Lua 5.4 with a stubbed Playdate SDK and
+routes its requests through the real StoryTangl REST app. The test follows
+Aria's conversation and checks the choice IDs, scroll-to-choice handoff,
+projected knowledge, and downloaded media bytes. Check drawing, sound, and
+network timing in the Simulator or on the handheld.
+
+Run the test from the repository root in the StoryTangl development environment:
+
+```sh
+poetry run python -m pip install -r apps/tanglbit/tests/requirements.txt
+poetry run pytest apps/server/tests/test_tanglbit_contract.py
+```
+
 ## Try a downloaded MIDI score
 
 TanglBit can play one MIDI cue from the opening envelope's `presentation.music`.
