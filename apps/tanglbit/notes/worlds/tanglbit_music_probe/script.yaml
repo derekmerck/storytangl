@@ -1,0 +1,19 @@
+label: tanglbit_music_probe
+scenes:
+  inn:
+    blocks:
+      hearth:
+        content: A jig drifts from the inn as you warm your hands by the hearth.
+        media:
+          - name: crossroads_theme.mid
+            media_role: music
+            staging_hints:
+              media_timing: loop
+        actions:
+          - text: Step outside
+            successor: yard
+      yard:
+        content: The rain has let up. You can still hear the tune from the doorway.
+        actions:
+          - text: Return to the hearth
+            successor: hearth

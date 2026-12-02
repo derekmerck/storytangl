@@ -91,18 +91,42 @@ The routing rule and visuals are client policy.
   it and returns the next journal fragments.
 - The service host, port, and demo world ID are at the top of `main.lua`.
 
-## Music (research)
+## Try a downloaded MIDI score
 
-TanglBit doesn't play music yet. The plan in
-[#770](https://github.com/derekmerck/storytangl/issues/770) is score first: a
-world's theme is a small MIDI file, and the Playdate plays it on its built-in
-synth, so tempo, key, and individual voices can change at runtime.
-[`notes/crossroads_theme.mid`](notes/crossroads_theme.mid) is a draft 16-bar
-theme for Crossroads Inn. It has four chip voices: two pulse waves, a triangle,
-and noise drums on MIDI channel 10. The score is written in
-[`notes/crossroads_theme.py`](notes/crossroads_theme.py). Run that script from
-the repository root to rewrite the MIDI file and render a WAV preview into
-`tmp/tanglbit-theme/`. It needs numpy.
+TanglBit can play one MIDI cue from the opening envelope's `presentation.music`.
+It saves the download in the game's data folder and reads the MIDI events in
+Lua. The SDK's file-based MIDI loader returned an empty sequence for the
+downloaded file in the Simulator. The probe supports a fixed-tempo score
+with square, square, triangle, and noise voices on MIDI channels 1, 2, 3,
+and 10. It hands those notes to the native sequencer and honors the opening
+cue's loop hint. The track keeps playing across choices, and B stops it on
+the way back to the title screen. A failed download or load reports to the
+Simulator console and leaves the story playable.
 
-Playing it in TanglBit is a later step. The client would read the envelope's
-`presentation.music`, fetch the file, and give each track a synth instrument.
+The opt-in **TanglBit Music Probe** serves the
+[Crossroads theme](notes/worlds/tanglbit_music_probe/media/crossroads_theme.mid).
+The regular Crossroads Inn world retains its text-and-choice journal. To try
+the probe, set `worldId` to `"tanglbit_music_probe"` at the top of
+`Source/main.lua` and rebuild with the commands above. The compiled package
+contains no score.
+
+Start the server from the repository root with both world roots. Use your
+StoryTangl Python environment as above.
+
+```sh
+TANGL_SERVICE__PATHS__WORLDS='["@path ./worlds/", "@path ./apps/tanglbit/notes/worlds/"]' \
+  PYTHONPATH=engine/src:apps/server/src \
+  python -m uvicorn tangl.rest.app:app --host 127.0.0.1 --port 8000
+```
+
+Press A at the title. The opening passage should appear and the downloaded
+jig should begin. Walk outside and back to check that it keeps playing.
+Press B to return home. To test replacement, swap in another four-part MIDI
+file on the server, restart the server and game, and use the same `.pdx`.
+For a handheld test, set `serviceHost` to the Mac's LAN address and bind
+Uvicorn to that address.
+
+The [score script](notes/crossroads_theme.py) regenerates the MIDI and writes
+a WAV preview into `tmp/tanglbit-theme/` when run from the repository root
+with NumPy installed. Format negotiation and instrument declarations are
+tracked in [#770](https://github.com/derekmerck/storytangl/issues/770).

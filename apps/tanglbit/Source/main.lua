@@ -1,15 +1,18 @@
 import "CoreLibs/crank"
 import "CoreLibs/graphics"
+import "midi"
 
 local gfx = playdate.graphics
 local serviceHost = "127.0.0.1"
 local servicePort = 8000
 local worldId = "crossroads_sponsor"
+local worldTitle = worldId == "tanglbit_music_probe" and "TanglBit Music Probe" or "Crossroads Inn"
 
 local connection
 local nextRequest
 local apiKey
 local notice
+local musicSequence
 local passage
 local choiceIndex = 0
 local proseOffset = 0
@@ -17,13 +20,12 @@ local proseHeight = 0
 local proseTop, proseWidth, proseViewport = 34, 368, 112
 local menuRows = 2
 
-local function request(method, path, payload, onSuccess)
-    notice = "Contacting StoryTangl..."
+local function request(method, path, payload, onSuccess, onFailure)
     local http = playdate.network.http.new(
         serviceHost, servicePort, false, "Play a story on the StoryTangl service"
     )
     if not http then
-        notice = "Connection permission unavailable."
+        onFailure("Connection permission unavailable.")
         return
     end
 
@@ -49,17 +51,11 @@ local function request(method, path, payload, onSuccess)
         http:close()
 
         if not code then
-            notice = err or "No response from StoryTangl."
+            onFailure(err or "No response from StoryTangl.")
         elseif code ~= 200 then
-            notice = "StoryTangl returned HTTP " .. code
+            onFailure("StoryTangl returned HTTP " .. code)
         else
-            local ok, data = pcall(json.decode, table.concat(chunks))
-            if ok and type(data) == "table" then
-                notice = nil
-                onSuccess(data)
-            else
-                notice = "Invalid StoryTangl response."
-            end
+            onSuccess(table.concat(chunks))
         end
     end
 
@@ -80,8 +76,60 @@ local function request(method, path, payload, onSuccess)
     if not queued then
         connection = nil
         http:close()
-        notice = err or "Could not send the request."
+        onFailure(err or "Could not send the request.")
     end
+end
+
+local function requestJSON(method, path, payload, onSuccess)
+    notice = "Contacting StoryTangl..."
+    request(method, path, payload, function(body)
+        local ok, data = pcall(json.decode, body)
+        if ok and type(data) == "table" then
+            notice = nil
+            onSuccess(data)
+        else
+            notice = "Invalid StoryTangl response."
+        end
+    end, function(err)
+        notice = err
+    end)
+end
+
+local function musicFailure(err)
+    print("TanglBit music: " .. err)
+end
+
+local function playMusic(body, loop)
+    if body:sub(1, 4) ~= "MThd" then
+        musicFailure("The response is not a MIDI file.")
+        return
+    end
+
+    local filename = "story-theme.mid"
+    local file, err = playdate.file.open(filename, playdate.file.kFileWrite)
+    if not file then
+        musicFailure(err or "Could not open the score file.")
+        return
+    end
+    local written, writeError = file:write(body)
+    file:close()
+    if written ~= #body then
+        playdate.file.delete(filename)
+        musicFailure(writeError or "Could not write the complete score.")
+        return
+    end
+
+    local ok, sequence = pcall(tanglbitMidiSequence, body)
+    if not ok then
+        musicFailure(sequence)
+        return
+    end
+    if loop then
+        sequence:setLoops(0, sequence:getLength(), 0)
+    end
+    musicSequence = sequence
+    sequence:play()
+    print("TanglBit music: playing " .. written .. " downloaded bytes.")
 end
 
 local function showPassage(envelope)
@@ -112,11 +160,23 @@ local function showPassage(envelope)
 end
 
 local function startStory()
-    request("POST", "/api/v2/story/create?world_id=" .. worldId, nil, showPassage)
+    requestJSON("POST", "/api/v2/story/create?world_id=" .. worldId, nil, function(envelope)
+        showPassage(envelope)
+        local cue = envelope.presentation and envelope.presentation.music
+        if passage and type(cue) == "table" and cue.mime_type == "audio/midi"
+            and type(cue.url) == "string" and cue.url:match("^/media/") then
+            local loop = cue.staging_hints and cue.staging_hints.media_timing == "loop"
+            nextRequest = function()
+                request("GET", cue.url, nil, function(body)
+                    playMusic(body, loop)
+                end, musicFailure)
+            end
+        end
+    end)
 end
 
 local function createPlayer()
-    request("POST", "/api/v2/user/create", nil, function(player)
+    requestJSON("POST", "/api/v2/user/create", nil, function(player)
         if type(player.api_key) == "string" then
             apiKey = player.api_key
             nextRequest = startStory
@@ -149,7 +209,7 @@ local function handleInput(crank)
                 createPlayer()
             end
         elseif playdate.buttonJustPressed(playdate.kButtonB) then
-            request("GET", "/api/v2/system/info", nil, function(info)
+            requestJSON("GET", "/api/v2/system/info", nil, function(info)
                 notice = "Connected to StoryTangl " .. info.version
             end)
         end
@@ -158,6 +218,11 @@ local function handleInput(crank)
 
     if playdate.buttonJustPressed(playdate.kButtonB) then
         passage, notice = nil, nil
+        if musicSequence then
+            musicSequence:stop()
+            musicSequence:allNotesOff()
+            musicSequence = nil
+        end
         return
     end
 
@@ -169,12 +234,12 @@ local function handleInput(crank)
 
     if playdate.buttonJustPressed(playdate.kButtonA) and choiceIndex > 0 and not notice then
         local choice = passage.choices[choiceIndex]
-        request("POST", "/api/v2/story/do", { edge_id = choice.edge_id }, showPassage)
+        requestJSON("POST", "/api/v2/story/do", { edge_id = choice.edge_id }, showPassage)
     end
 end
 
 local function drawPassage()
-    gfx.drawText("Crossroads Inn", 16, 8)
+    gfx.drawText(worldTitle, 16, 8)
     gfx.drawLine(16, 28, 384, 28)
 
     gfx.setClipRect(16, proseTop, proseWidth, proseViewport)
@@ -219,7 +284,7 @@ function playdate.update()
     else
         gfx.drawTextAligned("TanglBit", 200, 66, kTextAlignment.center)
         gfx.drawTextAligned("Foo, StoryTangl!", 200, 99, kTextAlignment.center)
-        gfx.drawTextAligned("A Play Crossroads Inn   B Check service", 200, 138, kTextAlignment.center)
+        gfx.drawTextAligned("A Play   B Check service", 200, 138, kTextAlignment.center)
         gfx.drawTextAligned(notice or "", 200, 172, kTextAlignment.center)
     end
 

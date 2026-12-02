@@ -1,7 +1,7 @@
 """Crossroads Inn theme: a four-voice chip score, written as MIDI and previewed by a chip synth.
 
-The score is the asset (#770). ``crossroads_theme.mid`` beside this file is what a
-synthesizing client, such as a Playdate sequence, would load. The WAV is only a
+The score is the asset (#770). The music-probe world serves ``crossroads_theme.mid``
+to a synthesizing client such as a Playdate sequence. The WAV is only a
 preview, rendered by reading the MIDI file back so it plays exactly what was written.
 It goes to ``tmp/tanglbit-theme/``, which is gitignored.
 
@@ -251,7 +251,7 @@ def render_preview(midi: Path, wav: Path, loops: int = 2) -> None:
 
 
 if __name__ == "__main__":
-    midi = HERE / "crossroads_theme.mid"
+    midi = HERE / "worlds/tanglbit_music_probe/media/crossroads_theme.mid"
     write_midi(midi)
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
     render_preview(midi, PREVIEW_DIR / "crossroads_theme_preview.wav")
