@@ -5,6 +5,8 @@ scenes:
       hearth:
         content: A jig drifts from the inn as you warm your hands by the hearth.
         media:
+          - name: inn.pdi
+            media_role: narrative_im
           - name: crossroads_theme.mid
             media_role: music
             staging_hints:

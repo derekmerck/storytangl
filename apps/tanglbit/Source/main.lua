@@ -113,23 +113,9 @@ local function musicFailure(err)
     print("TanglBit music: " .. err)
 end
 
-local function saveMedia(filename, body)
-    local file, err = playdate.file.open(filename, playdate.file.kFileWrite)
-    if not file then
-        return nil, err or "Could not open the media file."
-    end
-    local written, writeError = file:write(body)
-    file:close()
-    if written ~= #body then
-        playdate.file.delete(filename)
-        return nil, writeError or "Could not write the complete media file."
-    end
-    return true
-end
-
 local function playMusic(body, loop)
-    local saved, err = saveMedia("story-theme.mid", body)
-    if not saved then
+    local written, err = saveDownload("story-theme.mid", body)
+    if not written then
         musicFailure(err)
         return
     end
@@ -144,48 +130,16 @@ local function playMusic(body, loop)
     end
     musicSequence = sequence
     sequence:play()
-    print("TanglBit music: playing " .. #body .. " downloaded bytes.")
-end
-
-local function imageFailure(err)
-    print("TanglBit illustration: " .. err)
+    print("TanglBit music: playing " .. written .. " downloaded bytes.")
 end
 
 local function showIllustration(body)
     playdate.file.mkdir("images")
     local written, err = saveDownload("images/story-plate.pdi", body)
     if not written then
-        imageFailure(err)
-        return
-    end
-
-    local ok, image = pcall(playdate.datastore.readImage, "images/story-plate")
-    if not ok or not image then
-        imageFailure("Could not load the downloaded PDI.")
-        return
-    end
-    local width, height = image:getSize()
-    if width > 128 or height > proseViewport then
-        imageFailure("The illustration exceeds 128 × 112 pixels.")
-        return
-    end
-
-    passage.image = image
-    passage.textWidth = proseWidth - width - 12
-    local _, wrappedHeight = gfx.getTextSizeForMaxWidth(passage.prose, passage.textWidth)
-    proseHeight = wrappedHeight
-    choiceIndex = proseHeight <= proseViewport and #passage.choices > 0 and 1 or 0
-    print("TanglBit illustration: loaded " .. width .. "x" .. height .. " from " ..
-        written .. " downloaded bytes.")
-end
-
-local function showIllustration(body)
-    playdate.file.mkdir("media")
-    local saved, err = saveMedia("media/story-illustration.pdi", body)
-    if not saved then
         return err
     end
-    local ok, illustration = pcall(playdate.datastore.readImage, "media/story-illustration")
+    local ok, illustration = pcall(playdate.datastore.readImage, "images/story-plate")
     if not ok or not illustration then
         return "Could not decode the downloaded PDI."
     end
@@ -193,12 +147,13 @@ local function showIllustration(body)
     if width > 128 or height > proseViewport then
         return "The downloaded illustration exceeds the probe layout."
     end
-    passage.illustration = illustration
-    passage.proseWidth = proseWidth - width - 8
-    local _, heightWithImage = gfx.getTextSizeForMaxWidth(passage.prose, passage.proseWidth)
+    passage.image = illustration
+    passage.textWidth = proseWidth - width - 8
+    local _, heightWithImage = gfx.getTextSizeForMaxWidth(passage.prose, passage.textWidth)
     proseHeight = heightWithImage
     choiceIndex = proseHeight <= proseViewport and #passage.choices > 0 and 1 or 0
-    print("TanglBit image: loaded " .. width .. " x " .. height .. " from downloaded PDI.")
+    print("TanglBit illustration: loaded " .. width .. "x" .. height .. " from " ..
+        written .. " downloaded bytes.")
 end
 
 local function showPassage(envelope, afterIllustration)
@@ -227,7 +182,7 @@ local function showPassage(envelope, afterIllustration)
 
     local prose = table.concat(paragraphs, "\n\n")
     local _, height = gfx.getTextSizeForMaxWidth(prose, proseWidth)
-    passage = { prose = prose, choices = choices, proseWidth = proseWidth }
+    passage = { prose = prose, choices = choices, textWidth = proseWidth }
     proseHeight = height
     proseOffset = 0
     choiceIndex = height <= proseViewport and #choices > 0 and 1 or 0
@@ -332,7 +287,7 @@ local function drawPassage()
     gfx.drawText(worldTitle, 16, 8)
     gfx.drawLine(16, 28, 384, 28)
 
-    gfx.setClipRect(16, proseTop, proseWidth, proseViewport)
+    gfx.setClipRect(16, proseTop, passage.textWidth, proseViewport)
     gfx.drawTextInRect(passage.prose, 16, proseTop - proseOffset, passage.textWidth, proseHeight)
     gfx.clearClipRect()
     if passage.image then

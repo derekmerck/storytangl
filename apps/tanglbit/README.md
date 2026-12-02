@@ -134,31 +134,34 @@ a WAV preview into `tmp/tanglbit-theme/` when run from the repository root
 with NumPy installed. Format negotiation and instrument declarations are
 tracked in [#770](https://github.com/derekmerck/storytangl/issues/770).
 
-
 ## Try a downloaded PDI illustration
 
-TanglBit can show one PDI illustration from the current passage beside the
-prose, including on revisits. The probe accepts images up to 128 × 112
-pixels. Simulator 3.1.2
-displayed a 128 × 96 illustration fetched from the server and saved in the
-game's data folder. The client package contained no bitmap.
+The opt-in media probe also serves a 128 × 96 one-bit
+[illustration of the inn](notes/worlds/tanglbit_music_probe/media/inn.pdi).
+Start it using the same instructions as the MIDI probe above. The hearth
+shows the picture beside the prose. Outside, the prose uses the full width.
+The device downloads the PDI through the media URL in the passage and reads
+it from its data folder. Neither media file is in the client package.
+Verified in Simulator 3.1.2 by leaving and returning to the hearth.
 
-Use Pillow or an image editor to resize and dither your source to a one-bit
-PNG. The Playdate SDK's `pdc` compiler makes the PDI. For an asset-only
-compile, put `plate.png` in a temporary source folder beside a `main.lua`
-containing `function playdate.update() end`, then run
-`pdc path/to/source path/to/AssetCompile.pdx`.
+Pillow can resize and dither artwork to a one-bit PNG. Panic's `pdc`
+compiler turns PNG into PDI. To reproduce the probe asset from the repository's
+[inn SVG](../../worlds/reference/media/images/tavern.svg), run this with
+`rsvg-convert`, Pillow, and the Playdate SDK available:
 
-Copy the music probe world to a separate world root. Put the resulting
-`AssetCompile.pdx/plate.pdi` in that world's `media/` directory, then add
-this entry to the opening block's existing `media` list:
-
-```yaml
-- name: plate.pdi
-  media_role: narrative_im
+```sh
+asset_dir=$(mktemp -d)
+mkdir "$asset_dir/Source"
+rsvg-convert -w 128 -h 96 -b white worlds/reference/media/images/tavern.svg > "$asset_dir/inn.png"
+python -c 'from PIL import Image; import sys; Image.open(sys.argv[1]).convert("L").convert("1").save(sys.argv[2])' \
+  "$asset_dir/inn.png" "$asset_dir/Source/inn.png"
+touch "$asset_dir/Source/main.lua"
+pdc "$asset_dir/Source" "$asset_dir/AssetCompile.pdx"
 ```
 
-Point `TANGL_SERVICE__PATHS__WORLDS` at that separate world root and use the
-same TanglBit probe build. StoryTangl serves the authored PDI through the
-ordinary world media URL. Automatic selection of an image variant by client
-profile is a separate step.
+The output is `AssetCompile.pdx/inn.pdi` inside the temporary directory.
+The probe world names that precompiled asset in `script.yaml`. StoryTangl
+classifies it as an image with `media_format: pdi` and serves its bytes
+through the ordinary world media URL. A future client profile can ask
+Service to select a PDI derivative of an illustration. The probe uses
+the explicitly authored file.
