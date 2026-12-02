@@ -663,8 +663,18 @@ graph.)
 
 This maps directly to the provisioning system:
 
-- **Narrative debt** = an unsatisfied dependency edge (the role slot is
-  open, or is filled but the corresponding concept hasn't been journaled)
+- **Narrative debt** comes in three kinds, which are paid differently:
+  - *open*: the role slot is unfilled, so the story itself doesn't know yet
+    (an unsatisfied dependency edge);
+  - *concealed*: the slot is filled, but the viewpoint character doesn't
+    know who fills it;
+  - *untold*: the character may know, but the journal hasn't told the
+    reader yet.
+
+  Only provisioning pays the first kind.  The second is paid when the
+  character comes to know, and the third when the reader is told.  A
+  mystery can hold the second while paying the third: the reader is shown
+  the culprit and the detective is not.
 - **Narrative credit** = a concept published to the namespace before any
   structural node requires it (foreshadowing, world-building)
 - **Debt resolution** = the journal handler that emits an introduction
@@ -925,9 +935,18 @@ Key correspondences:
 | **Genette** {cite}`genette_narrative_1980` | Order, duration, frequency, focalization | Phase bus operations (planned discourse layer) |
 | **Chatman** {cite}`chatman_story_1978` | Kernels vs. satellites | Required vs. optional dependency edges |
 | **Barthes** {cite}`barthes_introduction_1975` | Nuclei vs. catalyzers | Planning-phase offers (critical) vs. provisioning backfill (optional) |
-| **Propp** {cite}`propp_morphology_1968` | Morphological functions | Re-entrant subgraph templates (cycle patterns) |
+| **Propp** {cite}`propp_morphology_1968` | Morphological functions | What an occurrence does in this walk, judged by its antecedents and consequences; a re-entrant subgraph template is one way to produce one |
+| **Polti** {cite}`polti_thirty-six_1916` | Dramatic situations | A parameterized episode whose roles are bound to each other (this pursuer threatens this petitioner), offered wherever a viable cast exists |
 | **Aarseth** {cite}`aarseth_cybertext_1997` | Scriptons / textons | Journal output / graph + ledger |
 | **Short** {cite}`short_beyond_2016,short_storylets_2019` | Storylets + QBN | Offer system with dependency preconditions |
+
+A Propp function is not a subgraph.  Propp defines a function by its
+significance for the course of the action, so the same episode can do
+different work in different walks: opening a gate violates an interdiction
+only in a walk where the order was given.  A subgraph template can be
+written to produce a function, but whether a walk realizes it is a question
+about that walk's history.  The engine can answer it, and the answer is a
+witness, not a tag (#766).
 
 The engine is designed to validate these theories empirically: if Bal's
 three layers genuinely capture independent concerns, then modifying the
