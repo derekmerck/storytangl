@@ -9,6 +9,7 @@
 
 > Status: Current contract; #571 slice 1 adds file-backed audio transport.
 > #770 classifies MIDI scores as audio and serves them through the music snapshot.
+> #768 serves precompiled Playdate PDI plates as static image resources.
 > #661 P0 indexes selected groups from an admitted SVG resource with original IDs,
 > registration, channel metadata and integrity diagnostics. The [Modiste catalogue](https://github.com/derekmerck/storytangl/blob/main/worlds/modiste_demo/README.md)
 > witnesses world-owned Afreet conventions and bounded coverage.

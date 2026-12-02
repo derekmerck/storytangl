@@ -50,7 +50,7 @@ local function request(method, path, payload, onSuccess, onFailure)
         connection = nil
         http:close()
 
-        if not code then
+        if not code or code == 0 then
             onFailure(err or "No response from StoryTangl.")
         elseif code ~= 200 then
             onFailure("StoryTangl returned HTTP " .. code)
@@ -95,27 +95,42 @@ local function requestJSON(method, path, payload, onSuccess)
     end)
 end
 
-local function musicFailure(err)
-    print("TanglBit music: " .. err)
-end
-
-local function playMusic(body, loop)
-    if body:sub(1, 4) ~= "MThd" then
-        musicFailure("The response is not a MIDI file.")
-        return
-    end
-
-    local filename = "story-theme.mid"
+local function saveDownload(filename, body)
     local file, err = playdate.file.open(filename, playdate.file.kFileWrite)
     if not file then
-        musicFailure(err or "Could not open the score file.")
-        return
+        return nil, err or "Could not open the media file."
     end
     local written, writeError = file:write(body)
     file:close()
     if written ~= #body then
         playdate.file.delete(filename)
-        musicFailure(writeError or "Could not write the complete score.")
+        return nil, writeError or "Could not write the complete media file."
+    end
+    return written
+end
+
+local function musicFailure(err)
+    print("TanglBit music: " .. err)
+end
+
+local function saveMedia(filename, body)
+    local file, err = playdate.file.open(filename, playdate.file.kFileWrite)
+    if not file then
+        return nil, err or "Could not open the media file."
+    end
+    local written, writeError = file:write(body)
+    file:close()
+    if written ~= #body then
+        playdate.file.delete(filename)
+        return nil, writeError or "Could not write the complete media file."
+    end
+    return true
+end
+
+local function playMusic(body, loop)
+    local saved, err = saveMedia("story-theme.mid", body)
+    if not saved then
+        musicFailure(err)
         return
     end
 
@@ -129,16 +144,71 @@ local function playMusic(body, loop)
     end
     musicSequence = sequence
     sequence:play()
-    print("TanglBit music: playing " .. written .. " downloaded bytes.")
+    print("TanglBit music: playing " .. #body .. " downloaded bytes.")
 end
 
-local function showPassage(envelope)
+local function imageFailure(err)
+    print("TanglBit illustration: " .. err)
+end
+
+local function showIllustration(body)
+    playdate.file.mkdir("images")
+    local written, err = saveDownload("images/story-plate.pdi", body)
+    if not written then
+        imageFailure(err)
+        return
+    end
+
+    local ok, image = pcall(playdate.datastore.readImage, "images/story-plate")
+    if not ok or not image then
+        imageFailure("Could not load the downloaded PDI.")
+        return
+    end
+    local width, height = image:getSize()
+    if width > 128 or height > proseViewport then
+        imageFailure("The illustration exceeds 128 × 112 pixels.")
+        return
+    end
+
+    passage.image = image
+    passage.textWidth = proseWidth - width - 12
+    local _, wrappedHeight = gfx.getTextSizeForMaxWidth(passage.prose, passage.textWidth)
+    proseHeight = wrappedHeight
+    choiceIndex = proseHeight <= proseViewport and #passage.choices > 0 and 1 or 0
+    print("TanglBit illustration: loaded " .. width .. "x" .. height .. " from " ..
+        written .. " downloaded bytes.")
+end
+
+local function showIllustration(body)
+    playdate.file.mkdir("media")
+    local saved, err = saveMedia("media/story-illustration.pdi", body)
+    if not saved then
+        return err
+    end
+    local ok, illustration = pcall(playdate.datastore.readImage, "media/story-illustration")
+    if not ok or not illustration then
+        return "Could not decode the downloaded PDI."
+    end
+    local width, height = illustration:getSize()
+    if width > 128 or height > proseViewport then
+        return "The downloaded illustration exceeds the probe layout."
+    end
+    passage.illustration = illustration
+    passage.proseWidth = proseWidth - width - 8
+    local _, heightWithImage = gfx.getTextSizeForMaxWidth(passage.prose, passage.proseWidth)
+    proseHeight = heightWithImage
+    choiceIndex = proseHeight <= proseViewport and #passage.choices > 0 and 1 or 0
+    print("TanglBit image: loaded " .. width .. " x " .. height .. " from downloaded PDI.")
+end
+
+local function showPassage(envelope, afterIllustration)
     if type(envelope.fragments) ~= "table" then
         notice = "StoryTangl did not return a passage."
         return
     end
 
     local paragraphs, choices = {}, {}
+    local illustrationUrl
     for _, fragment in ipairs(envelope.fragments) do
         if fragment.fragment_type == "content" or fragment.fragment_type == "block" then
             if type(fragment.content) == "string" then
@@ -148,30 +218,50 @@ local function showPassage(envelope)
             and fragment.available
             and type(fragment.edge_id) == "string" then
             choices[#choices + 1] = fragment
+        elseif fragment.fragment_type == "media" and fragment.step == envelope.step
+            and fragment.media_format == "pdi" and fragment.media_role == "narrative_im"
+            and type(fragment.url) == "string" and fragment.url:match("^/media/") then
+            illustrationUrl = fragment.url
         end
     end
 
     local prose = table.concat(paragraphs, "\n\n")
     local _, height = gfx.getTextSizeForMaxWidth(prose, proseWidth)
-    passage = { prose = prose, choices = choices }
+    passage = { prose = prose, choices = choices, proseWidth = proseWidth }
     proseHeight = height
     proseOffset = 0
     choiceIndex = height <= proseViewport and #choices > 0 and 1 or 0
+
+    nextRequest = afterIllustration
+    if illustrationUrl then
+        nextRequest = function()
+            local function finished(err)
+                if err then
+                    print("TanglBit image: " .. err)
+                end
+                nextRequest = afterIllustration
+            end
+            request("GET", illustrationUrl, nil, function(body)
+                finished(showIllustration(body))
+            end, finished)
+        end
+    end
 end
 
 local function startStory()
     requestJSON("POST", "/api/v2/story/create?world_id=" .. worldId, nil, function(envelope)
-        showPassage(envelope)
         local cue = envelope.presentation and envelope.presentation.music
-        if passage and type(cue) == "table" and cue.mime_type == "audio/midi"
+        local startMusic
+        if type(cue) == "table" and cue.mime_type == "audio/midi"
             and type(cue.url) == "string" and cue.url:match("^/media/") then
             local loop = cue.staging_hints and cue.staging_hints.media_timing == "loop"
-            nextRequest = function()
+            startMusic = function()
                 request("GET", cue.url, nil, function(body)
                     playMusic(body, loop)
                 end, musicFailure)
             end
         end
+        showPassage(envelope, startMusic)
     end)
 end
 
@@ -243,8 +333,12 @@ local function drawPassage()
     gfx.drawLine(16, 28, 384, 28)
 
     gfx.setClipRect(16, proseTop, proseWidth, proseViewport)
-    gfx.drawTextInRect(passage.prose, 16, proseTop - proseOffset, proseWidth, proseHeight)
+    gfx.drawTextInRect(passage.prose, 16, proseTop - proseOffset, passage.textWidth, proseHeight)
     gfx.clearClipRect()
+    if passage.image then
+        local width = passage.image:getSize()
+        passage.image:draw(384 - width, proseTop)
+    end
     gfx.drawLine(16, 150, 384, 150)
 
     local choices = passage.choices
@@ -289,7 +383,7 @@ function playdate.update()
     end
 
     -- Opening an HTTP connection may yield for permission, so start it from update().
-    if nextRequest then
+    if nextRequest and not connection then
         local start = nextRequest
         nextRequest = nil
         start()

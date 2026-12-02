@@ -17,7 +17,7 @@ from tangl.presentation.sprite_sheet import SpriteSheetManifest
 from tangl.utils.hashing import compute_data_hash
 from tangl.utils.shelved2 import clear_shelf, shelved
 
-_FILE_CACHE = "rits-v3"  # Reclassify cached file inventory records with MIDI support.
+_FILE_CACHE = "rits-v4"  # Reclassify cached file inventory records with PDI support.
 _LFS_POINTER_MAGIC = b"version https://git-lfs.github.com/spec/v1"
 
 
