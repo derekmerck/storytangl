@@ -126,8 +126,6 @@ file at the same URL, reopen the same `.pdx`, and press A. The probe downloads
 the score again on story entry. In Simulator 3.1.2, the saved
 `story-theme.mid` matched the replacement bytes and the sequencer started
 with the same compiled package.
-For a handheld test, set `serviceHost` to the Mac's LAN address and bind
-Uvicorn to that address.
 
 The [score script](notes/crossroads_theme.py) regenerates the MIDI and writes
 a WAV preview into `tmp/tanglbit-theme/` when run from the repository root
@@ -175,3 +173,33 @@ Keep fixed card artwork in SVG and use compiled PDI on the Playdate.
 Native drawing is a reasonable option for live labels, counters, or
 region highlights. Drawing a whole authored SVG with Playdate geometry
 would also require implementing the SVG features that artwork relies on.
+
+## Run the media probe on a Playdate
+
+On December 2, 2026, the media probe ran on a physical Playdate using a
+build from SDK 3.1.2. The handheld opened the story over Wi-Fi, played the
+downloaded MIDI score, and displayed the downloaded one-bit inn illustration.
+The same StoryTangl service resolved choices and served the media. The
+client package contained only the compiled Lua and package metadata.
+Once the build points to a world, the server can update its text,
+choices, and prepared media without rebuilding the client.
+
+1. Put the Playdate and the development machine on the same local network.
+   In `Source/main.lua`, set `serviceHost` to the machine's LAN IPv4 address,
+   `servicePort` to the port you will serve on, and `worldId` to
+   `"tanglbit_music_probe"`.
+2. Use the media probe server command above, replacing the `--host` loopback
+   address with that same LAN address. Build and open the `.pdx` using the
+   Simulator commands above.
+3. Connect and unlock the Playdate over USB, then choose **Device → Upload
+   Game to Device** in the Simulator. Press **A** on the title screen and
+   allow the network connection if prompted.
+   [Panic's SDK 3.1.2 manual](https://sdk.play.date/3.1.2/Inside%20Playdate.html)
+4. At the hearth, check for the theme and illustration. Choose **Step
+   outside**, then **Return to the hearth**. The picture should clear and
+   return with the passage while the music keeps playing. **B** returns to
+   the title and stops the music.
+
+Wi-Fi wake after idle, recovery after an interrupted choice, and a handheld
+test of replacing the hosted PDI with the same build are tracked in
+[#768](https://github.com/derekmerck/storytangl/issues/768).
