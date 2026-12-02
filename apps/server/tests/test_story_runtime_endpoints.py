@@ -393,6 +393,7 @@ def test_canonical_creation_route_walkthrough(
         assert created.status_code == 200
         initial = created.json()
         assert initial["metadata"]["world_id"] == world_label
+        assert initial["metadata"]["world_title"] == "Story Demo"
         assert _first_choice_fragment(initial)["edge_id"]
         user = get_service_manager().persistence.get(UUID(credentials["user_id"]))
         assert user.current_ledger_id is not None

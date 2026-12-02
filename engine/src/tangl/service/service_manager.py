@@ -472,7 +472,10 @@ class ServiceManager:
             return self._build_runtime_envelope(
                 ledger,
                 fragments=list(ledger.get_journal()),
-                metadata={"world_id": world_id},
+                metadata={
+                    "world_id": world_id,
+                    "world_title": str(world.metadata.get("title") or world_id),
+                },
             )
 
     @service_method(

@@ -1,12 +1,13 @@
 import "CoreLibs/crank"
 import "CoreLibs/graphics"
+import "config"
 import "midi"
 
 local gfx = playdate.graphics
-local serviceHost = "127.0.0.1"
-local servicePort = 8000
-local worldId = "crossroads_sponsor"
-local worldTitle = worldId == "tanglbit_music_probe" and "TanglBit Music Probe" or "Crossroads Inn"
+local serviceHost = tanglbitConfig.host or "127.0.0.1"
+local servicePort = tanglbitConfig.port or 8000
+local worldId = tanglbitConfig.world or "crossroads_sponsor"
+local worldTitle = worldId
 
 local connection
 local nextRequest
@@ -14,10 +15,13 @@ local apiKey
 local notice
 local musicSequence
 local passage
+local knowledgeLine
 local choiceIndex = 0
 local proseOffset = 0
 local proseHeight = 0
-local proseTop, proseWidth, proseViewport = 34, 368, 112
+local proseTop, proseWidth = 34, 368
+local proseBottom = 146
+local proseViewport = proseBottom - proseTop
 local menuRows = 2
 
 local function request(method, path, payload, onSuccess, onFailure)
@@ -156,6 +160,41 @@ local function showIllustration(body)
         written .. " downloaded bytes.")
 end
 
+local function queueKnowledge(envelope, afterKnowledge)
+    local metadata = envelope.metadata or {}
+    local infoState = metadata.info_state or {}
+    for _, channel in ipairs(infoState.available_channels or {}) do
+        if channel == "ui-knowledge" then
+            knowledgeLine = "What you know   Loading..."
+            return function()
+                local function unavailable(reason)
+                    knowledgeLine = "What you know   Unavailable"
+                    print("TanglBit knowledge: " .. reason)
+                    nextRequest = afterKnowledge
+                end
+                request("GET", "/api/v2/story/info?channels=ui-knowledge", nil, function(body)
+                    local ok, data = pcall(json.decode, body)
+                    if ok and type(data) == "table" and type(data.sections) == "table" then
+                        for _, section in ipairs(data.sections) do
+                            local value = section.value
+                            if section.section_id == "knowledge" and value
+                                and value.value_type == "kv_list"
+                                and type(value.items) == "table" and value.items[1] then
+                                local row = value.items[1]
+                                knowledgeLine = section.title .. "   " .. row.key .. ": " .. tostring(row.value)
+                                nextRequest = afterKnowledge
+                                return
+                            end
+                        end
+                    end
+                    unavailable("StoryTangl returned no knowledge readout.")
+                end, unavailable)
+            end
+        end
+    end
+    return afterKnowledge
+end
+
 local function showPassage(envelope, afterIllustration)
     if type(envelope.fragments) ~= "table" then
         notice = "StoryTangl did not return a passage."
@@ -187,6 +226,10 @@ local function showPassage(envelope, afterIllustration)
     local prose = table.concat(paragraphs, "\n\n")
     local _, height = gfx.getTextSizeForMaxWidth(prose, proseWidth)
     passage = { prose = prose, choices = choices, textWidth = proseWidth }
+    knowledgeLine = nil
+    afterIllustration = queueKnowledge(envelope, afterIllustration)
+    proseTop = knowledgeLine and 50 or 34
+    proseViewport = proseBottom - proseTop
     proseHeight = height
     proseOffset = 0
     choiceIndex = height <= proseViewport and #choices > 0 and 1 or 0
@@ -210,6 +253,8 @@ end
 
 local function startStory()
     requestJSON("POST", "/api/v2/story/create?world_id=" .. worldId, nil, function(envelope)
+        local title = envelope.metadata and envelope.metadata.world_title
+        worldTitle = type(title) == "string" and title ~= "" and title or worldId
         local cue = envelope.presentation and envelope.presentation.music
         local startMusic
         if type(cue) == "table" and cue.mime_type == "audio/midi"
@@ -290,8 +335,11 @@ local function handleInput(crank)
 end
 
 local function drawPassage()
-    gfx.drawText(worldTitle, 16, 8)
-    gfx.drawLine(16, 28, 384, 28)
+    gfx.drawTextInRect(worldTitle, 16, 6, proseWidth, 20, 0, "...")
+    if knowledgeLine then
+        gfx.drawText(knowledgeLine, 16, 26)
+    end
+    gfx.drawLine(16, proseTop - 4, 384, proseTop - 4)
 
     gfx.setClipRect(16, proseTop, passage.textWidth, proseViewport)
     gfx.drawTextInRect(passage.prose, 16, proseTop - proseOffset, passage.textWidth, proseHeight)

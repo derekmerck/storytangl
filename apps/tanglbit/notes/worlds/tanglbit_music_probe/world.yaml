@@ -1,5 +1,6 @@
 label: tanglbit_music_probe
 scripts: script.yaml
+domain_module: tanglbit_probe_domain
 metadata:
-  title: TanglBit Music Probe
+  title: The Crossroads Inn
   start_at: inn.hearth
