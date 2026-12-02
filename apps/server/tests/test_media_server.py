@@ -25,9 +25,10 @@ def startup_media(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         bundle = tmp_path / label
         assets = bundle / media_dir / "nested"
         assets.mkdir(parents=True)
-        (bundle / "world.yaml").write_text(
-            yaml.safe_dump({"label": label, "media_dir": media_dir}), encoding="utf-8"
-        )
+        manifest = {"label": label}
+        if media_dir != "media":
+            manifest["media_dir"] = media_dir
+        (bundle / "world.yaml").write_text(yaml.safe_dump(manifest), encoding="utf-8")
         (bundle / "script.yaml").write_text(
             "metadata:\n"
             f"  title: {label}\n"
@@ -92,6 +93,25 @@ def test_top_level_startup_serves_discovered_media_without_compiling(
     compile_world.assert_not_called()
 
 
+def test_startup_warns_only_for_missing_explicit_media_directory(
+    startup_media: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    implicit = startup_media / "text_only"
+    explicit = startup_media / "missing_media"
+    for bundle, manifest in (
+        (implicit, {"label": "text_only"}),
+        (explicit, {"label": "missing_media", "media_dir": "assets"}),
+    ):
+        bundle.mkdir()
+        (bundle / "world.yaml").write_text(yaml.safe_dump(manifest), encoding="utf-8")
+
+    with TestClient(app):
+        pass
+
+    assert f"Media directory {explicit / 'assets'} does not exist" in caplog.text
+    assert str(implicit / "media") not in caplog.text
+
+
 def test_rest_story_media_url_is_fetchable_after_startup(startup_media: Path) -> None:
     with TestClient(app) as client:
         registered = client.post("/api/v2/user/create")
@@ -110,6 +130,47 @@ def test_rest_story_media_url_is_fetchable_after_startup(startup_media: Path) ->
         assert asset.content == (
             startup_media / "startup_media/assets/nested/picture.svg"
         ).read_bytes()
+
+
+@pytest.mark.parametrize("extension", ["mid", "midi"])
+def test_rest_serves_authored_midi_music(startup_media: Path, extension: str) -> None:
+    bundle = startup_media / "startup_media"
+    filename = f"theme.{extension}"
+    # Format 0, one note, one track.
+    midi = bytes.fromhex(
+        "4d546864 00000006 0000 0001 0060"
+        "4d54726b 0000000c 00903c40 60803c00 00ff2f00"
+    )
+    (bundle / "assets" / filename).write_bytes(midi)
+    script_path = bundle / "script.yaml"
+    script = yaml.safe_load(script_path.read_text(encoding="utf-8"))
+    script["scenes"]["intro"]["blocks"]["start"]["media"].append({
+        "name": filename,
+        "media_role": "music",
+        "staging_hints": {"media_timing": "loop"},
+    })
+    script_path.write_text(yaml.safe_dump(script), encoding="utf-8")
+
+    with TestClient(app) as client:
+        player = client.post("/api/v2/user/create")
+        player.raise_for_status()
+        headers = {"X-API-Key": player.json()["api_key"]}
+        created = client.post(
+            "/api/v2/story/create",
+            params={"world_id": "startup_media", "init_mode": "EAGER"},
+            headers=headers,
+        )
+        created.raise_for_status()
+        cue = created.json()["presentation"]["music"]
+        assert cue["media_type"] == "audio"
+        assert cue["media_format"] == extension
+        assert cue["mime_type"] == "audio/midi"
+        assert cue["url"] == f"/media/world/startup_media/{filename}"
+
+        download = client.get(cue["url"])
+        download.raise_for_status()
+        assert download.headers["content-type"] == "audio/midi"
+        assert download.content == midi
 
 
 def _media_mvp_bundle():

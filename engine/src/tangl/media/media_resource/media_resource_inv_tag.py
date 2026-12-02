@@ -17,7 +17,7 @@ from tangl.presentation.sprite_sheet import SpriteSheetManifest
 from tangl.utils.hashing import compute_data_hash
 from tangl.utils.shelved2 import clear_shelf, shelved
 
-_FILE_CACHE = "rits-v2"  # Derived pickles: rebuild pre-audio-metadata records.
+_FILE_CACHE = "rits-v4"  # Reclassify cached file inventory records with PDI support.
 _LFS_POINTER_MAGIC = b"version https://git-lfs.github.com/spec/v1"
 
 
@@ -175,6 +175,13 @@ class MediaResourceInventoryTag(RegistryAware, HasContent):
                     raise ValueError(f"Unknown data type for fp {self.path}")
             elif self.data is not None:
                 raise ValueError("Must include a data type when passing raw data")
+        if (
+            self.data_type == MediaDataType.IMAGE
+            and self.media_format is None
+            and self.path is not None
+            and self.path.suffix.lower() == ".pdi"
+        ):
+            self.media_format = "pdi"
         if self.data_type == MediaDataType.AUDIO:
             if self.media_format is None and self.path is not None:
                 extension = self.path.suffix.lstrip(".").lower()

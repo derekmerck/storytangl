@@ -39,6 +39,12 @@ def test_audio_file_metadata_declares_format_not_codec(extension: str, mime_type
     assert restored.data_type is MediaDataType.AUDIO
 
 
+def test_pdi_file_metadata_identifies_the_compiled_image() -> None:
+    rit = MediaResourceInventoryTag(path=Path("inn.PDI"))
+    assert rit.data_type is MediaDataType.IMAGE
+    assert rit.media_format == "pdi"
+
+
 def test_explicit_metadata_is_not_replaced_by_filename_inference() -> None:
     rit = MediaResourceInventoryTag(
         path=Path("recording.ogg"), media_format="ogg", mime_type='audio/ogg; codecs="opus"',

@@ -1,0 +1,25 @@
+{
+  "pack": "tanglbit_music_probe",
+  "assets": {
+    "aria": {
+      "file": "aria.pdi",
+      "size": [72, 72],
+      "mode": "1",
+      "sha256": "9c96595accd6ec921904ec355bda586ef54ca4a92406f01f0b596e92787a18c8",
+      "conformed_from": {
+        "renderer": "StoryTangl DiceBearForge (Lorelei)",
+        "seed": "aria",
+        "sha256": "c5280705ede8f4bdac1ebd9462dd135f13d6b68cd7b26daaa41d6d3093be559e",
+        "transform": "Rasterize at 72 x 72 on white, threshold grayscale at 155, compile with pdc 3.1.2"
+      }
+    },
+    "inn": {
+      "file": "inn.pdi",
+      "size": [128, 96],
+      "mode": "1"
+    },
+    "theme": {
+      "file": "crossroads_theme.mid"
+    }
+  }
+}

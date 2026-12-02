@@ -13,6 +13,8 @@ AUDIO_MIME_TYPES: dict[str, str] = {
     "ogg": "audio/ogg",
     "flac": "audio/flac",
     "m4a": "audio/mp4",
+    "mid": "audio/midi",
+    "midi": "audio/midi",
 }
 
 
@@ -33,7 +35,7 @@ class MediaDataType(EnumPlusMixin, Enum):
     @classmethod
     def extension_map(cls) -> dict[Self, list[str]]:
         return {
-            cls.IMAGE: ["png", "webp", "jpg", "jpeg", "gif", "bmp"],
+            cls.IMAGE: ["png", "webp", "jpg", "jpeg", "gif", "bmp", "pdi"],
             cls.VECTOR: ["svg", "ai"],
             cls.AUDIO: list(AUDIO_MIME_TYPES),
             cls.TEXT: ["txt"],

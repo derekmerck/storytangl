@@ -33,6 +33,7 @@ def test_media_data_type_accepts_authored_enum_values(
 
 def test_media_data_type_from_path_infers_known_extensions() -> None:
     assert MediaDataType.from_path(Path("example.png")) is MediaDataType.IMAGE
+    assert MediaDataType.from_path(Path("plate.pdi")) is MediaDataType.IMAGE
     assert MediaDataType.from_path(".PNG") is MediaDataType.IMAGE
     assert MediaDataType.from_path(Path("vector.svg")) is MediaDataType.VECTOR
     assert MediaDataType.from_path(Path("clip.mp4")) is MediaDataType.VIDEO

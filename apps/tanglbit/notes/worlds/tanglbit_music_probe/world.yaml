@@ -1,0 +1,5 @@
+label: tanglbit_music_probe
+scripts: script.yaml
+metadata:
+  title: TanglBit Music Probe
+  start_at: inn.hearth

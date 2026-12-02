@@ -8,6 +8,8 @@
 ```
 
 > Status: Current contract; #571 slice 1 adds file-backed audio transport.
+> #770 classifies MIDI scores as audio and serves them through the music snapshot.
+> #768 serves precompiled Playdate PDI plates as static image resources.
 > #661 P0 indexes selected groups from an admitted SVG resource with original IDs,
 > registration, channel metadata and integrity diagnostics. The [Modiste catalogue](https://github.com/derekmerck/storytangl/blob/main/worlds/modiste_demo/README.md)
 > witnesses world-owned Afreet conventions and bounded coverage.
@@ -65,8 +67,8 @@
 > The static media pipeline (file-based assets through to service-layer payload
 > resolution) is wired and tested. File-backed `MediaRIT` inventory loading can
 > cache the resolved content hash through `utils.shelved2`, keyed by source
-> path plus file stat in the RIT-local `rits-v2` namespace, so repeat indexing
-> does not reread unchanged files. The namespace discards derived pre-audio-schema
+> path plus file stat in a versioned RIT-local namespace, so repeat indexing
+> does not reread unchanged files. Version changes bypass older derived
 > pickles without loading or rewriting them; no persistence aliases or import-time
 > cache deletion are needed. That
 > cache is optional and can be disabled globally with
@@ -179,6 +181,7 @@ is retained. These are declared formats, not a probe of arbitrary file bytes:
 | `ogg` | `audio/ogg` |
 | `flac` | `audio/flac` |
 | `m4a` | `audio/mp4` |
+| `mid`, `midi` | `audio/midi` |
 
 OGG and M4A identify containers, not Vorbis/Opus/AAC codecs. Unknown formats
 retain absent metadata rather than guessing. A pack index handler can declare
@@ -188,7 +191,10 @@ No probing, transcoding or audio-generation backend is required. Tests generate
 a tiny mono, 16-bit PCM WAV at 8 kHz in `tmp_path`, persist it through real JSON,
 serve/fetch its bytes and read them with the stdlib WAV reader. That is the
 tested transport/decode floor, **not browser/device playback evidence** or a
-promise that every client decodes every listed container.
+promise that every client decodes every listed container. MIDI is a score.
+A REST test checks that an authored score reaches `presentation.music` and
+that its URL serves the original bytes. Instrument assignment and playback
+remain client responsibilities.
 
 The journal retains the graph-owned RIT reference and per-occurrence role/hints.
 Service supplies the represented RIT's `media_format`/`mime_type` beside its
@@ -966,6 +972,17 @@ profile cannot express. `MediaContentProfile` chooses a transport
 the lifecycle question (`POLL` / `FALLBACK` / `DISCARD`), which is the axis a pure
 format negotiation like `Accept:` does not have — a markdown-capable client never
 has to wait for its markdown to finish generating.
+
+**Playdate PDI.** A world can ship a precompiled one-bit PDI as a static
+image resource. The backend serves that file through the ordinary media URL
+without the Playdate SDK. If a future client profile requests a generated PDI
+variant, the generator can rasterize an SVG through the existing renderer and
+prepare one-bit pixels with Pillow. Writing the PDI requires either an optional
+configured `pdc` compiler or a small format adapter. Reuse the SVG source
+and cache the derivative by source hash, dimensions, dither policy, and
+renderer and encoder versions.
+[Panic SDK image documentation](https://sdk.play.date/3.1.2/)
+· [Community PDI format notes](https://github.com/cranksters/playdate-reverse-engineering/blob/main/formats/pdi.md)
 
 **Backing-store routing is a third axis and does not belong here.** Serving some
 data types from the media server and others from a CMS is *server configuration*
