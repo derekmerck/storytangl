@@ -124,6 +124,10 @@ describe('StoryBlock', () => {
     ['portrait_im', 'vector', 'clerk.svg', 'img'],
     ['cutscene', 'video', 'intro.mp4', 'video'],
     ['narrative_im', 'other', 'scene.xyz', 'placeholder'],
+    ['narrative_im', 'image', 'inn.pdi', 'placeholder'],
+    ['avatar_im', 'image', 'aria.pdi', 'placeholder'],
+    ['music', 'audio', 'theme.mid', 'placeholder'],
+    ['music', 'audio', 'theme.midi', 'placeholder'],
   ])('renders %s %s media from %s as %s', (role, mediaType, file, element) => {
     const media = {
       uid: 'media',
@@ -131,6 +135,7 @@ describe('StoryBlock', () => {
       content_format: 'url',
       url: `/media/world/w/${file}`,
       media_type: mediaType,
+      media_format: file.slice(file.lastIndexOf('.') + 1),
       media_role: role,
     }
     const wrapper = mountBlock({ media }, ['media'])

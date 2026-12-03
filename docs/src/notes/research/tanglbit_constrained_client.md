@@ -17,7 +17,7 @@ IDs. The graph, traversal, provisioning, effects and ledger remain on the
 server. The client keeps reading position and choice focus, renders the
 returned fragments, and submits a choice only upon confirmation.
 
-A separate opt-in media probe extends that floor with a one-bit illustration,
+A separate media demo in the world catalog extends that floor with a one-bit illustration,
 a portrait and a looping four-voice MIDI theme. On December 2 the physical
 handheld opened the probe over Wi-Fi, displayed the downloaded PDI illustration
 and played the downloaded score. Its compiled package contained Lua and
@@ -37,7 +37,7 @@ forge exercised by the credentials experiment. The probe passes
 through `adapt_portrait_spec` and `DiceBearForge.create_media` to produce a
 Lorelei SVG. Rasterization, monochrome thresholding and Panic's `pdc` compiler
 produce the native PDI. The
-[media probe](https://github.com/derekmerck/storytangl/tree/main/apps/tanglbit/notes/worlds/tanglbit_music_probe)
+[media probe](https://github.com/derekmerck/storytangl/tree/main/worlds/tanglbit_music_probe)
 documents the recipe; its manifest records source and output hashes.
 
 This is an instance of the intended separation between a character's

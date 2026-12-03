@@ -15,7 +15,7 @@ from tangl.story import World
 
 TANGLBIT = Path(__file__).resolve().parents[2] / "tanglbit"
 WORLD_ID = "tanglbit_music_probe"
-WORLD_ROOT = TANGLBIT / "notes" / "worlds"
+WORLD_ROOT = TANGLBIT.parents[1] / "worlds"
 
 
 def test_tanglbit_crossroads_choice_and_knowledge(

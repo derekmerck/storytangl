@@ -26,14 +26,14 @@ PYTHONPATH=engine/src:apps/server/src \
 
 For a separate world root, set `TANGL_SERVICE__PATHS__WORLDS` to the
 search roots you want to load and point `--reload-dir` at the data you are
-editing. For example, to work on the opt-in TanglBit media probe, run:
+editing. The Crossroads media demo is in the standard catalog. To watch
+only that world's files, use:
 
 ```sh
-TANGL_SERVICE__PATHS__WORLDS='["@path ./apps/tanglbit/notes/worlds/"]' \
-  PYTHONPATH=engine/src:apps/server/src \
+PYTHONPATH=engine/src:apps/server/src \
   poetry run python -m uvicorn tangl.rest.app:app \
   --host 127.0.0.1 --port 8000 \
-  --reload --reload-dir apps/tanglbit/notes/worlds \
+  --reload --reload-dir worlds/tanglbit_music_probe \
   --reload-include '*.yaml' --reload-include '*.yml'
 ```
 

@@ -1,0 +1,6 @@
+create_story tanglbit_music_probe
+status ui-knowledge
+do 1
+status ui-knowledge
+do 1
+status ui-knowledge
