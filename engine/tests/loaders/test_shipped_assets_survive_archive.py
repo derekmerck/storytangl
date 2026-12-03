@@ -39,15 +39,16 @@ def _declared_assets() -> list[tuple[str, str]]:
     for manifest_path in sorted(WORLDS.glob("*/media*/manifest.json")):
         manifest = json.loads(manifest_path.read_text())
         pack = manifest_path.parent
+        asset_dir = pack / manifest.get("asset_dir", "images")
         for name, entry in manifest["assets"].items():
-            path = (pack / "images" / entry["file"]).relative_to(REPO)
+            path = (asset_dir / entry["file"]).relative_to(REPO)
             declared.append((f"{pack.parent.name}:{name}", str(path)))
             # A sprite sheet's frames and clips live in its sidecar; an archive
             # that kept the image but lost the sidecar would ship a sheet no
             # loader could read.
             sidecar = (entry.get("sprite_sheet") or {}).get("sidecar")
             if sidecar:
-                path = (pack / "images" / sidecar["file"]).relative_to(REPO)
+                path = (asset_dir / sidecar["file"]).relative_to(REPO)
                 declared.append((f"{pack.parent.name}:{name}:sidecar", str(path)))
     return declared
 
@@ -89,7 +90,6 @@ def test_some_assets_are_declared() -> None:
 )
 def test_a_declared_asset_is_present_in_an_archive(path: str, archived_paths) -> None:
     assert path in archived_paths, (
-        f"{path} is declared in a media manifest but excluded from `git archive`. "
-        "Check that its world .gitattributes unsets `-export-ignore` explicitly: "
-        "omitting the attribute inherits the root rule instead of clearing it."
+        f"{path} is declared in a media manifest but missing from `git archive`. "
+        "Check the manifest path, then check whether .gitattributes excludes it."
     )

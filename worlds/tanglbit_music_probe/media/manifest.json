@@ -1,5 +1,6 @@
 {
   "pack": "tanglbit_music_probe",
+  "asset_dir": ".",
   "assets": {
     "aria": {
       "file": "aria.pdi",

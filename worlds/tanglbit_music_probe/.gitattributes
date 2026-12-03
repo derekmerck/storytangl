@@ -1,0 +1,4 @@
+# Required demo assets. See media/AGENTS.md.
+media/aria.pdi -filter -diff -merge -text -export-ignore
+media/inn.pdi -filter -diff -merge -text -export-ignore
+media/crossroads_theme.mid -filter -diff -merge -text -export-ignore
