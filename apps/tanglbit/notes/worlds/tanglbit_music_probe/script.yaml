@@ -1,4 +1,6 @@
 label: tanglbit_music_probe
+globals:
+  northern_road_known: false
 scenes:
   inn:
     blocks:
@@ -20,13 +22,25 @@ scenes:
       meet_aria:
         content: >-
           Aria lowers her voice. "The northern road to Fnord is open again, if you
-          know where to cross. Look for the old milepost by the stream."
+          know where to cross. Look for the old milepost by the stream. The flood
+          took the bridge, but the miller's cart left deep ruts down to a ford.
+          Follow those ruts until you see a split ash leaning over the water.
+          Cross just upstream of it, where the stones are flat. If the water
+          covers the top of the first stone, wait. It drops quickly once the
+          rain stops. On the far bank, take the narrow track past the ruined
+          tollhouse. The broad track looks better, but it goes straight into
+          the bog. I came that way this morning. You'll reach Fnord before dark
+          if you leave soon."
+        effects:
+          - "graph.locals['northern_road_known'] = True"
         media:
           - name: aria.pdi
             media_role: avatar_im
         actions:
           - text: Return to the hearth
             successor: hearth
+          - text: Step outside
+            successor: yard
       yard:
         content: The rain has let up. You can still hear the tune from the doorway.
         actions:

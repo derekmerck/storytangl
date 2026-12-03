@@ -48,8 +48,7 @@ Once that returns JSON, run these commands from the same TanglBit checkout.
 Adjust the Simulator path if installed elsewhere.
 
 ```sh
-mkdir -p build
-pdc apps/tanglbit/Source build/TanglBit.pdx
+apps/tanglbit/build.sh
 open -a "$HOME/Developer/PlaydateSDK/bin/Playdate Simulator.app" build/TanglBit.pdx
 ```
 
@@ -60,6 +59,18 @@ creates its own player for this launch and opens at the inn's hearth. Try
 On the title screen, **B** still checks the engine version.
 
 <img src="notes/crossroads-on-sim.png" alt="Crossroads Inn running in the Playdate Simulator, with Return to the hearth highlighted" width="320">
+
+## Set build defaults
+
+`apps/tanglbit/build.sh` reads these environment variables and bakes them
+into the `.pdx`. You can export them in your shell or set them for one build.
+The script accepts an output path as its first argument.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TANGLBIT_HOST` | `127.0.0.1` | StoryTangl hostname or IPv4 address |
+| `TANGLBIT_PORT` | `8000` | StoryTangl HTTP port |
+| `TANGLBIT_WORLD` | `crossroads_sponsor` | World ID sent to StoryTangl |
 
 ## Reading and choosing
 
@@ -105,7 +116,7 @@ client before text measurement and wrapping.
   `navigate()` changes the local prose offset or choice highlight.
 - Confirming a choice sends its server-issued `edge_id`. StoryTangl resolves
   it and returns the next journal fragments.
-- The service host, port, and demo world ID are at the top of `main.lua`.
+- The in-game header uses the title returned when the service opens the world.
 
 ## Try a downloaded MIDI score
 
@@ -119,12 +130,14 @@ cue's loop hint. The track keeps playing across choices, and B stops it on
 the way back to the title screen. A failed download or load reports to the
 Simulator console and leaves the story playable.
 
-The opt-in **TanglBit Music Probe** serves the
+The opt-in TanglBit media probe serves the
 [Crossroads theme](notes/worlds/tanglbit_music_probe/media/crossroads_theme.mid).
 The regular Crossroads Inn world retains its text-and-choice journal. To try
-the probe, set `worldId` to `"tanglbit_music_probe"` at the top of
-`Source/main.lua` and rebuild with the commands above. The compiled package
-contains no score.
+the probe, set the world for this build:
+
+```sh
+TANGLBIT_WORLD=tanglbit_music_probe apps/tanglbit/build.sh build/TanglBitKnowledge.pdx
+```
 
 Start the server from the repository root with both world roots. Use your
 StoryTangl Python environment as above.
@@ -210,12 +223,16 @@ Once the build points to a world, the server can update its text,
 choices, and prepared media without rebuilding the client.
 
 1. Put the Playdate and the development machine on the same local network.
-   In `Source/main.lua`, set `serviceHost` to the machine's LAN IPv4 address,
-   `servicePort` to the port you will serve on, and `worldId` to
-   `"tanglbit_music_probe"`.
-2. Use the media probe server command above, replacing the `--host` loopback
-   address with that same LAN address. Build and open the `.pdx` using the
-   Simulator commands above.
+   Use the media probe server command above, substituting the machine's LAN
+   IPv4 address and your chosen port for `--host` and `--port`.
+2. Use the same address and port in the build command. For example:
+
+   ```sh
+   TANGLBIT_HOST=192.168.1.10 TANGLBIT_PORT=8000 TANGLBIT_WORLD=tanglbit_music_probe \
+     apps/tanglbit/build.sh build/TanglBitHandheld.pdx
+   ```
+
+   Open the resulting `.pdx` in the Simulator.
 3. Connect and unlock the Playdate over USB, then choose **Device → Upload
    Game to Device** in the Simulator. Press **A** on the title screen and
    allow the network connection if prompted.
