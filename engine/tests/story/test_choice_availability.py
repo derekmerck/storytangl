@@ -10,7 +10,7 @@ Covers the full availability decision surface visible to the renderer:
 - Available vs. unavailable coexistence in the same menu
 
 The tests operate at the fragment level (``render_block_choices``) and
-through the full ``render_block`` facade so both call-paths are exercised.
+through the composed journal (``do_journal``) so both call-paths are exercised.
 
 See Also
 --------
@@ -31,8 +31,9 @@ from tangl.story.concepts import Actor, Location, Role, Setting
 from tangl.story.episode import Action, Block, Scene
 from tangl.story.fragments import ChoiceFragment, ContentFragment
 from tangl.story.story_graph import StoryGraph
-from tangl.story.system_handlers import render_block, render_block_choices
+from tangl.story.system_handlers import render_block_choices
 from tangl.vm import Dependency, Requirement
+from tangl.vm.dispatch import do_journal
 from tangl.vm.runtime.frame import PhaseCtx
 
 import tangl.story  # noqa: F401 – register story handlers
@@ -502,8 +503,8 @@ class TestMixedMenu:
         assert available[0].text == "Open door"
         assert unavailable[0].text == "Secret door"
 
-    def test_render_block_includes_all_choice_fragments(self) -> None:
-        graph = Graph()
+    def test_journal_includes_all_choice_fragments(self) -> None:
+        graph = StoryGraph()
         start = Block(label="start", content="Choose")
         a = Block(label="a")
         b = Block(label="b", availability=[Predicate(expr="False")])
@@ -512,11 +513,10 @@ class TestMixedMenu:
         graph.add(b)
         graph.add(Action(predecessor_id=start.uid, successor_id=a.uid, text="Go A"))
         graph.add(Action(predecessor_id=start.uid, successor_id=b.uid, text="Go B"))
-        ctx = _simple_ctx()
+        ctx = PhaseCtx(graph=graph, cursor_id=start.uid)
 
-        all_fragments = render_block(caller=start, ctx=ctx)
+        all_fragments = do_journal(start, ctx=ctx)
 
-        assert all_fragments is not None
         choices = [f for f in all_fragments if isinstance(f, ChoiceFragment)]
         assert len(choices) == 2
         assert sum(1 for c in choices if c.available) == 1
