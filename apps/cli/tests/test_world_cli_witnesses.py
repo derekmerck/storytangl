@@ -133,6 +133,19 @@ def test_crossroads_authoring_cli_witness(world_id: str) -> None:
     assert transcript.rstrip().endswith("No available choices.")
 
 
+def test_crossroads_media_cli_witness() -> None:
+    transcript = _run_world_script("tanglbit_music_probe")
+
+    unknown = transcript.index("Northern road: Unknown")
+    reply = transcript.index("Aria lowers her voice")
+    learned = transcript.index("Northern road: Open")
+    assert unknown < reply < learned
+    assert transcript.count("Northern road: Open") == 2
+    assert transcript.count("A jig drifts from the inn") == 2
+    assert "inn.pdi" in transcript
+    assert "aria.pdi" in transcript
+
+
 def test_balance_of_power_cli_witness() -> None:
     transcript = _run_world_script("balance_of_power")
     assert _proof_class("balance_of_power") == "finite"

@@ -42,14 +42,18 @@ const MEDIA_ELEMENTS: Record<string, MediaElement> = {
   video: 'video',
 }
 
+const UNSUPPORTED_BROWSER_FORMATS = new Set(['pdi', 'mid', 'midi'])
+
 /**
- * The element that can play this payload, chosen by what it is (`media_type`),
+ * The element that can play this payload, chosen by its type and format,
  * never by what it is for (`media_role`): a `character_vox` bark is audio
  * whatever its role is called. `undefined` means no element here can play it,
  * and the view falls back to an explicit placeholder rather than guessing.
  */
 export const mediaElement = (fragment: MediaStoryFragment): MediaElement | undefined =>
-  MEDIA_ELEMENTS[fragment.media_type ?? '']
+  UNSUPPORTED_BROWSER_FORMATS.has(fragment.media_format ?? '')
+    ? undefined
+    : MEDIA_ELEMENTS[fragment.media_type ?? '']
 
 const mediaShape = (fragment: MediaStoryFragment): string | undefined => {
   const shape = fragment.staging_hints?.media_shape

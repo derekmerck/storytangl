@@ -41,6 +41,11 @@ encounter with explicit calls or one scoped owned-scene offer. Their shared
 comparison shows the actual Role, navigation and extension edits, with local
 Service, JSON and CLI witnesses.
 
+**[Crossroads Inn: Media Demo](tanglbit_music_probe/)** exercises the same
+kind of choice-and-prose interaction with a projected knowledge readout.
+TanglBit also downloads a one-bit inn illustration, Aria's portrait, and a
+MIDI score. The CLI walkthrough covers the story and readout as text.
+
 ## Small Pieces: One Mechanic at a Time
 
 These worlds keep the surrounding fiction thin so the reusable interaction

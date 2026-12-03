@@ -27,7 +27,8 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).parent
-PREVIEW_DIR = HERE.parents[2] / "tmp" / "tanglbit-theme"
+ROOT = HERE.parents[2]
+PREVIEW_DIR = ROOT / "tmp" / "tanglbit-theme"
 TPQ = 480  # ticks per quarter note
 E = TPQ // 2  # one eighth
 QUARTER_BPM = 88 * 1.5  # 6/8 felt in two, dotted quarter = 88
@@ -251,7 +252,7 @@ def render_preview(midi: Path, wav: Path, loops: int = 2) -> None:
 
 
 if __name__ == "__main__":
-    midi = HERE / "worlds/tanglbit_music_probe/media/crossroads_theme.mid"
+    midi = ROOT / "worlds/tanglbit_music_probe/media/crossroads_theme.mid"
     write_midi(midi)
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
     render_preview(midi, PREVIEW_DIR / "crossroads_theme_preview.wav")

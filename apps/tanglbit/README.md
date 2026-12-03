@@ -145,8 +145,8 @@ cue's loop hint. The track keeps playing across choices, and B stops it on
 the way back to the title screen. A failed download or load reports to the
 Simulator console and leaves the story playable.
 
-The opt-in TanglBit media probe serves the
-[Crossroads theme](notes/worlds/tanglbit_music_probe/media/crossroads_theme.mid).
+The Crossroads media demo in the standard world catalog serves the
+[Crossroads theme](../../worlds/tanglbit_music_probe/media/crossroads_theme.mid).
 The regular Crossroads Inn world retains its text-and-choice journal. To try
 the probe, set the world for this build:
 
@@ -154,12 +154,11 @@ the probe, set the world for this build:
 TANGLBIT_WORLD=tanglbit_music_probe apps/tanglbit/build.sh build/TanglBitKnowledge.pdx
 ```
 
-Start the server from the repository root with both world roots. Use your
-StoryTangl Python environment as above.
+Start the server from the repository root with the standard world catalog.
+Use your StoryTangl Python environment as above.
 
 ```sh
-TANGL_SERVICE__PATHS__WORLDS='["@path ./worlds/", "@path ./apps/tanglbit/notes/worlds/"]' \
-  PYTHONPATH=engine/src:apps/server/src \
+PYTHONPATH=engine/src:apps/server/src \
   python -m uvicorn tangl.rest.app:app --host 127.0.0.1 --port 8000
 ```
 
@@ -178,8 +177,8 @@ tracked in [#770](https://github.com/derekmerck/storytangl/issues/770).
 
 ## Try a downloaded PDI illustration
 
-The opt-in media probe also serves a 128 × 96 one-bit
-[illustration of the inn](notes/worlds/tanglbit_music_probe/media/inn.pdi).
+The media demo also serves a 128 × 96 one-bit
+[illustration of the inn](../../worlds/tanglbit_music_probe/media/inn.pdi).
 Start it using the same instructions as the MIDI probe above. The hearth
 shows the picture beside the prose. Outside, the prose uses the full width.
 The device downloads the PDI through the media URL in the passage and reads
@@ -187,8 +186,8 @@ it from its data folder. The probe's media is served separately from the
 client package.
 Verified in Simulator 3.1.2 by leaving and returning to the hearth.
 
-Choose **Ask Aria about the northern road** in the opt-in probe to try a
-[downloaded one-bit portrait](notes/worlds/tanglbit_music_probe/README.md).
+Choose **Ask Aria about the northern road** in the demo to try a
+[downloaded one-bit portrait](../../worlds/tanglbit_music_probe/README.md).
 TanglBit uses the existing image slot for an `avatar_im` when the current
 passage has no Playdate `narrative_im`.
 [Reload world scripts while editing](../server/README.md#reload-world-scripts-while-editing).
