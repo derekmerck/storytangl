@@ -25,7 +25,7 @@ from tangl.presentation.projection import (
     ProjectedState,
 )
 from tangl.presentation.values import KvRow
-from tangl.story import InitMode, World, do_find_edges, render_choice_text
+from tangl.story import InitMode, StoryGraph, World, do_find_edges, render_choice_text
 from tangl.type_hints import Identifier, UnstructuredData
 from tangl.utils.get_code_name import get_code_name
 from tangl.utils.hash_secret import key_for_secret
@@ -396,6 +396,9 @@ class ServiceManager:
         world_id = ServiceManager._resolve_world_id(ledger)
         if world_id is not None:
             merged_metadata.setdefault("world_id", world_id)
+            if isinstance(ledger.graph, StoryGraph) and isinstance(ledger.graph.world, World):
+                title = ledger.graph.world.metadata.get("title") or world_id
+                merged_metadata.setdefault("world_title", str(title))
         merged_metadata.setdefault("ledger_id", str(ledger.uid))
         return RuntimeEnvelope(
             cursor_id=ledger.cursor_id,
@@ -472,10 +475,7 @@ class ServiceManager:
             return self._build_runtime_envelope(
                 ledger,
                 fragments=list(ledger.get_journal()),
-                metadata={
-                    "world_id": world_id,
-                    "world_title": str(world.metadata.get("title") or world_id),
-                },
+                metadata={"world_id": world_id},
             )
 
     @service_method(
