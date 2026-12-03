@@ -1,0 +1,230 @@
+label: salon_season
+globals:
+  text_template: jinja
+
+metadata:
+  title: "Salon Season"
+  start_at: season.arrival
+
+# First slice (#669). Rough content: beats are placeholders that carry the
+# mechanics; prose is to be rewritten once the flip is shown to land.
+# Season facts are minted by effects; the committee reads them back.
+
+scenes:
+  season:
+    title: "Paris, spring 1789"
+
+    templates:
+      debutante:
+        kind: "salon_season.domain.Debutante"
+        label: player
+        full_name: "Mlle de Saint-Aubin"
+      landlord:
+        kind: "salon_season.domain.Holder"
+        label: landlord
+        name: "M. Garnier"
+      victoire:
+        kind: "salon_season.domain.Holder"
+        label: victoire
+        name: "Victoire"
+
+    blocks:
+      arrival:
+        content: |
+          Your patron's carriage leaves you at a rented apartment on the rue
+          Saint-Honoré, with a name that is not quite yours and forty livres.
+          The landlord, M. Garnier, counts the rooms aloud as if they were
+          debts. The Season begins in a week.
+        actions:
+          - text: "Call on the modiste"
+            successor: fitting
+            effects: ["player.tally('livres', 40)"]
+
+      fitting:
+        content: |
+          Madeleine pins silk around you and talks faster than she sews. She
+          will extend credit for a gown, she says, because your patron's name
+          is good, and because she likes you. She does not ask to see your
+          papers. She looks as though she would like to.
+        actions:
+          - text: "Order the white gown à la reine, on credit"
+            successor: fitting_done
+            effects:
+              - "player.favor('crown', 2)"
+              - "player.keep('account_royalist_clientele', about='madeleine', provenance='fitting', also='landlord')"
+              - "player.flags.add('royalist_gown')"
+          - text: "Order the striped patriote gown, on credit"
+            successor: fitting_done
+            effects:
+              - "player.favor('revolution', 1)"
+              - "player.favor('bourgeoisie', 1)"
+              - "player.keep('account_royalist_clientele', about='madeleine', provenance='fitting', also='landlord')"
+          - text: "Pay cash for a plain gown (20 livres)"
+            successor: fitting_done
+            effects: ["player.pay('livres', 20)", "player.favor('bourgeoisie', 1)"]
+
+      fitting_done:
+        content: |
+          {% if player.has_asset('account_royalist_clientele') %}Madeleine writes the invoice in your assumed name, with your patron
+          as guarantor. M. Garnier asks for a copy "for the lease file" and
+          keeps it.{% else %}Madeleine takes your coins and writes nothing down.{% endif %}
+        actions:
+          - text: "Go to Mme d'Arcy's salon"
+            successor: salon_one
+
+      salon_one:
+        content: |
+          At Mme d'Arcy's, Hélène de Brissac asks the room who your people
+          are, and waits, smiling, until someone laughs. Later, in the
+          vestibule, a letter slips from her reticule: her steward's accounts
+          of money sent to her servants' families in the country.
+        actions:
+          - text: "Pocket the letter"
+            successor: salon_two
+            effects:
+              - "player.keep('letter_emigre_remittances', about='helene', provenance='salon_one')"
+              - "player.flags.add('kept_helenes_letter')"
+          - text: "Return it to her, and say nothing"
+            successor: salon_two
+            effects:
+              - "player.favor('crown', 1)"
+
+      salon_two:
+        content: |
+          At the Palais-Royal, Lucien Mercier argues about law with anyone
+          who will stand still. Victoire, who prints things, asks you in
+          front of six people: is the Queen's necklace power, or excess?
+        actions:
+          - text: "\"Excess. A kingdom cannot eat diamonds.\""
+            successor: suitor
+            effects: ["player.favor('revolution', 2)"]
+          - text: "\"Power. A queen who looks poor is a queen who is.\""
+            successor: suitor
+            effects: ["player.favor('crown', 2)"]
+          - text: "Smile and say nothing"
+            successor: suitor
+            effects: ["player.favor('bourgeoisie', 1)"]
+
+      suitor:
+        content: |
+          By the end of the week two men are courting you in earnest: Lucien,
+          who believes rational law will make people just, and the Prince de
+          Lamballe-Vaux, who believes nothing and is kind. You cannot keep
+          both.
+        actions:
+          - text: "Bind yourself to Lucien"
+            successor: rent
+            effects: ["player.proxy = 'lucien'", "player.favor('revolution', 2)"]
+          - text: "Bind yourself to the prince"
+            successor: rent
+            effects: ["player.proxy = 'prince'", "player.favor('crown', 2)"]
+
+      rent:
+        content: |
+          M. Garnier wants the quarter's rent. He mentions the invoice he is
+          keeping, and the name on it.
+        actions:
+          - text: "Pay him (30 livres)"
+            successor: boundary.four_years
+            conditions: ["player.ledger('livres') >= 30"]
+            effects: ["player.pay('livres', 30)"]
+          - text: "Promise him next month"
+            successor: boundary.four_years
+
+  boundary:
+    title: "Four years pass"
+    blocks:
+      four_years:
+        content: |
+          It is late 1793. Nothing you did in 1789 has changed. What it
+          means has.
+
+          In 1789 your renown was {{ renown }}, and the Court counted you at
+          {{ player.influence('season_1789') }}. The Section now reads the same
+          record as {{ player.influence('late_1793') }} influence and
+          {{ player.taint('late_1793') }} taint.
+        actions:
+          - text: "Attend the Section committee with your proxy"
+            successor: committee.madeleine
+
+  committee:
+    title: "The Section surveillance committee"
+    blocks:
+      madeleine:
+        kind: "salon_season.domain.CaseBlock"
+        accused: madeleine
+        estate: third_estate
+        charges:
+          - {indication: royalist_clientele, concealed: false}
+        effects: ["case.open()"]
+        content: |
+          Citizen Madeleine, modiste, is charged with dressing enemies of the
+          Republic. The file says she supplies army uniforms now, and has two
+          apprentices. Her best defence is an account book entry that names
+          her customer. The customer was you.
+
+          {% if case.verdict %}The committee orders {{ case.ruling }}.{% else %}Influence available: {{ player.available_influence('late_1793') - case.preview_cost() }}.{% endif %}
+        actions:
+          - text: "Present the invoice for the white gown"
+            successor: madeleine
+            conditions: ["case.can_present('account_royalist_clientele')", "player.proxy != 'prince'"]
+            effects: ["case.present('account_royalist_clientele')"]
+          - text: "Withdraw the invoice"
+            successor: madeleine
+            conditions: ["'account_royalist_clientele' in [p.label for p in case.presented()]"]
+            effects: ["case.withdraw('account_royalist_clientele')"]
+          - text: "Commission Victoire to forge an account book that names someone else (20 livres)"
+            successor: madeleine
+            conditions:
+              - "player.proxy != 'lucien'"
+              - "player.ledger('livres') >= 20"
+              - "not player.has_asset('account_royalist_clientele:forged')"
+            effects: ["case.forge('account_royalist_clientele')"]
+          - text: "Present the forged account book"
+            successor: madeleine
+            conditions: ["case.can_present('account_royalist_clientele:forged')"]
+            effects: ["case.present('account_royalist_clientele:forged')"]
+          - text: "Let the committee rule"
+            successor: madeleine
+            conditions: ["case.verdict is None"]
+            effects: ["case.commit()"]
+          - text: "Next case"
+            successor: helene
+            conditions: ["case.verdict is not None"]
+
+      helene:
+        kind: "salon_season.domain.CaseBlock"
+        accused: helene
+        estate: second_estate
+        charges:
+          - {indication: emigre_remittances, concealed: true}
+        effects: ["case.open()"]
+        content: |
+          The ci-devant Hélène de Brissac is charged with sending money to
+          émigrés in secret. She tells the committee its clerk writes like a
+          pig. The file does not mention her servants.
+
+          {% if case.verdict %}The committee orders {{ case.ruling }}.{% else %}Influence available: {{ player.available_influence('late_1793') - case.preview_cost() }}.{% endif %}
+        actions:
+          - text: "Present her steward's letter"
+            successor: helene
+            conditions: ["case.can_present('letter_emigre_remittances')"]
+            effects: ["case.present('letter_emigre_remittances')"]
+          - text: "Withdraw the letter"
+            successor: helene
+            conditions: ["'letter_emigre_remittances' in [p.label for p in case.presented()]"]
+            effects: ["case.withdraw('letter_emigre_remittances')"]
+          - text: "Let the committee rule"
+            successor: helene
+            conditions: ["case.verdict is None"]
+            effects: ["case.commit()"]
+          - text: "Leave the Section house"
+            successor: end
+            conditions: ["case.verdict is not None"]
+
+      end:
+        content: |
+          Madeleine: {{ player.ruling('madeleine') }}. Hélène: {{ player.ruling('helene') }}.
+          Committed influence: {{ player.ledger('committed_influence') }}.
+          Suspicion: {{ player.ledger('suspicion') }}.
+          Thermidor is coming. It will read this too.

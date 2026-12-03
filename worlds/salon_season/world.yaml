@@ -1,0 +1,22 @@
+label: salon_season
+scripts: script.yaml
+domain_module: salon_season.domain
+assets:
+  - asset_kind: Faction
+    catalog: factions
+    source: factions.yaml
+  - asset_kind: Reading
+    catalog: readings
+    source: readings.yaml
+  - asset_kind: Ledger
+    catalog: ledger
+    source: ledger.yaml
+  - asset_kind: CredentialDefinition
+    catalog: suspects
+    source: law_of_suspects.yaml
+metadata:
+  title: "Salon Season"
+  description: >-
+    First playable proof: one Season week in 1789, a four-year boundary that
+    rereads the same record, and one Section committee session where the
+    player assembles two case packets from what happened in the Season.

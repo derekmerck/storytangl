@@ -1,0 +1,219 @@
+"""Salon Season first slice (#669): design doc Appendix C as deterministic tests.
+
+Played through the Service with JSON file persistence, so every choice already
+crosses a store. Readout and assembly checks then read the restored graph.
+"""
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+from tangl.core import Selector
+from tangl.journal.fragments import ChoiceFragment, ContentFragment
+from tangl.mechanics.credentials import CREDENTIAL_PACKET_SLOT
+from tangl.mechanics.games.credentials_game import CredentialDisposition as D
+from tangl.persistence import PersistenceManagerFactory
+from tangl.persistence.serializers import JsonSerializationHandler as Json
+from tangl.service import ServiceManager, world_registry
+from tangl.service.response import DirectEdgeRequest
+from tangl.story import Action, World
+from tangl.vm import Ledger
+
+WORLDS = Path(__file__).resolve().parents[3] / "worlds"
+
+SEASON = ["Call on the modiste", "Order the white gown à la reine, on credit",
+          "Go to Mme d'Arcy's salon", "Pocket the letter",
+          "\"Excess. A kingdom cannot eat diamonds.\""]
+LUCIEN = [*SEASON, "Bind yourself to Lucien", "Pay him (30 livres)",
+          "Attend the Section committee with your proxy"]
+PRINCE = [*SEASON, "Bind yourself to the prince", "Promise him next month",
+          "Attend the Section committee with your proxy"]
+
+
+class Game:
+    """Drive one story by choice text, as a reader would."""
+
+    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(world_registry, "get_world_dirs", lambda: [WORLDS])
+        world_registry.clear_discovered_world_registries()
+        World.clear_instances()
+        self.service = ServiceManager(PersistenceManagerFactory.json_file(base_path=tmp_path))
+        self.user = UUID(self.service.create_user(secret="salon").details["user_id"])
+        self.envelope = self.service.create_story(user_id=self.user, world_id="salon_season")
+
+    def choices(self) -> dict[str, ChoiceFragment]:
+        return {f.text: f for f in self.envelope.fragments if isinstance(f, ChoiceFragment)}
+
+    def play(self, *texts: str) -> "Game":
+        for text in texts:
+            choice = self.choices()[text]
+            assert choice.available, text
+            self.envelope = self.service.resolve_choice(
+                user_id=self.user, request=DirectEdgeRequest(edge_id=choice.edge_id))
+        return self
+
+    def offered(self, text: str) -> bool:
+        choice = self.choices().get(text)
+        return choice is not None and choice.available
+
+    def text(self) -> str:
+        return "\n".join(f.content for f in self.envelope.fragments
+                         if isinstance(f, ContentFragment) and isinstance(f.content, str))
+
+    def restored(self) -> Ledger:
+        """A fresh JSON round-trip of the stored ledger."""
+        with self.service.open_session(user_id=self.user) as session:
+            return Ledger.structure(Json.deserialize(Json.serialize(session.ledger.unstructure())))
+
+
+def _domain():
+    from salon_season import domain
+    return domain
+
+
+def _player(ledger: Ledger):
+    return ledger.graph.find_one(Selector(has_kind=_domain().Debutante))
+
+
+def _case(ledger: Ledger, accused: str):
+    return ledger.graph.find_one(Selector(has_kind=_domain().CaseBlock, accused=accused))
+
+
+@pytest.fixture
+def game(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(WORLDS / "salon_season"))
+    return lambda: Game(tmp_path, monkeypatch)
+
+
+# --- Flip and readouts -------------------------------------------------------
+
+
+def test_flip_rereads_the_same_record_and_the_boundary_writes_nothing(game):
+    g = game().play(*SEASON, "Bind yourself to Lucien")
+    before = _player(g.restored()).wallet.unstructure()
+    g.play("Promise him next month")  # crosses four years
+    assert "record as 4.0 influence and\n2.0 taint" in g.text()
+    g.play("Attend the Section committee with your proxy")
+    player = _player(g.restored())
+    assert player.wallet.unstructure() == before
+    assert player.influence("season_1789") == 2.0   # crown 2
+    assert player.influence("late_1793") == 4.0     # revolution 4
+    assert player.taint("late_1793") == 2.0         # crown 2, now held against you
+
+
+def test_readouts_ignore_money(game):
+    d = _domain()
+    player = _player(game().play(*SEASON).restored())
+    renown, alignment = d.renown(player.wallet), d.alignment(player.wallet)
+    player.tally("livres", 500)
+    assert (d.renown(player.wallet), d.alignment(player.wallet)) == (renown, alignment)
+
+
+# --- Offers: the truth is derived from state ---------------------------------
+
+
+def test_offers_derive_deny_and_arrest_from_state_and_materialize(game):
+    """Paying cash leaves no invoice; returning the letter leaves Hélène nothing to show."""
+    g = game().play("Call on the modiste", "Pay cash for a plain gown (20 livres)",
+                    "Go to Mme d'Arcy's salon", "Return it to her, and say nothing",
+                    "Smile and say nothing", "Bind yourself to Lucien",
+                    "Promise him next month", "Attend the Section committee with your proxy",
+                    "Let the committee rule", "Next case")
+    ledger = g.restored()
+    # open() derives the target from state, then materialize() checks it
+    assert _case(ledger, "madeleine").truth is D.DENY
+    assert _case(ledger, "helene").truth is D.ARREST
+    kept = game().play(*LUCIEN, "Let the committee rule", "Next case").restored()
+    assert _case(kept, "madeleine").truth is D.PASS
+
+
+# --- Assembly ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("moves, accused, ruling", [
+    (["Present the invoice for the white gown", "Let the committee rule"], "madeleine", "release"),
+    (["Let the committee rule"], "madeleine", "surveillance"),
+    (["Let the committee rule", "Next case", "Present her steward's letter",
+      "Let the committee rule"], "helene", "surveillance"),
+    (["Let the committee rule", "Next case", "Let the committee rule"], "helene", "referral"),
+])
+def test_assembly_presenting_and_sandbagging(game, moves, accused, ruling):
+    """Each answer moves its case one rung (see TRANSLATION_NOTE: one-rung lattice)."""
+    g = game().play(*LUCIEN, *moves)
+    assert _case(g.restored(), accused).ruling == ruling
+    assert f"The committee orders {ruling}." in g.text()
+
+
+def test_proxy_convictions_gate_moves(game):
+    lucien = game().play(*LUCIEN)
+    assert not lucien.offered(
+        "Commission Victoire to forge an account book that names someone else (20 livres)")
+    prince = game().play(*PRINCE)
+    assert not prince.offered("Present the invoice for the white gown")
+
+
+# --- Forgery ---------------------------------------------------------------------
+
+FORGE = [*PRINCE, "Commission Victoire to forge an account book that names someone else (20 livres)",
+         "Present the forged account book"]
+
+
+def test_uncaught_forgery_wins(game):
+    g = game().play(*FORGE)
+    ledger = g.restored()
+    case = _case(ledger, "madeleine")
+    case.force_catch = False
+    assert case.commit() is D.PASS
+    assert _player(ledger).ledger("suspicion") == 0
+
+
+def test_caught_forgery_is_struck_withheld_stays_withheld_and_suspicion_rises(game):
+    ledger = game().play(*FORGE).restored()
+    case, player = _case(ledger, "madeleine"), _player(ledger)
+    genuine = player.get_asset("account_royalist_clientele")
+    case.force_catch = True
+    assert case.commit() is D.DENY          # sabotage: restoring the invoice would PASS
+    assert genuine not in case.packet.get_slot(CREDENTIAL_PACKET_SLOT)
+    assert [p.label for p in case.presented()] == []
+    assert len(case.struck) == 1
+    assert player.ledger("suspicion") == 1
+    assert "forgery_caught:madeleine" in player.flags
+
+
+# --- Committed influence ---------------------------------------------------------
+
+
+def test_committed_influence_outlives_the_case_and_withdrawal_refunds_within_it(game):
+    g = game().play(*LUCIEN, "Present the invoice for the white gown",
+                    "Withdraw the invoice")
+    ledger = g.restored()
+    assert _case(ledger, "madeleine").preview_cost() == 0
+    assert _player(ledger).ledger("committed_influence") == 0
+
+    g.play("Present the invoice for the white gown", "Let the committee rule", "Next case")
+    player = _player(g.restored())
+    assert player.ledger("committed_influence") == 2
+    assert player.available_influence("late_1793") == 2.0  # case two's capacity shrank
+
+
+# --- Season reuse ----------------------------------------------------------------
+
+
+def test_each_case_presents_a_piece_traced_to_a_season_event(game):
+    g = game().play(*LUCIEN, "Present the invoice for the white gown",
+                    "Let the committee rule", "Next case", "Present her steward's letter")
+    ledger = g.restored()
+    landlord = ledger.graph.find_one(Selector(label="landlord"))
+    (invoice,) = _case(ledger, "madeleine").presented()
+    (letter,) = _case(ledger, "helene").presented()
+    assert "provenance:fitting" in invoice.tags and landlord.has_asset(invoice)
+    assert "provenance:salon_one" in letter.tags and _player(ledger).has_asset(letter)
+
+
+def test_mid_session_restore_continues(game):
+    g = game().play(*LUCIEN, "Present the invoice for the white gown")
+    restored = g.restored()
+    commit = next(edge for edge in restored.cursor.edges_out(Selector(has_kind=Action))
+                  if edge.text == "Let the committee rule")
+    restored.resolve_choice(commit.uid)
+    assert _case(restored, "madeleine").ruling == "release"
+    assert _player(restored).ledger("committed_influence") == 2

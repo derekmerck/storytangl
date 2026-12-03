@@ -1,7 +1,9 @@
 # Salon Season
 
-**Status:** design brief, revised 2026-10-16 after review on PR #568. Nothing is
-built.
+**Status:** design brief, revised 2026-10-16 after review on PR #568. A rough
+first slice (#669) now lives in [`worlds/salon_season`](../../../worlds/salon_season/),
+with a [translation note](../../../worlds/salon_season/TRANSLATION_NOTE.md) that
+rechecks Appendix A against the engine.
 
 - All three engine checkpoints are approved (Appendix A).
 - Four contract defects were found in review and are fixed here: offer target

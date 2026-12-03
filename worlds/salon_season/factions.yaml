@@ -1,0 +1,15 @@
+# Favor is raw mass per faction, held in the player's wallet and never
+# rewritten (design doc A.1). Each faction authors its own standing row:
+# how its members read the whole favor vector. Weights are rough guesses.
+
+crown:
+  description: The Court and the old nobility.
+  standing_row: {crown: 1.0, revolution: -0.5}
+
+revolution:
+  description: The patriot clubs and the Palais-Royal.
+  standing_row: {revolution: 1.0, crown: -0.5}
+
+bourgeoisie:
+  description: Merchants, lawyers and bankers; the swing faction.
+  standing_row: {bourgeoisie: 1.0, crown: 0.25, revolution: 0.25}
