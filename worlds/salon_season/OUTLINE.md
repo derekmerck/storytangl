@@ -16,10 +16,11 @@ to be replaced once the slice has been played. Design source:
 | Rent | `season.rent` | Pay 30 livres, or owe Garnier |
 | Four years pass | `boundary.four_years` | Nothing. It prints the same wallet under two readings |
 | Madeleine's case | `committee.madeleine` | Declared charge: present the invoice (release, exposes you) or don't (surveillance). Prince route: he won't present it, so forge or sandbag |
-| Hélène's case | `committee.helene` | Concealed charge: present her letter (surveillance) or don't (referral) |
+| Hélène's case | `committee.helene` | Concealed charge: present her letter and the examiner decides (Lucien: release; prince: surveillance), or don't (referral) |
 | Coda | `committee.end` | Rulings, committed influence, suspicion |
 
-**Proxy limits.** Lucien won't forge. The prince won't present a paper that
+**Proxy limits.** The proxy is also the examiner, whose discretion decides
+excuses (and, next, whether a bad seal reads as forgery). Lucien won't forge. The prince won't present a paper that
 names his cousin, your patron.
 
 ## Next, in order (guesses)

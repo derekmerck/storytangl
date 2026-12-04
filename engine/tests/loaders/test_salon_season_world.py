@@ -129,16 +129,21 @@ def test_offers_derive_deny_and_arrest_from_state_and_materialize(game):
 # --- Assembly ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("moves, accused, ruling", [
-    (["Present the invoice for the white gown", "Let the committee rule"], "madeleine", "release"),
-    (["Let the committee rule"], "madeleine", "surveillance"),
-    (["Let the committee rule", "Next case", "Present her steward's letter",
-      "Let the committee rule"], "helene", "surveillance"),
-    (["Let the committee rule", "Next case", "Let the committee rule"], "helene", "referral"),
+@pytest.mark.parametrize("route, moves, accused, ruling", [
+    (LUCIEN, ["Present the invoice for the white gown", "Let the committee rule"],
+     "madeleine", "release"),
+    (LUCIEN, ["Let the committee rule"], "madeleine", "surveillance"),
+    # A concealed charge: Lucien accepts the documented excuse, so the letter frees her
+    (LUCIEN, ["Let the committee rule", "Next case", "Present her steward's letter",
+              "Let the committee rule"], "helene", "release"),
+    (LUCIEN, ["Let the committee rule", "Next case", "Let the committee rule"],
+     "helene", "referral"),
+    # ...the prince's word carries no discretion there: answered, but still concealed
+    (PRINCE, ["Let the committee rule", "Next case", "Present her steward's letter",
+              "Let the committee rule"], "helene", "surveillance"),
 ])
-def test_assembly_presenting_and_sandbagging(game, moves, accused, ruling):
-    """Each answer moves its case one rung (see TRANSLATION_NOTE: one-rung lattice)."""
-    g = game().play(*LUCIEN, *moves)
+def test_assembly_presenting_and_sandbagging(game, route, moves, accused, ruling):
+    g = game().play(*route, *moves)
     assert _case(g.restored(), accused).ruling == ruling
     assert f"The committee orders {ruling}." in g.text()
 

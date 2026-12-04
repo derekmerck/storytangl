@@ -43,6 +43,8 @@ from tangl.mechanics.credentials import (
 from tangl.mechanics.games import build_valid, degrade, materialize
 from tangl.mechanics.games.credentials_game import (
     CredentialDisposition,
+    Finding,
+    FindingKey,
     derive_disposition,
 )
 from tangl.mechanics.games.credentials_roster import ScenarioOffer
@@ -210,6 +212,11 @@ RULING = {
     CredentialDisposition.DENY: "surveillance",
     CredentialDisposition.ARREST: "referral",
 }
+# Examiner discretion: the proxy is the committee member who reads the record.
+# Concealing a charge is itself a crime, but "I declared it; here is the paper"
+# is an excuse the examiner may accept (Derek, Dec 4). Lucien's due process takes
+# a documented excuse; the prince has no pull in a Section committee. (guess)
+ACCEPTS_DOCUMENTED_EXCUSE = {"lucien": True, "prince": False}
 PIECE_COST = 2  # influence per piece the player puts in front of the committee
 FORGERY_FEE = 20  # livres to Victoire
 
@@ -375,8 +382,21 @@ class CaseBlock(Block):
                 self.struck.append(piece.uid)
                 player.tally("suspicion", 1)
                 player.flags.add(f"forgery_caught:{self.accused}")
-        self.verdict = derive_disposition(self.packet, self.rules)
+        self.verdict = derive_disposition(self.packet, self.rules, self.findings())
         return self.verdict
+
+    def findings(self) -> dict[str, str]:
+        """The examiner's discretion, as the kernel's mediation findings.
+
+        A concealed charge answered by a presented piece may be read as declared
+        after all. Whether it is depends on who examines the record.
+        """
+
+        answered = {piece.indication for piece in self.presented()}
+        excused = ACCEPTS_DOCUMENTED_EXCUSE.get(self.player.proxy, False) and any(
+            charge.concealed and charge.indication in answered for charge in self.charges
+        )
+        return {FindingKey.DISCLOSURE: Finding.DECLARED} if excused else {}
 
     @property
     def ruling(self) -> str | None:

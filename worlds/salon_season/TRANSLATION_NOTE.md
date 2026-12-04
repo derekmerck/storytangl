@@ -35,34 +35,53 @@ and derives once, then calls `materialize` as the consistency check. The pure
 - `build_valid` refuses CRIMINAL or FORBIDDEN contraband. So a per-se crime
   cannot be an offer's truth. ARREST truths come from concealment or forgery.
 
-**One answer moves a case one rung: contradicts Appendix C's assembly line.**
-Under `derive_defects`:
+**Severity tiers and examiner discretion: holds, once read Derek's way
+(Dec 4).** The kernel already encodes the contraband ladder:
 
-| Charge | Answered | Unanswered |
+| Tier | Kernel | Committee reading |
 | --- | --- | --- |
-| declared | PASS (release) | DENY (surveillance) |
-| concealed | DENY (surveillance) | ARREST (referral) |
+| Criminal to possess | `RestrictionLevel.CRIMINAL` | Referral, whatever you present |
+| Mid-level, declared and yielded | `FORBIDDEN` with `DISCLOSURE: declared` and `RELINQUISH: yielded` | Amnesty (not used in the slice yet) |
+| Concealed | `concealed=True`, no answer | A crime in itself: referral |
+| Concealed, then "I forgot" or "I did declare it" | the `DISCLOSURE` finding | **Examiner's discretion** |
+| Any forgery | `CredentialStatus.FORGED` | A crime: intent to deceive |
+| Wrong seal or signature | `MISSING_SEAL` / `BAD_DATE` vs `FORGED` | Ambiguous intent: the examiner decides |
 
-"Presenting the exculpatory piece yields release and sandbagging it yields
-referral" can't hold for one piece. The slice witnesses both halves instead:
-Madeleine's invoice (release vs surveillance) and Hélène's letter (surveillance vs
-referral). I think the lattice is right for this world. Under the Law of Suspects,
-having hidden something is itself suspect, so Hélène lives under watch even when
-cleared. **Recommend amending Appendix C** to "each answer moves its case one
-rung". The alternative is to let a presented piece also supply the kernel's
-`DISCLOSURE` finding (`finding_status`), so the letter both answers the charge and
-proves it was declared. That would reach release in one move. It's a plausible
-reading of the seam, but untested, and I didn't build it.
+Without discretion, an answer moves a case one rung:
+- a declared charge goes release ↔ surveillance;
+- a concealed charge goes surveillance ↔ referral.
 
-**FORGED status: contradicts "an uncaught forgery wins".** `derive_disposition`
-treats any `FORGED` component as a crime, so a forgery minted with that status
-arrests whoever it was meant to save. The slice separates what the record shows
-from who made it. A commissioned forgery is minted looking valid, tagged
-`forged`, with `provenance:victoire`. The catch roll is a seeded
-`Random(f"{case.uid}:{piece.uid}")` against `catch_chance`. A caught piece gets
-status `FORGED` (now known), is struck from the packet and listed on the case, and
-raises suspicion. Tags as provenance are rough. Thermidor needs "who forged it" as
-real data.
+Discretion is the axis that lets one piece swing a concealed charge all the
+way from referral to release. In committee, the **examiner is the proxy**.
+`CaseBlock.findings()` passes `DISCLOSURE: declared` to `derive_disposition`
+when a presented piece answers a concealed charge and the proxy accepts
+documented excuses. Lucien does (due process); the prince has no pull in a
+Section committee *(guess)*. So Hélène's letter frees her under Lucien and only
+gets her surveillance under the prince. That is the brief's "the proxy is a
+relationship, not a vote" falling out of a kernel seam that already exists.
+Appendix C's assembly line holds as written for a fixed case and proxy.
+
+Discretion is keyed per packet, not per charge (`DISCLOSURE` is one key).
+That's fine with one charge per case; a case with two concealed charges would
+need it per indication.
+
+**Forgery: holds, with "caught" read as the examiner's call.** Any forgery is
+criminal, and `derive_disposition` agrees: a component the committee sees as
+`FORGED` reads as a crime. "An uncaught forgery wins" is about what the
+examiner *sees*. A commissioned forgery is minted looking valid, tagged
+`forged`, with `provenance:victoire`. A seeded catch roll
+(`Random(f"{case.uid}:{piece.uid}")` against `catch_chance`) stands in for the
+examiner noticing. A caught piece gets status `FORGED`, is struck, and raises
+*your* suspicion, since the intent to deceive was yours.
+
+The next step is Derek's wrong-seal ambiguity:
+- a cheap forgery carries a visible defect (`MISSING_SEAL`);
+- the examiner decides whether it reads as a clerical slip (mitigatable) or as
+  intent (`FORGED`);
+- the decision depends on the proxy and the reading, replacing the flat roll.
+
+Tags as provenance are still rough: Thermidor needs "who forged it" as real
+data.
 
 **The player's pool: adjusted.** A.2 puts the pool in the packet's `unpresented`
 slot. On main, discrete holdings are graph-owned and membership isn't exclusive

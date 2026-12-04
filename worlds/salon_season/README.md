@@ -22,7 +22,9 @@ does the player remember what happened, and feel differently about using it now?
   presents. The truth is a separately derived `ScenarioOffer`.
 - **Costs that outlive a case.** Committed influence carries over from one case
   to the next. A caught forgery is struck and raises suspicion.
-- **Proxy limits.** Lucien won't forge. The prince won't present the invoice.
+- **Proxy limits and discretion.** Lucien won't forge. The prince won't
+  present the invoice. As examiner, Lucien accepts a documented excuse for a
+  concealed charge; the prince carries no such weight.
 
 Everything is world-local, with no engine changes.
 [TRANSLATION_NOTE.md](TRANSLATION_NOTE.md) lists where the brief's Appendix A
@@ -32,8 +34,8 @@ disagrees with main, and what the world does about each case.
 
 `engine/tests/loaders/test_salon_season_world.py` plays the world through the
 Service with JSON file persistence. It checks every Appendix C item except
-Challenge, which is not built. The assembly line is restated as "one rung per
-answer"; the translation note explains why.
+Challenge, which is not built. Whether a concealed charge can be excused is
+left to the examiner's discretion, and the proxy is the examiner.
 
 ## Not here yet
 
