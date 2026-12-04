@@ -74,11 +74,39 @@ examiner *sees*. A commissioned forgery is minted looking valid, tagged
 examiner noticing. A caught piece gets status `FORGED`, is struck, and raises
 *your* suspicion, since the intent to deceive was yours.
 
-The next step is Derek's wrong-seal ambiguity:
-- a cheap forgery carries a visible defect (`MISSING_SEAL`);
-- the examiner decides whether it reads as a clerical slip (mitigatable) or as
-  intent (`FORGED`);
-- the decision depends on the proxy and the reading, replacing the flat roll.
+**Next step (design, not built): the wrong signer.** Derek's example: a petition
+signed by the stable boy instead of the king. The stable boy may be a
+legitimate signer for some documents, but not for a writ against the treasury.
+So a wrong signature isn't a forged seal. It is a *real* signature by someone
+outside their authority for this kind of document. Four backstories produce
+the same page, and the page can't tell them apart:
+
+| Backstory | Who erred | Reads as |
+| --- | --- | --- |
+| The supplicant knew the stable boy couldn't sign it | supplicant | intent to deceive: forgery |
+| The stable boy claimed an authority he didn't have | stable boy | the supplicant is a victim |
+| The treasurer refused, and this was the fallback | supplicant, openly | a missing permit: mitigatable |
+| The treasurer had the stable boy sign, to refuse without refusing | the institution | evasion, and its own evidence |
+
+Proposed shape, in today's vocabulary:
+
+- **Authority is scoped data on the signer.** `CredentialDefinition` already
+  carries `issuer_group`. A signer is a holder (an `Actor`) whose authority
+  lists the document kinds or indications they may attest. A wrong-signer piece
+  is a valid-looking component whose signer is out of scope. That is a new
+  defect for the examiner to read; it is neither `FORGED` nor `MISSING_SEAL`.
+- **The backstory is truth, not record.** It lives on the world side, like the
+  `ScenarioOffer`. The presented packet shows only the signature. The examiner's
+  discretion picks a reading: slip, deception, or refusal. The proxy and the
+  episode's reading weight that choice, which replaces the flat catch roll.
+- **The backstory is itself evidence with holders.** The stable boy, the
+  treasurer and the supplicant each know a version. Calling one as a witness is
+  a custody question (§5, point 1), so a wrong signature can become a case of
+  its own at Thermidor.
+- **For Salon Season,** Victoire's cheap forgery and the patron's identity papers
+  are the natural first consumers. The patron "genuinely saved you through an
+  illegitimate identity arrangement". Who signed your papers, and did they have
+  the authority? That is the protagonist's own wrong-signer question.
 
 Tags as provenance are still rough: Thermidor needs "who forged it" as real
 data.
