@@ -118,3 +118,46 @@ def test_gender_in_get_title():
 
     with pytest.raises(ValueError):
         assert name.get_title("invalid") == "King"
+
+
+@pytest.mark.parametrize(
+    ("typed", "kwargs", "title", "gender", "formal"),
+    [
+        ("Mr. Jonathan Smith", {}, "Mr.", Gender.XY, "Mr. Smith"),
+        ("Jonathan Smith", {}, "", Gender.XX, "Smith"),
+        ("Agent Smith", {"titles": ["agent"]}, "Agent", Gender.XX, "Agent Smith"),
+        ("Dr. Jane Smith", {}, "Dr.", Gender.XX, "Dr. Smith"),
+        ("MS. Jane Smith", {}, "MS.", Gender.XX, "Ms. Smith"),
+    ],
+)
+def test_from_full_name_usage_rule(typed, kwargs, title, gender, formal):
+    """#578: a typed gendered title sets gender; no typed title means untitled."""
+    name = PersonalName.from_full_name(typed, **kwargs)
+    assert (name.title, name.gender, name.formal_name()) == (title, gender, formal)
+
+
+def test_from_full_name_rename_inherits_only_title_and_gender(full_name):
+    renamed = PersonalName.from_full_name("Bob Jones", defaults=full_name)
+    assert (renamed.title, renamed.gender) == ("Mr.", Gender.XY)
+    assert (renamed.nickname, renamed.suffix, renamed.middle_name) == ("", "", "")
+    assert renamed.familiar_name() == "Bob"
+
+
+def test_custom_titles_do_not_leak_between_parses():
+    PersonalName.from_full_name("Agent Smith", titles=["agent"])
+    assert PersonalName.from_full_name("Agent Smith").given_name == "Agent"
+
+
+@pytest.mark.parametrize(
+    ("typed", "default_title", "default_gender", "title", "gender"),
+    [
+        ("Ms. Jane Smith", "Mr.", Gender.XY, "Ms.", Gender.XX),
+        ("Mr. John Smith", "Ms.", Gender.XX, "Mr.", Gender.XY),
+        ("Dr. Jane Smith", "Mr.", Gender.XY, "Dr.", Gender.XY),
+        ("Jane Smith", "Dr.", Gender.XY, "Dr.", Gender.XY),
+    ],
+)
+def test_typed_title_precedence_over_defaults(typed, default_title, default_gender, title, gender):
+    defaults = PersonalName(given_name="Old", family_name="Name", title=default_title, gender=default_gender)
+    renamed = PersonalName.from_full_name(typed, defaults=defaults)
+    assert (renamed.title, renamed.gender) == (title, gender)
