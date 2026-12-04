@@ -49,7 +49,7 @@ from tangl.prose.naming import NamedActor, naming_dispatch
 from tangl.prose.portraits import HasPortraits, portrait_dispatch
 from tangl.story import Actor, Block, invocation
 from tangl.story.fabula.materializer import action_template_from_spec
-from tangl.story.scoped_offers import ScopedActionOffer, project_scoped_action_offers
+from tangl.story.scoped_offers import ScopedActionOffer, project_scoped_action_offers, withdraw_offer
 from tangl.vm import Requirement
 from tangl.vm import TraversableNode
 from tangl.vm.runtime.frame import PhaseCtx
@@ -894,8 +894,8 @@ def offer_crises(*, caller: Briefing, ctx: PhaseCtx, **_kw: object) -> None:
     """Each contested nation offers one crisis call per cause it is party to this year.
 
     The call carries its cause as its payload, so one crisis scene serves them all.
-    An offer whose cause is gone is removed; scoped reconciliation then retires its
-    Action, which an open call keeps until it returns.
+    An offer whose cause is gone is withdrawn; an open call that names it keeps it,
+    and its Action, until the call returns.
     """
     graph, stand = caller.graph, caller.graph.find_one(Selector(label="stand"))
     bop, live = Bop(graph), {}
@@ -903,8 +903,9 @@ def offer_crises(*, caller: Briefing, ctx: PhaseCtx, **_kw: object) -> None:
         label = f"crisis_{policy.label}_{cause['year']}"
         live[label] = (bop.country(policy.target_label), cause, action)
     for offer in list(graph.find_edges(Selector(has_kind=ScopedActionOffer))):
-        if offer.get_label().startswith("crisis_") and offer.get_label() not in live:
-            graph.remove(offer.uid, _ctx=ctx)
+        if (offer.get_label().startswith("crisis_") and offer.get_label() not in live
+                and "retired_offer" not in offer.tags):
+            withdraw_offer(offer, ctx=ctx)
     for label, (nation, cause, action) in live.items():
         if next(nation.edges_out(Selector(has_kind=ScopedActionOffer, label=label)), None) is None:
             ScopedActionOffer(

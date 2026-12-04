@@ -163,7 +163,9 @@ enough, because the same Action is offered on every visit. Freshness is a
 Service handshake, not a VM judgment: every choice goes out stamped with the
 `step` of the page that offered it, and a reply names that step as `as_of`. The
 Service refuses an answer to any other page before the ledger runs. A reply
-without `as_of` is taken as current. Edges unique to one page do not need it,
+without `as_of` is taken as current. `as_of` is a step, not a token: a step
+number can recur after rollback or in another ledger, and the handshake promises
+no concurrency control or idempotency. Edges unique to one page do not need it,
 since the cursor already fixes their step, but clients echo it on every choice.
 
 A choice payload therefore plays two roles, and freshness is no longer one of

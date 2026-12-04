@@ -112,7 +112,10 @@ stack. `call.venue` is the receiver it was taken at, `call.owner` the donor of i
 offer (`None` for a receiver-authored call), and `call.args` the Action's own
 authored payload, never what a client sent. A per-cause offer carries its cause
 there, inside the construction key, so one shared episode serves every cause and a
-new cause is a new Action. A jump has an arrival but no invocation; an episode that
+new cause is a new Action. The call holds both for its lifetime: its Action is
+pinned, and `withdraw_offer` only marks a declaration that an open call names as
+retired, so `call.owner` still resolves through restore; reconciliation removes
+both once the call returns. A jump has an arrival but no invocation; an episode that
 needs its caller must be called. Nested calls see only the innermost frame.
 
 Writes to the invoking context go through these handles to the real owner, with
