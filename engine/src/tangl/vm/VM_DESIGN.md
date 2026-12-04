@@ -544,9 +544,12 @@ retain the query-specific empty result: `False`, `0`, and `-1`, respectively.
 is `0` at the referenced current node, positive for an earlier visit, and `-1` when
 never visited. It is not elapsed sandbox time or `Ledger.turn`. Caller-relative
 `node_visited`, `node_num_visits`, `node_steps_since`, and `is_first_visit` remain
-available for arrival-local effects and rendering. All of these are uncached views over
-the ledger's existing cursor history, so persistence, rollback, and replay need no
-secondary visit index.
+available for arrival-local effects and rendering. `history(**criteria)` asks the
+questions those cannot: it is a `Selector` over the visited nodes, one entry per visit,
+oldest first, so a condition can ask which scene came last or how many visits carried a
+tag, instead of an effect writing a key that restates the history. All of these are
+uncached views over the ledger's existing cursor history, so persistence, rollback, and
+replay need no secondary visit index.
 
 **Child runtime contexts come from `PhaseCtx.derive()`.** Provisioning and
 post-materialization validation sometimes need a `PhaseCtx` scoped to a different cursor

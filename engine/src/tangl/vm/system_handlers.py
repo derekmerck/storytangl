@@ -154,6 +154,24 @@ def _steps_since_visit_query(ctx: VmPhaseCtx):
     return steps_since_visit
 
 
+def _history_query(ctx: VmPhaseCtx):
+    """Build the ``history(**criteria)`` authored history query."""
+
+    def history(**criteria: object) -> list[TraversableNode]:
+        """Each visit the reader has made to a node matching ``criteria``, oldest first.
+
+        A :class:`Selector` over the ledger's cursor history: one entry per visit,
+        so a node visited twice appears twice, and ``history()[-1]`` is where the
+        reader stands now. Ask the history rather than keep a key that restates it:
+        ``history(has_tags={"out"})`` is every visit to a node tagged ``out``, and
+        ``history(label="end")[-1].parent`` the container the reader last finished.
+        """
+        visits = (ctx.graph.get(uid) for uid in cursor_history_from(ctx))
+        return list(Selector(**criteria).filter(visits))
+
+    return history
+
+
 # ---------------------------------------------------------------------------
 # Namespace contributors
 # ---------------------------------------------------------------------------
@@ -343,6 +361,7 @@ def contribute_visit_stats(*, caller, ctx, **kw):
         "visited": _visited_query(ctx),
         "visit_count": _visit_count_query(ctx),
         "steps_since_visit": _steps_since_visit_query(ctx),
+        "history": _history_query(ctx),
     }
 
 

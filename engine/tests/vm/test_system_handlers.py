@@ -360,6 +360,37 @@ class TestContributeVisitStats:
             assert ns["visit_count"](ref) == 0
             assert ns["steps_since_visit"](ref) == -1
 
+    def test_history_answers_what_a_key_would_restate(self) -> None:
+        # Where the reader has been is the record; a condition reads it with a
+        # Selector instead of an effect writing a key as each visit happens.
+        g = Graph()
+        menu = _node(g, label="menu")
+        salon = _node(g, label="salon", tags={"royalist"})
+        club = _node(g, label="club", tags={"jacobin"})
+        runtime_ctx = SimpleNamespace(
+            graph=g,
+            cursor=menu,
+            selected_edge=None,
+            get_meta=lambda: {"cursor_history": [
+                menu.uid, salon.uid, menu.uid, club.uid, menu.uid, salon.uid, menu.uid,
+            ]},
+            get_authorities=lambda: [vm_dispatch],
+            get_inline_behaviors=lambda: [],
+        )
+
+        ns = do_gather_ns(menu, ctx=runtime_ctx)
+
+        # One entry per visit, oldest first, ending where the reader stands.
+        assert ns["history"]() == [menu, salon, menu, club, menu, salon, menu]
+        assert ns["history"](has_tags={"royalist"}) == [salon, salon]
+        # Which came last, and how often: the same record read two ways.
+        assert Predicate(expr='history(label="menu")[-1] is cursor')(ns)
+        assert Predicate(expr='history()[-2].has_tags("royalist")')(ns)
+        assert Predicate(
+            expr='len(history(has_tags={"royalist"})) > len(history(has_tags={"jacobin"}))'
+        )(ns)
+        assert ns["history"](has_tags={"girondin"}) == []
+
     def test_gather_ns_defaults_visit_stats_without_history(self, ctx) -> None:
         g = Graph()
         node = _node(g, label="n")
@@ -371,6 +402,7 @@ class TestContributeVisitStats:
         assert ns["node_steps_since"] == -1
         assert ns["node_completed"] is False
         assert ns["is_first_visit"] is False
+        assert ns["history"]() == []
 
 
 # ============================================================================
