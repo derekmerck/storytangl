@@ -8,7 +8,7 @@ from tangl.core import Graph
 from tangl.mechanics.games import GameTokenSpec, HasGame
 from tangl.mechanics.games.aggregate_force_game import ForceCommitMove, ForceDisposition
 from tangl.mechanics.games.bag_rps_game import BagRpsGame, BagRpsGameHandler
-from tangl.mechanics.games.handlers import inject_game_context, provision_game_moves
+from tangl.mechanics.games.handlers import inject_game_context, project_game_moves
 from tangl.story import Action, Block
 from tangl.vm import Frame, Ledger, TraversableEdge as ChoiceEdge
 
@@ -112,7 +112,7 @@ class TestBagRpsIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        actions = provision_game_moves(block, ctx=ctx)
+        actions = project_game_moves(block, ctx=ctx)
 
         assert "Commit 2 rock" in [action.label for action in actions]
         assert "Commit 1 rock + 1 paper" in [action.label for action in actions]
@@ -171,7 +171,7 @@ class TestBagRpsIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        namespace = inject_game_context(block, ctx=ctx)
+        namespace = inject_game_context(caller=block, ctx=ctx)
 
         assert namespace["aggregate_player_force"] > 0
         assert namespace["bag_rps_player_reserve"]

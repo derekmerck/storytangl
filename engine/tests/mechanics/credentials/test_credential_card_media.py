@@ -332,7 +332,7 @@ def test_lifecycle_provisions_one_card_and_emits_stable_piece_media_relation(
         for fragment in block.game_handler.get_journal_fragments(block.game, ctx=ctx)
     )
     ctx.current_phase = ResolutionPhase.PLANNING
-    assert provision_game_moves(cursor=block, ctx=ctx) is None
+    assert provision_game_moves(caller=block, ctx=ctx) is None
     first = block.game_handler.get_journal_fragments(block.game, ctx=ctx)
     block.game_handler.provision_presentation(block.game, ctx=ctx)
     second = block.game_handler.get_journal_fragments(block.game, ctx=ctx)
@@ -494,7 +494,7 @@ def test_lifecycle_provisions_the_next_candidate_during_update(
     ctx = frame._make_ctx(incoming_edge=action, incoming_payload=action.payload)
 
     ctx.current_phase = ResolutionPhase.PLANNING
-    provision_game_moves(cursor=block, ctx=ctx)
+    provision_game_moves(caller=block, ctx=ctx)
     next_projection = block.game_handler.credential_card_projections(block.game, case=second_case)[0]
     prepared_dependency_ids = {
         dependency.uid for dependency in story.values() if isinstance(dependency, MediaDep)
@@ -512,7 +512,7 @@ def test_lifecycle_provisions_the_next_candidate_during_update(
     assert all("Bea Moss" not in str(fragment.content) for fragment in active_journal)
 
     ctx.current_phase = ResolutionPhase.UPDATE
-    process_game_move(block, ctx=ctx)
+    process_game_move(caller=block, ctx=ctx)
 
     assert block.game.case_index == 1
     journal = block.game_handler.get_journal_fragments(block.game, ctx=ctx)

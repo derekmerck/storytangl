@@ -5,7 +5,7 @@ from __future__ import annotations
 from tangl.core import Graph
 from tangl.story.concepts.asset import AssetWallet
 from tangl.mechanics.games import HasGame
-from tangl.mechanics.games.handlers import inject_game_context, provision_game_moves
+from tangl.mechanics.games.handlers import inject_game_context, project_game_moves
 from tangl.mechanics.games.aggregate_force_game import ForceDisposition
 from tangl.mechanics.games.siege_rps_game import ForceCommitMove, SiegeRpsGame, SiegeRpsGameHandler
 from tangl.story import Action, Block
@@ -96,13 +96,13 @@ class TestSiegeRpsIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        labels = [action.label for action in provision_game_moves(block, ctx=ctx)]
+        labels = [action.label for action in project_game_moves(block, ctx=ctx)]
         assert any(label.startswith("Answer with") for label in labels)
 
         defend = next(move for move in block.game_handler.get_available_moves(block.game) if move.as_dict() == _profile(rock=4))
         block.game_handler.receive_move(block.game, defend)
         block.game.player_has_initiative = True
-        labels = [action.label for action in provision_game_moves(block, ctx=ctx)]
+        labels = [action.label for action in project_game_moves(block, ctx=ctx)]
         assert any(label.startswith("Attack with") for label in labels)
 
     def test_context_exports_initiative_and_signal(self) -> None:
@@ -115,7 +115,7 @@ class TestSiegeRpsIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        namespace = inject_game_context(block, ctx=ctx)
+        namespace = inject_game_context(caller=block, ctx=ctx)
 
         assert namespace["siege_player_has_initiative"] is False
         assert namespace["siege_opponent_signal"] is not None

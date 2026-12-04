@@ -11,7 +11,7 @@ from tangl.mechanics.games.corridor_game import (
     TwentyTwoGame,
     TwentyTwoGameHandler,
 )
-from tangl.mechanics.games.handlers import inject_game_context, provision_game_moves
+from tangl.mechanics.games.handlers import inject_game_context, project_game_moves
 from tangl.story import Action, Block
 from tangl.vm import Frame, Ledger, TraversableEdge as ChoiceEdge
 
@@ -82,7 +82,7 @@ class TestCorridorIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        labels = [action.label for action in provision_game_moves(block, ctx=ctx)]
+        labels = [action.label for action in project_game_moves(block, ctx=ctx)]
 
         assert labels == ["Advance", "Hold"]
 
@@ -139,7 +139,7 @@ class TestCorridorIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        namespace = inject_game_context(block, ctx=ctx)
+        namespace = inject_game_context(caller=block, ctx=ctx)
 
         assert namespace["corridor_target"] == 22
         assert namespace["corridor_player_score"] == 0

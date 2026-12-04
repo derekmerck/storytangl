@@ -13,6 +13,7 @@ from tangl.mechanics.games.handlers import (
     generate_game_journal,
     inject_game_context,
     process_game_move,
+    project_game_moves,
     provision_game_moves,
 )
 from tangl.vm import Frame, ResolutionPhase, TraversableEdge, VmPhaseCtx
@@ -160,7 +161,7 @@ class TestProvisioningHandler:
         game_block.game_handler.setup(game_block.game)
         frame = make_frame(game_graph, game_block.uid)
         ctx = make_ctx(frame)
-        actions = provision_game_moves(game_block, ctx=ctx)
+        actions = project_game_moves(game_block, ctx=ctx)
         expected = {
             action.uid: (f"Play {action.payload['move']}", action.payload.copy(), action.accepts)
             for action in actions
@@ -204,7 +205,7 @@ class TestProvisioningHandler:
 
         game_block.game.phase = GamePhase.READY
 
-        actions = provision_game_moves(game_block, ctx=ctx)
+        actions = project_game_moves(game_block, ctx=ctx)
 
         assert len(actions) == 3
         assert all(isinstance(action, Action) for action in actions)
@@ -215,7 +216,7 @@ class TestProvisioningHandler:
             for action, move in zip(actions, ["win", "lose", "draw"], strict=True)
         )
 
-    def test_provisioning_replaces_previous_dynamic_game_actions(
+    def test_reprojection_keeps_continuing_move_actions(
         self,
         game_graph: Graph,
         game_block: GameBlock,
@@ -225,12 +226,12 @@ class TestProvisioningHandler:
 
         game_block.game.phase = GamePhase.READY
 
-        first = provision_game_moves(game_block, ctx=ctx)
-        second = provision_game_moves(game_block, ctx=ctx)
+        first = project_game_moves(game_block, ctx=ctx)
+        second = project_game_moves(game_block, ctx=ctx)
         actions = [edge for edge in game_block.edges_out() if isinstance(edge, Action)]
 
-        assert len(first) == 3
-        assert len(second) == 3
+        assert [a.uid for a in second] == [a.uid for a in first]
+        assert all(a is b for a, b in zip(first, second, strict=True))
         assert len(actions) == 3
 
     def test_no_moves_when_not_ready(self, game_graph: Graph, game_block: GameBlock):
@@ -239,7 +240,7 @@ class TestProvisioningHandler:
 
         game_block.game.phase = GamePhase.PENDING
 
-        actions = provision_game_moves(game_block, ctx=ctx)
+        actions = project_game_moves(game_block, ctx=ctx)
 
         assert actions == []
 
@@ -248,24 +249,22 @@ class TestProvisioningHandler:
         ctx = Frame(graph=game_graph, cursor=block)._make_ctx()
         ctx.current_phase = ResolutionPhase.PLANNING
 
-        assert provision_game_moves(block, ctx=ctx) is None
+        assert provision_game_moves(caller=block, ctx=ctx) is None
         assert block.game.phase is GamePhase.PENDING
         assert isinstance(block.game_handler, PresentationGameHandler)
         assert block.game_handler.presentation_calls == 1
 
-    def test_empty_ready_dynamic_moves_preserve_phase_return_contract(
+    def test_empty_ready_dynamic_moves_project_nothing(
         self,
         game_graph: Graph,
     ) -> None:
         block = _add_node(game_graph, kind=EmptyMovesGameBlock, label="empty_game")
         block.game_handler.setup(block.game)
 
-        planning_ctx = Frame(graph=game_graph, cursor=block)._make_ctx()
-        planning_ctx.current_phase = ResolutionPhase.PLANNING
-        assert provision_game_moves(block, ctx=planning_ctx) is None
-
-        direct_ctx = Frame(graph=game_graph, cursor=block)._make_ctx()
-        assert provision_game_moves(block, ctx=direct_ctx) == []
+        ctx = Frame(graph=game_graph, cursor=block)._make_ctx()
+        ctx.current_phase = ResolutionPhase.PLANNING
+        assert provision_game_moves(caller=block, ctx=ctx) is None
+        assert project_game_moves(block, ctx=ctx) == []
 
     def test_stable_actions_are_not_reprojected_or_cleared(self, game_graph: Graph) -> None:
         block = _add_node(game_graph, kind=StableGameBlock, label="stable_game")
@@ -279,10 +278,9 @@ class TestProvisioningHandler:
         )
         ctx = Frame(graph=game_graph, cursor=block)._make_ctx()
 
-        actions = provision_game_moves(block, ctx=ctx)
+        provision_game_moves(caller=block, ctx=ctx)
 
-        assert actions == []
-        assert game_graph.get(authored_action.uid) is authored_action
+        assert list(block.edges_out(Selector(has_kind=Action))) == [authored_action]
         assert authored_action.available(ctx=ctx)
 
         block.game.result = GameResult.WIN
@@ -377,7 +375,7 @@ class TestUpdateHandler:
             incoming_payload=action.payload,
         )
 
-        process_game_move(game_block, ctx=ctx)
+        process_game_move(caller=game_block, ctx=ctx)
 
         assert game_block.game.score["player"] == 4
 
@@ -400,7 +398,7 @@ class TestUpdateHandler:
 
         assert ctx.get_ns(game_block)["game_won"] is False
 
-        process_game_move(game_block, ctx=ctx)
+        process_game_move(caller=game_block, ctx=ctx)
 
         assert ctx.get_ns(game_block)["game_won"] is True
 
@@ -451,7 +449,7 @@ class TestUpdateHandler:
         assert isinstance(restored, GameBlock)
         ctx = Frame(graph=restored_graph, cursor=restored)._make_ctx()
 
-        process_game_move(restored, ctx=ctx)
+        process_game_move(caller=restored, ctx=ctx)
 
         assert restored.game.phase is GamePhase.READY
         assert restored.game.score["player"] == 3
@@ -486,7 +484,7 @@ class TestUpdateHandler:
             payload=None,
         )
 
-        process_game_move(game_block, ctx=ctx)
+        process_game_move(caller=game_block, ctx=ctx)
 
         assert "round_result" not in game_block.locals
         assert game_block.game.round == 0
@@ -502,7 +500,7 @@ class TestJournalHandler:
         handler = ContextJournalHandler()
         game_block._game_handler = handler
 
-        fragments = generate_game_journal(game_block, ctx=ctx)
+        fragments = generate_game_journal(caller=game_block, ctx=ctx)
 
         assert handler.received_ctx is ctx
         assert [fragment.content for fragment in fragments] == ["Context-aware journal."]
@@ -522,9 +520,9 @@ class TestJournalHandler:
             incoming_edge=action,
             incoming_payload=action.payload,
         )
-        process_game_move(game_block, ctx=ctx)
+        process_game_move(caller=game_block, ctx=ctx)
 
-        fragments = generate_game_journal(game_block, ctx=ctx)
+        fragments = generate_game_journal(caller=game_block, ctx=ctx)
 
         assert fragments
         assert any("You played" in fragment.content for fragment in fragments)
@@ -535,7 +533,7 @@ class TestJournalHandler:
         frame = make_frame(game_graph, game_block.uid)
         ctx = make_ctx(frame)
 
-        fragments = generate_game_journal(game_block, ctx=ctx)
+        fragments = generate_game_journal(caller=game_block, ctx=ctx)
 
         assert fragments == []
 
@@ -548,7 +546,7 @@ class TestContextHandler:
         game_block.game.result = GameResult.DRAW
         game_block.game.round = 2
 
-        namespace = inject_game_context(game_block, ctx=ctx)
+        namespace = inject_game_context(caller=game_block, ctx=ctx)
 
         assert namespace["game_draw"] is True
         assert namespace["game_won"] is False
