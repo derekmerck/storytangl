@@ -555,8 +555,8 @@ def test_reused_outer_symbols_are_reported_as_shadowing() -> None:
             "blocks": {
                 "a": {
                     "locals": {"y": 2, "z": 0},
-                    "effects": ["x = True", "graph.locals['x'] = True", "z += 1"],
-                    "actions": [{"successor": "b", "effects": ["y = 3"]}],
+                    "pre_effects": ["x = True", "graph.locals['x'] = True", "z += 1"],
+                    "actions": [{"successor": "b", "effects": ["y = 3"]}],  # arrival scope: unchecked
                 },
                 "b": {},
             },

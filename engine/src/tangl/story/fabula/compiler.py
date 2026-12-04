@@ -634,14 +634,17 @@ def _report_shadowed_symbols(
     A node's namespace writes land in its own layer, so redeclaring or bare
     assigning an outer name makes a silent node-local shadow (#512). Write
     outer state through its owner instead, e.g. ``graph.locals['x'] = ...``.
+
+    Only the node's own effects are checked. Edge effects run on the arrival
+    node, whose scope is not known here, so they are a usage rule, not checked.
     """
     own = set(data.get("locals") or {})
     found = [(name, "locals") for name in sorted(own & outer)]
-    effects = [*(data.get("effects") or ()), *(data.get("post_effects") or ())]
-    for key in ("actions", "continues", "redirects"):
-        for edge in data.get(key) or ():
-            if isinstance(edge, Mapping):
-                effects.extend(edge.get("effects") or ())
+    effects = [
+        *(data.get("pre_effects") or ()),
+        *(data.get("effects") or ()),
+        *(data.get("post_effects") or ()),
+    ]
     for effect in effects:
         expr = effect.get("expr") if isinstance(effect, Mapping) else effect
         if isinstance(expr, str):
