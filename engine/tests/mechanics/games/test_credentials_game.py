@@ -37,10 +37,11 @@ from tangl.mechanics.games.credentials_game import (
 )
 from engine.tests.mechanics.games.credentials_helpers import make_credential_case as CredentialCase
 from tangl.mechanics.games.handlers import inject_game_context
-from tangl.mechanics.games.handlers import _build_game_actions
+from tangl.mechanics.games.handlers import project_game_moves
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.story import Action, Block
 from tangl.vm import Frame, Ledger, TraversableEdge as ChoiceEdge
+from tangl.vm.runtime.frame import PhaseCtx
 
 
 def _two_case_roster() -> list[CredentialCase]:
@@ -93,7 +94,8 @@ def test_document_selector_restores_and_resolves_json_piece_input_before_update(
         kind=CredentialsBlock, game_state=CredentialsGame(roster=_two_case_roster()),
     )
     host.game_handler.setup(host.game)
-    edge = next(edge for edge in _build_game_actions(host) if edge.accepts.kind == "pieces")
+    moves = project_game_moves(host, ctx=PhaseCtx(graph=graph, cursor_id=host.uid))
+    edge = next(edge for edge in moves if edge.accepts.kind == "pieces")
     restored = Graph.structure(Json.deserialize(Json.serialize(graph.unstructure())))
     restored_host = restored.get(host.uid)
     restored_edge = restored.get(edge.uid)
@@ -540,7 +542,7 @@ class TestCredentialsIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        namespace = inject_game_context(block, ctx=ctx)
+        namespace = inject_game_context(caller=block, ctx=ctx)
 
         assert namespace["credential_num_findings"] == 1
         assert "passport" in namespace["credential_discovered_findings"]

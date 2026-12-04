@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from tangl.core import Graph
 from tangl.mechanics.games import BuildSpec, HasGame, IncrementalGame, IncrementalGameHandler, PromotionSpec, TaskSpec
 from tangl.mechanics.games.incremental_game import IncrementalMove
-from tangl.mechanics.games.handlers import inject_game_context, provision_game_moves
+from tangl.mechanics.games.handlers import inject_game_context, project_game_moves
 from tangl.story import Action, Block
 from tangl.vm import Frame, Ledger, TraversableEdge as ChoiceEdge
 
@@ -126,7 +126,7 @@ class TestIncrementalIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        actions = provision_game_moves(block, ctx=ctx)
+        actions = project_game_moves(block, ctx=ctx)
         labels = [action.label for action in actions]
 
         assert "Assign 1 worker to forage" in labels
@@ -206,7 +206,7 @@ class TestIncrementalIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        namespace = inject_game_context(block, ctx=ctx)
+        namespace = inject_game_context(caller=block, ctx=ctx)
 
         assert namespace["incremental_worker_pool"] == 1
         assert "forage" in namespace["incremental_unlocked_tasks"]

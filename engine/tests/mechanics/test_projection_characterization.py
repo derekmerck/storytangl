@@ -44,7 +44,7 @@ from tangl.mechanics.games import (
     IncrementalGameHandler,
     TaskSpec,
 )
-from tangl.mechanics.games.handlers import provision_game_moves
+from tangl.mechanics.games.handlers import project_game_moves
 from tangl.mechanics.games.rps_game import RpsGame, RpsGameHandler, RpsMove
 from tangl.mechanics.sandbox import (
     SandboxCompiledAssetType,
@@ -577,7 +577,7 @@ def test_game_self_loop_move_action_shape() -> None:
     """
     graph, block = _rps_block()
 
-    actions = provision_game_moves(block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid))
+    actions = project_game_moves(block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid))
 
     assert sorted(action.label for action in actions) == [
         "Play paper",
@@ -607,25 +607,25 @@ def test_game_self_loop_move_action_shape() -> None:
 
 def test_game_self_loop_reprojection_and_terminal_cleanup() -> None:
     """Audit-table row: "Game self-loop moves" (cleanup owner:
-    `_clear_dynamic_game_actions`, ``{dynamic, fanout, game}`` on the cursor).
+    `project_game_moves`, ``{dynamic, fanout, game}`` on the cursor).
 
-    Re-projection replaces the move set wholesale; a non-READY game clears the
-    family and projects nothing.
+    Re-projection finds and reuses each continuing move's Action; a non-READY
+    game retires the family and projects nothing.
     """
     graph, block = _rps_block()
-    initial = provision_game_moves(block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid))
+    initial = project_game_moves(block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid))
     initial_ids = {action.uid for action in initial}
 
-    refreshed = provision_game_moves(
+    refreshed = project_game_moves(
         block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid)
     )
 
     assert len(refreshed) == len(initial) == 3
-    assert initial_ids.isdisjoint({action.uid for action in refreshed})
+    assert {action.uid for action in refreshed} == initial_ids
     assert len(_dynamic_actions(block, "dynamic", "fanout", "game")) == 3
 
     block.game.phase = GamePhase.TERMINAL
-    result = provision_game_moves(block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid))
+    result = project_game_moves(block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid))
 
     assert result == []
     assert _dynamic_actions(block, "dynamic", "fanout", "game") == []
@@ -988,7 +988,7 @@ def _game_move_family():
         arena.game_handler.setup(arena.game)
     return (
         arenas,
-        lambda node: provision_game_moves(node, ctx=PhaseCtx(graph=graph, cursor_id=node.uid)),
+        lambda node: project_game_moves(node, ctx=PhaseCtx(graph=graph, cursor_id=node.uid)),
         lambda node: _dynamic_actions(node, "dynamic", "fanout", "game"),
     )
 
@@ -1008,7 +1008,6 @@ def _incremental_family():
     pytest.param(_fanout_affordance_family, id="resolver-fanout-affordances"),
     pytest.param(_menu_family, id="menu-actions"),
     pytest.param(_sandbox_movement_family, id="sandbox-movement"),
-    pytest.param(_game_move_family, id="game-moves"),
     pytest.param(_incremental_family, id="sandbox-incremental"),
 ])
 def test_replanning_unchanged_inputs_keeps_instance_ids(family) -> None:

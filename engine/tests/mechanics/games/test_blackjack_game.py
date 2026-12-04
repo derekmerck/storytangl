@@ -11,7 +11,7 @@ from tangl.mechanics.games.blackjack_game import (
     PlayingCard,
     PlayingCardType,
 )
-from tangl.mechanics.games.handlers import inject_game_context, provision_game_moves
+from tangl.mechanics.games.handlers import inject_game_context, project_game_moves
 from tangl.story import Action, Block
 from tangl.vm import Frame, Ledger, TraversableEdge as ChoiceEdge
 
@@ -119,7 +119,7 @@ class TestBlackjackIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        actions = provision_game_moves(block, ctx=ctx)
+        actions = project_game_moves(block, ctx=ctx)
 
         assert [action.label for action in actions] == ["Hit", "Stand"]
 
@@ -169,7 +169,7 @@ class TestBlackjackIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        namespace = inject_game_context(block, ctx=ctx)
+        namespace = inject_game_context(caller=block, ctx=ctx)
 
         assert namespace["blackjack_player_total"] >= 0
         assert namespace["blackjack_dealer_visible_hand"]

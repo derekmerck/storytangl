@@ -482,7 +482,7 @@ def test_generated_actions_match_exactly_one_family_discriminator() -> None:
 
     # Game family: provision self-loop moves for a minimal hosted game.
     from tangl.mechanics.games import HasGame
-    from tangl.mechanics.games.handlers import provision_game_moves
+    from tangl.mechanics.games.handlers import project_game_moves
     from tangl.mechanics.games.rps_game import RpsGame, RpsGameHandler
 
     class _GameBlock(HasGame, Block):
@@ -491,7 +491,7 @@ def test_generated_actions_match_exactly_one_family_discriminator() -> None:
 
     game_block = compiled.graph.add_node(kind=_GameBlock, label="family_game")
     game_block.game_handler.setup(game_block.game)
-    provision_game_moves(game_block, ctx=PhaseCtx(graph=compiled.graph, cursor_id=game_block.uid))
+    project_game_moves(game_block, ctx=PhaseCtx(graph=compiled.graph, cursor_id=game_block.uid))
 
     for node in (menu, game_block):
         for action in node.edges_out(Selector(has_kind=Action)):

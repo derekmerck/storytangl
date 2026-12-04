@@ -127,7 +127,7 @@ class TestKimIntegration:
         ctx = ledger_frame._make_ctx()
         object.__setattr__(ctx, "_frame", ledger_frame)
 
-        namespace = inject_game_context(block, ctx=ctx)
+        namespace = inject_game_context(caller=block, ctx=ctx)
 
         assert namespace["kim_remaining_cues"] == 1
         assert namespace["kim_revealed_cues"]
