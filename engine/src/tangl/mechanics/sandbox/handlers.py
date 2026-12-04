@@ -17,7 +17,7 @@ from tangl.journal.compose import replace_first
 from tangl.journal.fragments import ChoiceFragment, ContentFragment
 from tangl.presentation.intent import UIHints
 from tangl.story import Action, Block, Scene, StoryGraph
-from tangl.story.dispatch import on_story_materialized, on_story_ready
+from tangl.story.dispatch import on_story_ready
 from tangl.story.concepts.asset import AssetTransactionManager, HasAssets
 from tangl.story.scoped_offers import ScopedActionOffer, add_local_action_offer
 from tangl.vm.provision.provisioner import _next_provision_uid
@@ -2606,44 +2606,36 @@ def _bind_scheduled_event(
     )
 
 
-@on_story_ready(
-    wants_caller_kind=StoryGraph,
-    wants_exact_kind=False,
-    dispatch_layer=DispatchLayer.LOCAL,
-    priority=Priority.LAST,
-)
+@on_story_ready(dispatch_layer=DispatchLayer.LOCAL, priority=Priority.LAST)
 def establish_sandbox_scheduled_events(
     *,
-    caller: StoryGraph,
+    caller: StoryGraph | TraversableNode,
     ctx: VmPhaseCtx,
     **_kw,
 ) -> None:
-    """Construct static offers, including frozen graphs, without evaluating live gates."""
-    for location in list(caller.find_all(Selector(has_kind=SandboxLocation))):
+    """Construct static offers in the ready scope without evaluating live gates.
+
+    The scope is the whole graph at EAGER setup, or one runtime-materialized
+    location. Event targets are bound if present, never realized.
+    """
+    if isinstance(caller, StoryGraph):
+        locations = list(caller.find_all(Selector(has_kind=SandboxLocation)))
+    elif isinstance(caller, SandboxLocation):
+        locations = [caller]
+    else:
+        return
+    frozen = ctx.graph.frozen_shape
+    for location in locations:
         if not location.auto_provision:
             continue
         location_ctx = ctx.derive(cursor_id=location.uid)
         for contribution in _static_scheduled_event_contributions(location):
             action = _bind_scheduled_event(location, contribution=contribution, ctx=location_ctx)
-            if action is None and caller.frozen_shape:
+            if action is None and frozen:
                 raise ValueError(
                     f"Frozen story cannot bind scheduled event {contribution.event.label!r} "
                     f"at {location.get_label()!r} to {contribution.event.target!r}"
                 )
-
-
-@on_story_materialized(wants_caller_kind=SandboxLocation, wants_exact_kind=False)
-def establish_materialized_sandbox_events(
-    *,
-    caller: SandboxLocation,
-    ctx: VmPhaseCtx,
-    **_kw,
-) -> None:
-    """Bind the new receiver's static offers without realizing its event targets."""
-    if not caller.auto_provision:
-        return
-    for contribution in _static_scheduled_event_contributions(caller):
-        _bind_scheduled_event(caller, contribution=contribution, ctx=ctx)
 
 
 @on_update(

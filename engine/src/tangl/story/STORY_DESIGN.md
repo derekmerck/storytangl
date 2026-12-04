@@ -186,7 +186,8 @@ and unchanged. No authority cache or persistence state is added.
 
 ``World.create_story`` runs ``story.dispatch.on_story_ready`` handlers after
 materialization, topology/prelink passes, and the namespace-dependent entry
-override. The caller is the new ``StoryGraph``; its ``PhaseCtx`` points at the
+override. The caller is the new ``StoryGraph`` (runtime materialization later
+reruns the same hook per new node; see below); its ``PhaseCtx`` points at the
 selected entry. Handlers receive ``init_mode`` and the supplied initialization
 ``namespace`` and must return ``None``. They may finish construction of ordinary
 graph bindings; they do not run the traversal pipeline, arrival effects, clocks,
@@ -232,9 +233,14 @@ ownership is a separate slice.
 
 ``StoryMaterializer.story_post_materialize`` invokes
 ``story.dispatch.on_story_materialized`` after a newly attached traversable
-node has provenance and story topology. The caller is that node; its derived
-``PhaseCtx`` preserves the materialization context and points at the new node.
-Handlers run through the existing authority chain, return ``None``, and may
+node has provenance and story topology. Materialized is a superset of ready:
+the node is first made ready, running ``on_story_ready`` handlers with that node
+as caller (``init_mode`` LAZY, empty ``namespace``), then the materialized
+handlers. Construction work therefore registers once on ``story_ready`` and
+selects its scope by caller kind: the graph at EAGER setup, the node at runtime.
+Graph-only setup must declare ``wants_caller_kind=StoryGraph``. The caller is
+that node; its derived ``PhaseCtx`` preserves the materialization context and
+points at the new node. Handlers run through the existing authority chain, return ``None``, and may
 establish ordinary domain bindings. This is not an arrival, journal, or a new
 VM phase. Already-wired nodes do not rerun the hook; restored graphs retain
 their persisted bindings rather than rebuilding them during structuring.

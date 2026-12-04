@@ -255,6 +255,34 @@ def test_materialized_receiver_respects_automatic_provisioning_opt_out() -> None
     assert not _offers(ledger.cursor)
 
 
+def test_materialized_node_is_made_ready_before_its_materialized_hook() -> None:
+    script = _script("materialized_is_ready")
+    script["scenes"]["hub"]["blocks"]["start"]["actions"] = [
+        {"text": "Move", "successor": "hub.alternate"},
+    ]
+    world = World.from_script_data(script_data=script)
+    seen = []
+
+    @world.dispatch.register(task="story_ready")
+    def ready(*, caller, init_mode: InitMode, **kwargs) -> None:
+        seen.append(("ready", type(caller).__name__, caller.get_label(), init_mode))
+
+    @world.dispatch.register(task="story_materialized", wants_caller_kind=SandboxLocation)
+    def materialized(*, caller: SandboxLocation, **kwargs) -> None:
+        seen.append(("materialized", caller.get_label()))
+
+    graph = world.create_story("run", init_mode=InitMode.LAZY).graph
+    assert seen[0][:2] == ("ready", "StoryGraph")
+    seen.clear()
+    ledger = Ledger.from_graph(graph)
+    (move,) = ledger.cursor.edges_out(Selector(has_kind=Action, text="Move"))
+    ledger.resolve_choice(move.uid)
+    assert seen[:2] == [
+        ("ready", "SandboxLocation", "alternate", InitMode.LAZY),
+        ("materialized", "alternate"),
+    ]
+
+
 def test_lazy_nested_scope_and_receiver_bind_before_their_first_planning_pass() -> None:
     script = _script("lazy_nested_scope")
     script["scenes"]["hub"]["blocks"]["start"]["actions"] = [

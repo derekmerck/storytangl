@@ -20,7 +20,11 @@ story_dispatch = BehaviorRegistry(
 
 
 def on_story_ready(func=None, **kwargs):
-    """Register construction-only work after topology and entry selection."""
+    """Register construction-only work for a newly realized scope.
+
+    EAGER setup calls it once with the whole ``StoryGraph``; runtime
+    materialization calls it with each new node before ``story_materialized``.
+    """
     if func is None:
         return lambda f: story_dispatch.register(func=f, task="story_ready", **kwargs)
     return story_dispatch.register(func=func, task="story_ready", **kwargs)
@@ -34,7 +38,14 @@ def on_story_materialized(func=None, **kwargs):
 
 
 def do_story_materialized(caller: TraversableNode, *, ctx: VmPhaseCtx) -> None:
-    """Finish domain bindings through the graph's existing authority chain."""
+    """Make a runtime node ready, then finish its materialized-only bindings.
+
+    Materialized is a superset of ready: a lazily realized node gets the same
+    ``story_ready`` work EAGER setup gives the graph, so worlds register it once.
+    """
+    from .fabula.types import InitMode  # fabula imports this module
+
+    do_story_ready(caller, ctx=ctx, namespace={}, init_mode=InitMode.LAZY)
     receipts = story_dispatch.execute_all(
         task="story_materialized",
         call_kwargs={"caller": caller},
@@ -47,7 +58,7 @@ def do_story_materialized(caller: TraversableNode, *, ctx: VmPhaseCtx) -> None:
 
 
 def do_story_ready(
-    caller: StoryGraph,
+    caller: StoryGraph | TraversableNode,
     *,
     ctx: VmPhaseCtx,
     namespace: Mapping[str, Any],

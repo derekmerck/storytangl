@@ -49,7 +49,7 @@ class DefaultNamedPlayer(NamedPlayer):
 domain_dispatch = BehaviorRegistry(label="personal_name_player_test")
 
 
-@domain_dispatch.register(task="story_ready")
+@domain_dispatch.register(task="story_ready", wants_caller_kind=StoryGraph)
 def materialize_player(*, caller: StoryGraph, **_kwargs: object) -> None:
     player = EntityTemplate.from_data({
         "kind": DefaultNamedPlayer, "name": "Larry", "anonymous_name": "a player",
