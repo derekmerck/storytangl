@@ -1,9 +1,10 @@
-from typing import Self, Literal, Any
+from typing import Iterable, Self, Literal, Any
 from enum import Enum
 import logging
 
 from pydantic import Field
 from nameparser import HumanName
+from nameparser.config import CONSTANTS
 
 from tangl.utils.enum_plus import EnumPlusMixin
 from tangl.core.bases import Unstructurable
@@ -43,15 +44,44 @@ class PersonalName(Unstructurable):
         return (gender or self.gender).is_xx
 
     @classmethod
-    def from_full_name(cls, full_name: str) -> Self:
-        hn = HumanName(full_name=full_name)
-        res = cls(given_name=hn.first,
-                  middle_name=hn.middle,
-                  family_name=hn.last,
-                  title=hn.title,
-                  suffix=hn.suffix,
-                  nickname=hn.nickname)
-        return res
+    def from_full_name(
+        cls,
+        full_name: str,
+        *,
+        defaults: Self | None = None,
+        titles: Iterable[str] = (),
+    ) -> Self:
+        """Parse typed text into a name.
+
+        Usage rule (#578), deliberately simple:
+
+        - Name parts (given, middle, family, suffix, nickname) always come from
+          *full_name*; nothing else is inherited from *defaults*.
+        - A typed title is kept as typed. If it is a gendered nominal (``Mr.``,
+          ``Ms.``) it also sets gender; otherwise gender comes from *defaults*.
+        - With no typed title, the title comes from *defaults*, else it is empty.
+        - *titles* adds honorifics (``"Agent"``) for this parse only.
+
+        Limits: only gendered pairs in ``gendered_nominals`` set gender (``Mrs.``
+        does not), and a title cannot be cleared by typing; construct directly
+        for that.
+        """
+        constants = CONSTANTS.copy()
+        constants.titles.add(*titles)
+        hn = HumanName(full_name, constants=constants)
+        title = hn.title or (defaults.title if defaults else "")
+        gender = defaults.gender if defaults else Gender.XX
+        if hn.title:
+            as_xx, as_xy = normalize_gn(hn.title, True), normalize_gn(hn.title, False)
+            if as_xx != as_xy:
+                gender = Gender.XX if hn.title == as_xx else Gender.XY
+        return cls(given_name=hn.first,
+                   middle_name=hn.middle,
+                   family_name=hn.last,
+                   title=title,
+                   suffix=hn.suffix,
+                   nickname=hn.nickname,
+                   gender=gender)
 
     def forms(self) -> dict[str, str]:
         """Preserve generated spelling provenance in a stable local order.
