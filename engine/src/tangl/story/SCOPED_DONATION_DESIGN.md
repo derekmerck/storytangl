@@ -2,8 +2,8 @@
 
 **Status:** #706, #707 and #709 are merged characterization, reference-ownership
 and source-bookkeeping foundations. #710 adds retained ordinary call Actions
-for scoped owned scenes in EAGER, mutable stories. LAZY/JIT projection and
-invocation-context enrichment remain follow-ups. #717 extends the
+for scoped owned scenes in EAGER, mutable stories. LAZY/JIT projection remains a
+follow-up; invocation context is below. #717 extends the
 shared owned-Scene path to sandbox locations and removes their provider callback.
 Scene calls and location-sponsored Actions now share template-backed scoped
 reconciliation in EAGER mutable stories. Other sponsor families remain pending.
@@ -103,6 +103,25 @@ preserves the bindings and continued call/return. Frame planning uses the
 immediate successor's own scope. Destination-history `once` is witnessed across
 ordinary receivers and JSON restore.
 
+## Invocation context
+
+A called episode reads who invoked it through `call`, the innermost open call
+(`tangl.story.Invocation`). Nothing is copied or stored for it: the call's Action is
+already on the graph, pinned while the call is open, and persisted with the call
+stack. `call.venue` is the receiver it was taken at, `call.owner` the donor of its
+offer (`None` for a receiver-authored call), and `call.args` the Action's own
+authored payload, never what a client sent. A per-cause offer carries its cause
+there, inside the construction key, so one shared episode serves every cause and a
+new cause is a new Action. A jump has an arrival but no invocation; an episode that
+needs its caller must be called. Nested calls see only the innermost frame.
+
+Writes to the invoking context go through these handles to the real owner, with
+ordinary effects (`call.owner.tags = ...`), never through namespace shadowing.
+Return re-plans the venue, and scoped reconciliation shuts or retires the owner's
+offers as their inputs now say. Witnesses: `test_invocation_context.py` and Balance
+of Power's nation-owned crises. Whether the venue is still admissible on return
+stays with #560.
+
 ## Ownership and lowering recommendation
 
 An actor's `episodes` mapping lowers through normal scene/block templates to
@@ -116,7 +135,7 @@ scene/block children; `Actor` is a plain `Node`, `Role` a `Dependency`, and
 episode under an actor in source does not make the actor its namespace ancestor.
 Making Actor hierarchical would alter a
 Core ownership/ancestry contract; a reference alone also must not silently claim
-that ancestry. Richer explicit invocation-context enrichment remains deferred.
+that ancestry. Invocation context reads the open call instead (above).
 
 An `actors.aria.episodes.chat` declaration becomes the ordinary qualified
 `aria.chat` scene and its block templates. Ownership alone does not add a
@@ -145,8 +164,8 @@ donor scan, Actor-only projector, second dispatcher, mandatory contributor metho
 or a generic persistent match record by default.
 
 The ordinary receiver path uses Scene action wording and explicitly authored
-destination-history once. Invocation context enrichment and lazy materialization
-remain open. Sandbox locations also receive shared Actor-owned Scene offers;
+destination-history once. Lazy materialization remains open.
+Sandbox locations also receive shared Actor-owned Scene offers;
 other sandbox scheduled-event families retain their own projection paths.
 Keep normal one-step-ahead planning and the existing justified JIT path: descending
 eligible contributions is not expansion of future game trees. Scheduling,

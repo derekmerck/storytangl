@@ -85,7 +85,7 @@ scenes:
           - text: Study the map
             successor: map
           - text: End the year
-            successor: briefing
+            successor: year_end
             conditions: ["not bop.over"]
             effects: ["bop.advance()"]
           - text: Leave office
@@ -111,7 +111,16 @@ scenes:
           - text: Return to the Situation Room
             successor: hub
 
+      year_end:
+        # Moscow's objections and moves are made here, so the briefing plans with
+        # them: its crisis offers are assembled when it is entered, never mid-step.
+        continues:
+          - {successor: briefing, trigger: last}
+
       briefing:
+        # Each contested nation offers a crisis call per cause it is party to this
+        # year (`offer_crises`): an objection to receive, or a Soviet raise to question.
+        kind: balance_of_power.domain.Briefing
         content: |
           **The President's Daily Brief, {{ bop.turn_year }}.**
           {% for line in bop.news %}
@@ -124,11 +133,10 @@ scenes:
 
           You may question any Soviet move before the year closes.
           {% endif %}
+        # A crisis that ends in war returns here first: the call completes, then the run ends.
+        continues:
+          - {successor: war, trigger: first, conditions: ["bop.at_war"]}
         actions:
-          - text: "Receive the Soviet ambassador about {{ bop.incident_target.name if bop.incident_target }}"
-            successor: crisis.stand
-            conditions: ["bop.incident"]
-            effects: ["bop.enter_crisis()"]
           - text: Return to the Situation Room
             successor: hub
             conditions: ["not bop.incident"]
@@ -142,6 +150,15 @@ scenes:
           {{ 'History will remember a steady hand.' if bop.prestige('usa') > bop.prestige('ussr')
              else 'History will remember the decade the West gave ground.' }}
 
+      war:
+        content: |
+          {{ bop.war_text }}
+
+          There is no verdict of history, because there is no one left to write it.
+
+  # Called from the briefing with its cause as the call's payload (`call.args`), which
+  # the `bop` facade reads. Once the crisis is decided no move is left, and the call
+  # returns to the briefing.
   crisis:
     title: Crisis
     blocks:
@@ -162,10 +179,10 @@ scenes:
 
               Prestige at risk: {{ bop.prestige_at_risk }}. Your advisors rate American interest
               {{ bop.interest('usa') }}, Soviet interest {{ bop.interest('ussr') }}.
+              {% elif bop.outcome != 'war' %}
+
+              {{ bop.outcome_text }}
               {% endif %}
-        continues:
-          - {successor: over, trigger: last, conditions: ["bop.outcome in ('prevailed', 'backed_down')"]}
-          - {successor: war, trigger: last, conditions: ["bop.outcome == 'war'"]}
         actions:
           - text: "Stand firm: escalate to {{ bop.next_rung.name }}"
             successor: stand
@@ -176,15 +193,3 @@ scenes:
             conditions: ["not bop.outcome"]
             effects: ["bop.back_down()"]
 
-      over:
-        content: |
-          {{ bop.outcome_text }}
-        actions:
-          - text: Return to the briefing
-            successor: world.briefing
-
-      war:
-        content: |
-          {{ bop.war_text }}
-
-          There is no verdict of history, because there is no one left to write it.

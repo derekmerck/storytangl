@@ -25,12 +25,10 @@ rule whichever part it plays.
 
 Stand-ins, each to be replaced when its engine contract lands:
 
-- **Which incident a crisis block serves** is pinned in world state when the
-  player enters it, not passed by the call (scoped-donation invocation context).
 - **The computer's crisis reply** is computed inside the player's move rather than
   as its own automatic step (automatic chains within one turn, asked on #719).
-- **War** jumps to a terminal block; crises are entered by plain jumps, so no
-  call is left open (#732 run-ending completion).
+- **War** is reached from the briefing once the crisis call returns, not from inside
+  the call (#732 run-ending completion).
 - **A generic page's subject** is written to its locals when it is entered, rather
   than read from the visit's arrival record (#754).
 """
@@ -38,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import ChainMap
+from collections.abc import Mapping
 from typing import Any
 
 from pydantic import Field
@@ -48,7 +47,10 @@ from tangl.presentation import KvRow
 from tangl.core.behavior import BehaviorRegistry, DispatchLayer
 from tangl.prose.naming import NamedActor, naming_dispatch
 from tangl.prose.portraits import HasPortraits, portrait_dispatch
-from tangl.story import Actor, Block
+from tangl.story import Actor, Block, invocation
+from tangl.story.fabula.materializer import action_template_from_spec
+from tangl.story.scoped_offers import ScopedActionOffer, project_scoped_action_offers
+from tangl.vm import Requirement
 from tangl.vm import TraversableNode
 from tangl.vm.runtime.frame import PhaseCtx
 
@@ -87,6 +89,10 @@ class Advisor(HasPortraits, NamedActor):
 
 class MapBlock(Block):
     """The Situation Room map: the plate as media, the current view as key/value rows."""
+
+
+class Briefing(Block):
+    """The President's Daily Brief: where each crisis of the year is offered."""
 
 
 class Profiled(Block):
@@ -135,8 +141,10 @@ def _proposed(policy: BoPPolicy) -> int:
 class Bop:
     """Read and change the world on behalf of authored text, conditions and effects."""
 
-    def __init__(self, graph: Any) -> None:
+    def __init__(self, graph: Any, cause: Mapping[str, Any] | None = None) -> None:
         self.graph = graph
+        #: The policy change a called crisis is about, from the call (``call.args``).
+        self.cause = cause
         self.locals = graph.locals
         self.data = graph.locals["bop_data"]
         self.rules = self._level_rules()
@@ -410,17 +418,10 @@ class Bop:
                            preposition=self.preposition(ptype),
                            target=country.name, level=self.level_name(ptype, target))
 
-    def can_question(self, sponsor: str, target: str, ptype: str) -> bool:
-        policy = self.policy(sponsor, target, ptype)
-        return (self.incident is None and policy.pending is not None and policy.pending > policy.level
-                and not any(i["policy"] == policy.label and i["year"] == self.turn_year
-                            for i in self.locals["incidents"]))
-
     def question(self, sponsor: str, target: str, ptype: str) -> None:
         """The player challenges the computer's move; the computer answers at once."""
         policy = self.policy(sponsor, target, ptype)
         incident = self._open(policy, challenger=self.player)
-        self.locals["crisis_id"] = incident["id"]
         self._log(incident, "question", self.player)
         self._computer_turn(incident)
 
@@ -617,15 +618,43 @@ class Bop:
     def incident_opening(self) -> str:
         return self._rung(self.top_rung)["text"].format(target=self.incident_target.name) if self.incident else ""
 
-    def enter_crisis(self) -> None:
-        """Pin the incident the player is receiving, so the crisis keeps it through its outcome."""
-        self.locals["crisis_id"] = self.incident["id"]
-
     @property
     def crisis(self) -> dict | None:
-        """The incident the player entered, open or resolved."""
-        crisis_id = self.locals.get("crisis_id")
-        return None if crisis_id is None else self.locals["incidents"][crisis_id]
+        """The incident this crisis call is about, open or resolved: its cause's record."""
+        if self.cause is None:
+            return None
+        return next((i for i in reversed(self.locals["incidents"])
+                     if i["policy"] == self.cause["policy"] and i["year"] == self.cause["year"]), None)
+
+    @property
+    def at_war(self) -> bool:
+        return any(i["status"] == "war" for i in self.locals["incidents"])
+
+    def causes(self) -> list[tuple[BoPPolicy, dict, dict[str, Any]]]:
+        """This year's crises: each objection still open, and each Soviet raise still open to question.
+
+        A cause is a policy change: the policy and the year it was raised. Each yields
+        ``(policy, cause, action)``, the Action its contested nation offers at the briefing.
+        """
+        year, computer = self.turn_year, self.computer
+        found = []
+        for incident in self.locals["incidents"]:
+            if incident["year"] == year and incident["status"] == "open" \
+                    and incident["challenger"] == computer.label:
+                policy = self.graph.find_one(Selector(has_kind=BoPPolicy, label=incident["policy"]))
+                found.append((policy, {"text": f"Receive the Soviet ambassador about {self.country(policy.target_label).name}",
+                                       "conditions": [f"bop.incident['id'] == {incident['id']}"]}))
+        for policy in self._policies():
+            questioned = any(i["policy"] == policy.label and i["year"] == year for i in self.locals["incidents"])
+            if (policy.sponsor_label == computer.label and policy.pending is not None
+                    and policy.pending > policy.level and not questioned):
+                ptype, target = policy.policy_type, policy.target_label
+                found.append((policy, {
+                    "text": f"Question {computer.short}'s {self.title(ptype)} {self.preposition(ptype)} "
+                            f"{self.country(target).name}",
+                    "conditions": ["bop.incident is None"],
+                    "effects": [f"bop.question({computer.label!r}, {target!r}, {ptype!r})"]}))
+        return [(policy, {"policy": policy.label, "year": year}, action) for policy, action in found]
 
     @property
     def outcome(self) -> str | None:
@@ -728,7 +757,8 @@ class Bop:
     @property
     def war_text(self) -> str:
         """How the war began: a standoff nobody broke, or an accident nobody chose."""
-        return self.data["crisis"]["endings"][self.crisis.get("cause", "standoff")]
+        war = next(i for i in self.locals["incidents"] if i["status"] == "war")
+        return self.data["crisis"]["endings"][war.get("cause", "standoff")]
 
     @property
     def outcome_text(self) -> str:
@@ -850,9 +880,43 @@ bop_dispatch = BehaviorRegistry(label="balance_of_power", default_dispatch_layer
 
 
 @bop_dispatch.register(task="gather_ns", wants_caller_kind=TraversableNode, wants_exact_kind=False)
-def contribute_bop(*, caller: TraversableNode, **_kw: object) -> dict[str, Bop]:
-    """Publish the facade wherever a Balance of Power story is being read."""
-    return {"bop": Bop(caller.graph)}
+def contribute_bop(*, caller: TraversableNode, ctx: PhaseCtx, **_kw: object) -> dict[str, Bop]:
+    """Publish the facade wherever a Balance of Power story is being read.
+
+    Inside a crisis call it is about the call's cause.
+    """
+    call = invocation(ctx)
+    return {"bop": Bop(caller.graph, cause=call.args if call is not None else None)}
+
+
+@bop_dispatch.register(task="provision_node", wants_caller_kind=Briefing, wants_exact_kind=False)
+def offer_crises(*, caller: Briefing, ctx: PhaseCtx, **_kw: object) -> None:
+    """Each contested nation offers one crisis call per cause it is party to this year.
+
+    The call carries its cause as its payload, so one crisis scene serves them all.
+    An offer whose cause is gone is removed; scoped reconciliation then retires its
+    Action, which an open call keeps until it returns.
+    """
+    graph, stand = caller.graph, caller.graph.find_one(Selector(label="stand"))
+    bop, live = Bop(graph), {}
+    for policy, cause, action in bop.causes():
+        label = f"crisis_{policy.label}_{cause['year']}"
+        live[label] = (bop.country(policy.target_label), cause, action)
+    for offer in list(graph.find_edges(Selector(has_kind=ScopedActionOffer))):
+        if offer.get_label().startswith("crisis_") and offer.get_label() not in live:
+            graph.remove(offer.uid, _ctx=ctx)
+    for label, (nation, cause, action) in live.items():
+        if next(nation.edges_out(Selector(has_kind=ScopedActionOffer, label=label)), None) is None:
+            ScopedActionOffer(
+                registry=graph, label=label, predecessor_id=nation.uid, successor_id=stand.uid,
+                requirement=Requirement(provider_id=stand.uid),
+                source_requirement=Requirement(uid=caller.uid),
+                action_template=action_template_from_spec(
+                    {**action, "successor_id": stand.uid, "return": True, "payload": cause}, label=label),
+            )
+    # This world's handlers run after the engine's, so ask the (idempotent) reconciler
+    # again now that this pass's declarations are in place.
+    project_scoped_action_offers(caller=caller, ctx=ctx)
 
 
 @bop_dispatch.register(task="apply_update", wants_caller_kind=Profiled, wants_exact_kind=False,

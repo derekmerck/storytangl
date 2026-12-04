@@ -332,8 +332,8 @@ One policy, one cause, one incident, its legal responses, the opponent's policy,
 
 | Capability | Landed in | Planned BoP use | Adopted? |
 | --- | --- | --- | --- |
-| Owned-scene offers from Actor, Location or bound-Role owners, reconciled at each matching receiver | #710–#712; Crossroads pair #711 | Nation-owned crises once nations are in the hub's scope | No. Crises are entered by plain jumps from codec-generated choices |
-| One template-backed Action offer path shared by scene calls, sandbox location actions and Wait | #717, #721, #733 | Per-cause challenge offers generated at the hub (above) | No. The codec writes one conditioned question choice per cause instead |
+| Owned-scene offers from Actor, Location or bound-Role owners, reconciled at each matching receiver | #710–#712; Crossroads pair #711 | Nation-owned crises once nations are in the hub's scope | Yes (#255): each contested nation offers a crisis call per cause at the briefing |
+| One template-backed Action offer path shared by scene calls, sandbox location actions and Wait | #717, #721, #733 | Per-cause challenge offers generated at the hub (above) | Yes, owned by the nation rather than the hub; the cause is the call's payload |
 | Frozen EAGER stories establish scoped offers at setup and refuse new bindings at runtime | #722 | Optional; the re-entrant hub can stay mutable | No (not needed) |
 | Latent destinations assembled in their own scope before admission | #728 | A crisis scene prepared only when its offer is selected | No |
 | Authored Block actions kept on world templates, not embedded in runtime Blocks | #735 (partial #734) | Smaller graphs per hop with ~60 nations | Yes, implicitly |
@@ -341,16 +341,15 @@ One policy, one cause, one incident, its legal responses, the opponent's policy,
 | `MenuBlock` fanout over tagged blocks | Story core | The stamped navigation form (#755) | Yes, in `navigation: stamped` |
 | Assembly / gating / walking contract | #719 (design target) | Carve-out as a relationship-input change; costlier as a live gate | Not yet exercised |
 
-Adopting the owned-scene and template-backed offers is the main open choice on the BoP side. It would replace the codec's question choices and plain-jump crises with the scoped-offer path BoP was meant to witness, and it would press on invocation context (below).
+BoP adopted the owned, template-backed offers with #255: the codec's question choices and plain-jump crises are gone, and the crisis scene reads its cause from the open call (`call.args`).
 
 *World-local stand-ins in BoP.* Each is named in `domain.py` or in this brief, and each is to be deleted when its engine contract lands:
 
 | BoP does now | Stands in for | Tracking |
 | --- | --- | --- |
 | A `Profiled` page writes its subject to its own locals on entry (navigation slice) | The visit's arrival edge and payload on the phase context, retaining the whole resolved subject | #754 |
-| The crisis block reads the open incident from world state (`crisis_id`) | Invocation context: a donated scene seeing its caller and its cause | Asked on #719; scoped-donation follow-up under #255. No issue of its own |
 | Moscow's crisis reply is computed inside the player's move | Chains of automatic steps within one turn | Asked on #719; related to #560 |
-| War jumps to a terminal block; crises are entered by plain jumps so no call stays open | Call completion and run ending inside an open call | #732 |
+| War is reached from the briefing after the crisis call returns | Call completion and run ending inside an open call | #732 |
 | Map regions bound by `ui:plate:world:<region>` tags (Part 3c) | A Story-level map plate declaration | Promotion target only; nearest are #410 and #419 |
 | A government is lean, grip and history on `BoPCountry` (Part 4) | PoliticalPower occupants of governing and opposition slots, rebound on a change of government | Promotion target only; the BoP+ direction |
 | Policies are graph concepts with `level` and `pending` | Policy tokens in a sponsor's wallet, so doctrines can own crises | Custody exposure as donor scope, #236 and #255 |

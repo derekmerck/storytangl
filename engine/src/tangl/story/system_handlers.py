@@ -99,6 +99,46 @@ def gather_story_graph_locals(*, caller, ctx, **_kw):
     return None
 
 
+class Invocation(NamedTuple):
+    """The innermost open call, as the called episode reads it (``call`` in its namespace).
+
+    Nothing is copied: the call's Action stays on the graph, pinned, until the call
+    returns, and it already names everything the callee may ask about. ``venue`` is
+    where the call was taken, ``owner`` whoever donated the offer (``None`` for a call
+    the venue authored itself), ``args`` the Action's own authored payload, never what
+    a client sent with the choice. A jump has an arrival but no invocation.
+    """
+
+    edge: Action
+
+    @property
+    def venue(self) -> Node | None:
+        return self.edge.predecessor
+
+    @property
+    def owner(self) -> Node | None:
+        offer = self.edge.graph.get(self.edge.offer_id) if self.edge.offer_id else None
+        return offer.predecessor if offer is not None else None
+
+    @property
+    def args(self) -> dict[str, Any]:
+        return dict(self.edge.payload or {})
+
+
+def invocation(ctx) -> Invocation | None:
+    """The innermost open call in ``ctx``, if the cursor is inside one."""
+    call_ids = ctx.get_meta().get("call_stack_ids") or ()
+    edge = ctx.graph.get(call_ids[-1]) if call_ids else None
+    return Invocation(edge) if isinstance(edge, Action) else None
+
+
+@on_gather_ns(priority=Priority.EARLY)
+def gather_invocation(*, caller, ctx, **_kw):
+    """Publish ``call`` inside an open call."""
+    call = invocation(ctx)
+    return {"call": call} if call is not None else None
+
+
 @on_gather_ns(priority=Priority.EARLY)
 def gather_player_fixture(*, caller, ctx, **_kw):
     """Publish the optional Player protagonist as a high-scope ns fixture.
