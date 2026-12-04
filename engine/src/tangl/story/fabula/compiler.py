@@ -640,17 +640,14 @@ def _report_shadowed_symbols(
     """
     own = set(data.get("locals") or {})
     found = [(name, "locals") for name in sorted(own & outer)]
-    effects = [
-        *(data.get("pre_effects") or ()),
-        *(data.get("effects") or ()),
-        *(data.get("post_effects") or ()),
-    ]
-    for effect in effects:
-        expr = effect.get("expr") if isinstance(effect, Mapping) else effect
-        if isinstance(expr, str):
-            found.extend(
-                (name, "effects") for name in sorted(_assigned_names(expr) & (outer - own))
-            )
+    for field_name in ("pre_effects", "effects", "post_effects"):
+        for index, effect in enumerate(data.get(field_name) or ()):
+            expr = effect.get("expr") if isinstance(effect, Mapping) else effect
+            if isinstance(expr, str):
+                found.extend(
+                    (name, f"{field_name}[{index}]")
+                    for name in sorted(_assigned_names(expr) & (outer - own))
+                )
     for name, field_name in found:
         collector.add_settled(
             code=ISSUE_SHADOWED_SYMBOL,
