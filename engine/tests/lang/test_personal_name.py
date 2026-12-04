@@ -127,6 +127,7 @@ def test_gender_in_get_title():
         ("Jonathan Smith", {}, "", Gender.XX, "Smith"),
         ("Agent Smith", {"titles": ["agent"]}, "Agent", Gender.XX, "Agent Smith"),
         ("Dr. Jane Smith", {}, "Dr.", Gender.XX, "Dr. Smith"),
+        ("MS. Jane Smith", {}, "MS.", Gender.XX, "Ms. Smith"),
     ],
 )
 def test_from_full_name_usage_rule(typed, kwargs, title, gender, formal):

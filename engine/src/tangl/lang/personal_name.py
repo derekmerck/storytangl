@@ -72,9 +72,10 @@ class PersonalName(Unstructurable):
         title = hn.title or (defaults.title if defaults else "")
         gender = defaults.gender if defaults else Gender.XX
         if hn.title:
-            as_xx, as_xy = normalize_gn(hn.title, True), normalize_gn(hn.title, False)
+            typed = hn.title.lower()
+            as_xx, as_xy = normalize_gn(typed, True), normalize_gn(typed, False)
             if as_xx != as_xy:
-                gender = Gender.XX if hn.title == as_xx else Gender.XY
+                gender = Gender.XX if typed == as_xx else Gender.XY
         return cls(given_name=hn.first,
                    middle_name=hn.middle,
                    family_name=hn.last,
