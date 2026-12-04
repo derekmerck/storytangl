@@ -74,7 +74,13 @@ validation, budget, and facet-discovery APIs:
   are stored in the slot wallets. A manager with no graph owner is plain slot policy
   over the components it holds (a standalone outfit or unit-test packet); it is never
   adopted, and binding one that holds components to a graph owner is refused.
-  Connector pairings resolve through the shared owner graph, so they need one.
+  Building on the graph is preferred, but nothing requires a graph to build a
+  structured constellation (tests, previews, standalone examples). Three cases stay
+  distinct: pure policy/probe values, graph-bound construction, and forbidden
+  migration. Rebinding a populated graph-bound manager to an owner on another graph
+  is refused, leaving the original owner and both graphs unchanged.
+  Connector pairings resolve through the shared owner graph; without one, each
+  manager holds its peers directly. A graph-bound end never pairs with a held one.
 
 This is the intended middle between "full graph member" and "plain Pydantic blob":
 components remain full graph members when they need graph identity; embedded managers

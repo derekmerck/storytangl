@@ -53,11 +53,20 @@ def connector(label: str, shape: str, polarity: ConnectorPolarity) -> Connector:
     )
 
 
-def build_pc(graph: Graph) -> ConnectedDevice:
-    """Build a PC-like device on ``graph`` that requires power, video, and USB connections."""
+def _device(graph: Graph | None, **fields) -> ConnectedDevice:
+    if graph is None:
+        return ConnectedDevice(**fields)
+    return graph.add_node(kind=ConnectedDevice, **fields)
 
-    device = graph.add_node(
-        kind=ConnectedDevice,
+
+def build_pc(graph: Graph | None = None) -> ConnectedDevice:
+    """Build a PC-like device that requires power, video, and USB connections.
+
+    Built on ``graph`` when given, otherwise as a standalone value.
+    """
+
+    device = _device(
+        graph,
         label="pc",
         connections=DeviceConnectionGroup(
             required_connection_slots={"power", "video", "usb"},
@@ -69,10 +78,10 @@ def build_pc(graph: Graph) -> ConnectedDevice:
     return device
 
 
-def build_pc_cable_bundle(graph: Graph) -> ConnectedDevice:
-    """Build a cable bundle on ``graph`` with plugs matching the PC example."""
+def build_pc_cable_bundle(graph: Graph | None = None) -> ConnectedDevice:
+    """Build a cable bundle with plugs matching the PC example, on ``graph`` if given."""
 
-    device = graph.add_node(kind=ConnectedDevice, label="pc-cable-bundle")
+    device = _device(graph, label="pc-cable-bundle")
     device.add_connector("power", connector("cable-power-plug", "power", "plug"))
     device.add_connector("video", connector("cable-video-plug", "video", "plug"))
     device.add_connector("usb", connector("cable-usb-plug", "usb", "plug"))

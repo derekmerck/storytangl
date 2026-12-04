@@ -80,6 +80,27 @@ def test_a_graph_owner_does_not_adopt_parts_assigned_off_the_graph() -> None:
     assert (graph.value_hash(), len(graph.members)) == before
 
 
+def test_a_populated_graph_bound_manager_is_not_rebound_across_graphs() -> None:
+    graph = Graph()
+    owner = Machine(registry=graph)
+    part = Component(label="part", registry=graph)
+    owner.parts.assign("left", part)
+    other_graph = Graph()
+    stranger = Machine(registry=other_graph)
+    before = (graph.value_hash(), len(graph.members), other_graph.value_hash(), len(other_graph.members))
+
+    with pytest.raises(ValueError, match="another graph"):
+        owner.parts.bind_owner(stranger)
+
+    assert owner.parts.owner is owner
+    assert owner.parts.get_slot("left") == [part]
+    assert (graph.value_hash(), len(graph.members), other_graph.value_hash(), len(other_graph.members)) == before
+    # Same-owner binding and fresh constructor-form restoration still bind.
+    assert owner.parts.bind_owner(owner).owner is owner
+    restored = Graph.structure(graph.unstructure())
+    assert restored.get(owner.uid).parts.get_slot("left") == [restored.get(part.uid)]
+
+
 def test_missing_assigned_component_fails_visibly() -> None:
     graph = Graph()
     owner = Machine(registry=graph)

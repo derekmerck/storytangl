@@ -6,7 +6,7 @@ from typing import ClassVar
 
 import pytest
 
-from tangl.core import Graph, Node, Selector
+from tangl.core import Graph, Selector
 from tangl.mechanics.assembly import ConnectionGroupManager, Connector, ConnectorPolarity, Slot
 from tangl.mechanics.assembly.examples.connectors import (
     ConnectedDevice,
@@ -25,12 +25,6 @@ class ConnectionGroup(ConnectionGroupManager):
     }
 
 
-def _group() -> ConnectionGroup:
-    """A connection group whose owner is on a graph, where its pairings resolve."""
-    owner = Graph().add_node(kind=Node, label="hub")
-    return ConnectionGroup().bind_owner(owner)
-
-
 def endpoint(label: str, shape: str, polarity: ConnectorPolarity) -> Connector:
     return Connector(
         label=label,
@@ -40,7 +34,7 @@ def endpoint(label: str, shape: str, polarity: ConnectorPolarity) -> Connector:
 
 
 def test_connector_group_connects_matching_shape_and_opposite_polarity() -> None:
-    group = _group()
+    group = ConnectionGroup()
     plug = endpoint("power-plug", "power", "plug")
     socket = endpoint("power-socket", "power", "socket")
 
@@ -62,7 +56,7 @@ def test_connector_group_connects_matching_shape_and_opposite_polarity() -> None
 
 
 def test_connector_group_rejects_incompatible_or_busy_endpoints() -> None:
-    group = _group()
+    group = ConnectionGroup()
     plug = endpoint("power-plug", "power", "plug")
     second_plug = endpoint("second-power-plug", "power", "plug")
     video_socket = endpoint("video-socket", "video", "socket")
@@ -85,7 +79,7 @@ def test_connector_group_rejects_incompatible_or_busy_endpoints() -> None:
 
 
 def test_connector_group_requires_disconnect_before_unassign() -> None:
-    group = _group()
+    group = ConnectionGroup()
     plug = endpoint("power-plug", "power", "plug")
     socket = endpoint("power-socket", "power", "socket")
 
@@ -188,7 +182,7 @@ def test_connector_group_roundtrip_preserves_pair_ids() -> None:
 
 
 def test_connection_ids_are_json_safe_constructor_form() -> None:
-    group = _group()
+    group = ConnectionGroup()
     plug = endpoint("power-plug", "power", "plug")
     socket = endpoint("power-socket", "power", "socket")
 
@@ -228,14 +222,30 @@ def test_peers_resolve_through_the_shared_graph_across_managers() -> None:
     assert graph.get(cable_power.uid) is cable_power
 
 
-def test_connections_need_an_owner_graph() -> None:
-    group = ConnectionGroup()
-    plug = endpoint("power-plug", "power", "plug")
-    socket = endpoint("power-socket", "power", "socket")
+def test_ends_on_a_graph_and_held_standalone_do_not_connect() -> None:
+    graph = Graph()
+    pc = graph.add_node(kind=ConnectedDevice, label="pc")
+    pc_power = pc.add_connector("power", endpoint("pc-power-socket", "power", "socket"))
+    loose = ConnectedDevice(label="loose-cable")
+    loose_power = loose.add_connector("power", endpoint("loose-power-plug", "power", "plug"))
 
-    assert not group.can_connect(plug, socket)
+    assert not pc.connections.can_connect(pc_power, loose_power, other_manager=loose.connections)
     with pytest.raises(ValueError):
-        group.connect(plug, socket)
+        pc.connections.connect(pc_power, loose_power, other_manager=loose.connections)
+
+
+def test_standalone_devices_connect_without_a_graph() -> None:
+    pc = build_pc()
+    cable_bundle = build_pc_cable_bundle()
+
+    pairings = pc.connections.connect_group(cable_bundle.connections)
+
+    assert pc.connections.is_complete
+    for socket, plug in pairings:
+        assert pc.connections.connected_to(socket) is plug
+        assert cable_bundle.connections.connected_to(plug) is socket
+    with pytest.raises(ValueError):
+        Graph().add(pc)
 
 
 def test_pc_like_connection_group_completes_against_matching_cable_bundle() -> None:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterator
 from enum import Enum
 from inspect import isclass
 from numbers import Real
@@ -343,13 +344,31 @@ class ComponentManager(Unstructurable, SlottedContainer[CT], Generic[CT]):
 
     def bind_owner(self, owner: Any) -> "ComponentManager[CT]":
         registry = getattr(owner, "registry", None) if owner is not None else None
-        if registry is not None and self.assignments:
-            raise ValueError(
-                "Cannot bind a manager holding unbound components to a graph owner; "
-                "build graph-bound assemblies on the owner's graph"
-            )
+        if registry is not None:
+            if self._holds_unbound_values():
+                raise ValueError(
+                    "Cannot bind a manager holding unbound components to a graph owner; "
+                    "build graph-bound assemblies on the owner's graph"
+                )
+            current = self._owner_registry()
+            if current is not None and current is not registry and self._holds_graph_state():
+                raise ValueError(
+                    "Cannot rebind a populated graph-bound manager to an owner on another graph"
+                )
         self.owner = owner
         return self
+
+    def _holds_unbound_values(self) -> bool:
+        """Whether this manager holds component values directly (no graph owner)."""
+        return bool(self.assignments)
+
+    def _holds_graph_state(self) -> bool:
+        """Whether this manager references members of its owner's graph."""
+        return bool(self.slot_wallet_ids)
+
+    def _held_components(self) -> Iterator[CT]:
+        for components in self.assignments.values():
+            yield from components
 
     def _slot_names(self) -> list[str]:
         return list(self.slot_wallet_ids) if self._owner_registry() is not None else list(self.assignments)
@@ -361,9 +380,15 @@ class ComponentManager(Unstructurable, SlottedContainer[CT], Generic[CT]):
 
     def _resolve_component(self, component_id: UUID) -> CT:
         registry = self._owner_registry()
-        component = registry.get(component_id) if registry is not None else None
+        if registry is not None:
+            component = registry.get(component_id)
+        else:
+            component = next(
+                (item for item in self._held_components() if item.uid == component_id),
+                None,
+            )
         if component is None:
-            raise KeyError(f"Component {component_id} is not available through the owner registry")
+            raise KeyError(f"Component {component_id} is not held by this manager or its owner graph")
         return cast(CT, component)
 
     def slot_wallet(self, slot_name: str) -> DiscreteAssetWallet | None:
