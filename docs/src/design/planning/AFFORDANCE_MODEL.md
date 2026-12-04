@@ -165,6 +165,15 @@ refuses a payload that names another subject ("payload is live"). Balance of
 Power's `Profiled` pages do this world-locally. If the settings UI moves to the
 client and submits a battery of values atomically, the question changes shape.
 
+A choice payload therefore plays two roles that share one field. In an
+**explicit fan-out** (a game's moves), each option is its own edge and the
+payload is stored on that edge as its arguments; the client only names the edge,
+and stale ids stop resolving when the fan-out is rebuilt. In an **implicit
+fan-out** (one shared page serving many subjects), one edge id is reused across
+visits and the payload offered on the choice is a verifier that the submission
+matches what the reader saw. Both funnel into the same merged payload today;
+split the field only when a consumer needs the two roles to diverge.
+
 Adjacent decisions stay separate: #757 owns offer freshness across visits; #741 owns which occurrence a reference resolves to
 (the shared bard and two distinct dens together); #762 owns whether a bound actor
 is on stage (absent can still be callable); #703 owns competition among otherwise
