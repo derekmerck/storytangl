@@ -195,14 +195,33 @@ def test_patch_apply_to_updates_factory_built_traversable_graph() -> None:
 
 
 def test_patch_json_roundtrip_applies_without_root_normalization() -> None:
-    """#655: a standalone patch restored from JSON resolves its own kinds."""
+    """#655: a standalone patch restored from JSON resolves its own kinds.
+
+    ``Patch.apply`` checks the initial and final registry hashes, so applying
+    at all proves the restored CREATE/UPDATE payloads match the originals.
+    """
     before = Graph()
     item = Node(label="before", registry=before)
     after = Graph.structure(before.unstructure())
     after.get(item.uid).label = "after"
+    created = TraversableNode(label="created", registry=after)
     patch = get_replay_engine("diff_v1").build_delta(before_graph=before, after_graph=after)
 
     restored = Patch.structure(Json.deserialize(Json.serialize(patch.unstructure())))
     restored.apply_to(before)
 
     assert before.get(item.uid).label == "after"
+    member = before.get(created.uid)
+    assert type(member) is TraversableNode and member.label == "created"
+    assert member.registry is before
+
+
+def test_literal_kind_in_application_data_stays_data() -> None:
+    """Only typed reconstruction boundaries read ``kind``; plain dicts are left alone."""
+    graph = Graph()
+    payload = {"kind": Node.__fqn__(), "label": "not an entity"}
+    node = TraversableNode(label="holder", locals={"note": payload}, registry=graph)
+
+    restored = Graph.structure(Json.deserialize(Json.serialize(graph.unstructure())))
+
+    assert restored.get(node.uid).locals["note"] == payload

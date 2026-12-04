@@ -140,9 +140,10 @@ class TestEntitySerialization:
         restored = Entity.structure({"kind": EntityWithAttrib.__fqn__(), "label": "x", "foo": 1})
         assert isinstance(restored, EntityWithAttrib)
 
-    def test_structure_with_unknown_string_kind_raises(self) -> None:
+    @pytest.mark.parametrize("kind", ["no.such.Kind", "builtins.int", int])
+    def test_structure_with_unknown_or_out_of_tree_kind_raises(self, kind) -> None:
         with pytest.raises(TypeError):
-            Entity.structure({"kind": "no.such.Kind", "label": "x"})
+            Entity.structure({"kind": kind, "label": "x"})
 
     def test_tags_roundtrip_set_list_set(self) -> None:
         entity = Entity(tags={"a", "b"})
