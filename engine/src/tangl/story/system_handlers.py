@@ -308,10 +308,13 @@ class ChoiceAssessment(NamedTuple):
 
     ``reason`` is None when the choice is selectable now; otherwise it is the
     coarse code a client may branch on, and ``blockers`` say why in detail.
+    ``authored`` marks blockers written by the world, whose messages are template
+    text; the engine's own diagnostics are data, whatever their labels contain.
     """
 
     reason: str | None = None
     blockers: tuple[Blocker, ...] = ()
+    authored: bool = False
 
 
 def assess_choice(*, edge: Action, ctx, available: bool | None = None) -> ChoiceAssessment:
@@ -325,7 +328,7 @@ def assess_choice(*, edge: Action, ctx, available: bool | None = None) -> Choice
     Structural failures are engine-owned and come first: a world cannot speak
     for a missing successor or an unresolved dependency. A guard refusal is
     explained by the Action's authored blockers, as written; the menu realizes
-    their wording.
+    their wording and passes the engine's own diagnostics through as data.
     """
 
     def refused() -> ChoiceAssessment:
@@ -337,7 +340,7 @@ def assess_choice(*, edge: Action, ctx, available: bool | None = None) -> Choice
             return ChoiceAssessment(
                 "guard_failed_or_unavailable", (_engine_blocker("guard_failed_or_unavailable"),)
             )
-        return ChoiceAssessment(authored.code, tuple(edge.blockers or ()))
+        return ChoiceAssessment(authored.code, tuple(edge.blockers or ()), authored=True)
 
     if edge.successor is None:
         preview = _preview_destination_viability(edge=edge, ctx=ctx)
@@ -823,20 +826,22 @@ def render_block_choices(*, caller, ctx, **_kw):
         return None
 
     fragments: list[ChoiceFragment] = []
-    for edge, (reason, blockers) in _disclosed_choices(caller, ctx=ctx):
+    for edge, (reason, blockers, authored) in _disclosed_choices(caller, ctx=ctx):
+        if authored:
+            # Authored blockers speak in the receiver's scope, like choice text.
+            blockers = tuple(
+                blocker.model_copy(update={
+                    "message": _render_text(blocker.message, source=edge.predecessor, ctx=ctx)
+                })
+                for blocker in blockers
+            )
         fragments.append(
             ChoiceFragment(
                 edge_id=edge.uid,
                 text=render_choice_text(edge, ctx=ctx),
                 available=reason is None,
                 unavailable_reason=reason,
-                # Authored blockers speak in the receiver's scope, like choice text.
-                blockers=[
-                    blocker.model_copy(update={
-                        "message": _render_text(blocker.message, source=edge.predecessor, ctx=ctx)
-                    })
-                    for blocker in blockers
-                ] or None,
+                blockers=list(blockers) or None,
                 accepts=edge.accepts,
                 ui_hints=edge.ui_hints,
                 tags=client_visible_tags(edge.tags),

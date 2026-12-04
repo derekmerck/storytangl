@@ -388,6 +388,25 @@ def test_render_block_choice_unavailable_reason_missing_dependency() -> None:
     assert choice.blockers[0].model_extra == {}
 
 
+def test_engine_blocker_text_is_data_even_when_a_label_looks_like_a_template() -> None:
+    # Only authored blocker messages are template text. A dependency label the
+    # engine quotes in its own diagnostic is shown as written, never evaluated.
+    graph = Graph()
+    start = Block(label="start")
+    door = Block(label="door")
+    graph.add(start)
+    graph.add(door)
+    graph.add(Action(predecessor_id=start.uid, successor_id=door.uid, text="Open"))
+    requirement = Requirement(has_label="key", hard_requirement=True)
+    requirement.resolution_reason = "no_offers"
+    graph.add(Dependency(predecessor_id=door.uid, requirement=requirement, label="{secret}_key"))
+
+    fragments = render_block(caller=start, ctx=_ctx_with_ns({"secret": "LEAKED"}))
+    assert fragments is not None
+    choice = next(fragment for fragment in fragments if isinstance(fragment, ChoiceFragment))
+    assert choice.blockers[0].message == "{secret} key is unavailable."
+
+
 def test_render_block_choice_hard_dependency_blocks_even_when_guard_is_true() -> None:
     graph = Graph()
     start = Block(label="start")

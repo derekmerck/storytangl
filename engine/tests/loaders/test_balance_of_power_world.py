@@ -558,8 +558,12 @@ def test_a_setting_page_refuses_a_choice_sent_for_another_subject(tmp_path, monk
             "a page's subject stays on the page, never in the scene"
 
 
-@pytest.mark.parametrize("navigation", ["stamped", "sponsored"])
-def test_an_old_offer_does_not_act_on_the_pages_new_subject(tmp_path, monkeypatch, navigation):
+@pytest.mark.parametrize(("navigation", "refusal"), [
+    ("stamped", "does not leave the current cursor"),
+    ("sponsored", "Stale choice"),
+])
+def test_an_old_offer_does_not_act_on_the_pages_new_subject(tmp_path, monkeypatch, navigation,
+                                                            refusal):
     """The reader saw Angola's offer; replaying it once the page shows Poland is refused.
 
     Stamped pages refuse it as off-cursor. The sponsored page keeps one id per level on
@@ -573,7 +577,7 @@ def test_an_old_offer_does_not_act_on_the_pages_new_subject(tmp_path, monkeypatc
     angola = game.choices()["Set to modest"]
     game.play("Back to Angola", "Return to the Situation Room", "Visit Poland",
               "Economic aid: Poland")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=refusal):
         game.service.resolve_choice(user_id=game.user, request=DirectEdgeRequest(
             edge_id=angola.edge_id, payload=angola.activation_payload))
     with game.ledger() as session:
