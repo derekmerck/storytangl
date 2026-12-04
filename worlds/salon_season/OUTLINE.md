@@ -23,6 +23,11 @@ to be replaced once the slice has been played. Design source:
 excuses (and, next, whether a bad seal reads as forgery). Lucien won't forge. The prince won't present a paper that
 names his cousin, your patron.
 
+**Witnessed reversal.** A single necklace answer flips Hélène's fate. "Power"
+earns more 1789 standing (influence 6 vs 4) and leaves 0 influence in 1793, so
+her letter can't be presented and she is referred. "Excess" does the reverse
+(test: `test_the_winning_salon_answer_costs_helene_her_life`).
+
 ## Next, in order (guesses)
 
 1. **Make it hurt.** Rewrite Madeleine and Hélène so the flip lands. Content

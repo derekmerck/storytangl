@@ -74,6 +74,13 @@ examiner *sees*. A commissioned forgery is minted looking valid, tagged
 examiner noticing. A caught piece gets status `FORGED`, is struck, and raises
 *your* suspicion, since the intent to deceive was yours.
 
+The roll is a **stable fact of the pair (this committee, this paper), not a fresh
+draw**. The same forgery before the same committee is noticed or not however
+often it is examined, and from whichever checkpoint it is replayed. A second
+committee (Spring 1794, Thermidor) is a new case, so it gets its own reading of
+the same paper. Replay evidence:
+`test_forgery_roll_replays_from_before_the_forgery_exists`.
+
 **Next step (design, not built): the wrong signer.** Derek's example: a petition
 signed by the stable boy instead of the king. The stable boy may be a
 legitimate signer for some documents, but not for a writ against the treasury.
@@ -128,8 +135,9 @@ fit as written:
   `extra="forbid"`.
 
 The world keeps a preview instead: `PIECE_COST × presented` against
-`influence − committed`, checked in `can_present`. That belongs to #652's assembly
-convergence, not here.
+`influence − committed`, checked in `can_present`. It stays local until #652's
+owner-bound capacity and cost witness settles the shared mechanism. This is not
+a second budget subsystem.
 
 **Committed influence: holds.** It's a `Ledger` countable in the wallet. Commit
 debits the preview cost. Withdrawing before commit refunds within the case,
@@ -155,15 +163,20 @@ one action with a `piece_ids` payload.
 
 ## Other friction met on the way
 
-- **Effects set state; provisioning makes shape (Derek, Dec 4).** Every paper
-  (invoice, letter, Victoire's forgery, each certificat), holder wallet and
-  packet slot is provisioned once at setup by an `on_story_ready` handler.
-  Authored effects only move custody (wallet membership), presentation (slot
-  membership), verdicts and counters. Replay from any checkpoint therefore
-  meets the same entities, and no effect needs the uid allocator. A paper that
-  nobody holds was never written down: truth reads custody, not existence.
-  This is EAGER-only for now: `on_story_materialized` fires only for runtime
-  materialization, so a LAZY world would register the same work there too.
+- **Effects set state; provisioning makes shape (Derek, Dec 4).** Shape is
+  built in the standard lifecycle (#780):
+  - `on_story_materialized` provisions each Season beat's papers and each
+    case's packet slots, forgery and certificat, at startup and for any node
+    realized later;
+  - `on_story_ready` gives each holder its wallet, because holders are
+    providers, not traversable nodes.
+
+  Authored effects only move custody (wallet membership) and presentation (slot
+  membership), and record verdicts and counters. Replay from any checkpoint
+  therefore meets the same entities. A paper nobody holds was never written
+  down, so truth reads custody, not existence. This doesn't make the world
+  LAZY-compatible by itself: LAZY is untested, and the holders' setup assumes
+  they exist at startup.
 
 - **Holding two copies of one document.** `HasDiscreteAssets` keys holdings by
   `get_label()`, which for credential tokens is the definition (`token_from`).
@@ -182,7 +195,15 @@ one action with a `piece_ids` payload.
   - Lucien won't commission a forgery;
   - the prince won't present an invoice that names his cousin.
 
-  The reason doesn't reach disclosure yet (§5, point 3).
+  The reason doesn't reach disclosure yet (§5, point 3). That is #450's job
+  (refusal reasons on the failing predicate); the world will adopt it there.
+
+- **Engine features: adopt when needed, not as prerequisites.**
+  - #781 (history Selector) is the right tool once a case needs *when* or
+    *where* something was said. Current-node properties are not historical
+    snapshots, so remarks should move to it then.
+  - #782 (invocation context) matters once cases become character-owned
+    episodes that need the session's proxy. Neither blocks this draft.
 
 ## Open question settled for the slice
 

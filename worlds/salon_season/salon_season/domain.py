@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from random import Random
 from typing import Literal
-from uuid import NAMESPACE_URL, UUID, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from pydantic import BaseModel, Field, model_validator
 from tangl.core import Selector, TokenCatalog, contribute_ns
@@ -51,7 +51,8 @@ from tangl.mechanics.games.credentials_roster import ScenarioOffer
 from tangl.mechanics.progression.measures import Quality
 from tangl.story import Actor, Block, Player, StoryGraph
 from tangl.story.concepts.asset import AssetWallet, CountableAsset, HasAssets
-from tangl.story.dispatch import on_story_ready
+from tangl.story.dispatch import on_story_materialized, on_story_ready
+from tangl.vm.ctx import VmPhaseCtx
 
 WORLD = "salon_season"
 
@@ -199,10 +200,15 @@ class PaperSpec(BaseModel):
     forged: bool = False
 
 
-def _provision_paper(label: str, spec: PaperSpec, *, graph: StoryGraph) -> None:
-    """Mint one unheld paper at setup. Effects later move custody only."""
+def _provision_paper(label: str, spec: PaperSpec, *, graph: StoryGraph, ctx: VmPhaseCtx) -> None:
+    """Mint one unheld paper as shape. Effects later move custody only.
+
+    At runtime the ledger's deterministic allocator names it; at startup there is
+    no allocator, and the paper is part of the initial snapshot.
+    """
 
     paper = CredentialComponent(
+        uid=ctx.allocate_uid() if ctx.allocate_uid is not None else uuid4(),
         label=label,
         token_from=_definition(spec.definition or label).label,
         subject_id=subject_id(spec.about),
@@ -381,11 +387,21 @@ class CaseBlock(Block):
     # -- commit -----------------------------------------------------------
 
     def catch_roll(self, piece: CredentialComponent) -> bool:
+        """Whether this committee notices this paper: a fact of the pair, not a fresh draw.
+
+        Seeded by case and document, so the same forgery before the same committee
+        is noticed or not however often, or from whichever checkpoint, it is
+        examined. A second committee (Spring 1794, Thermidor) is a new case and
+        gets its own reading of the same paper.
+        """
+
         if self.force_catch is not None:
             return self.force_catch
         return Random(f"{self.uid}:{piece.uid}").random() < self.catch_chance
 
     def commit(self) -> CredentialDisposition:
+        if self.verdict is not None:
+            raise ValueError("The committee has ruled; the record is closed")
         player = self.player
         player.tally("committed_influence", self.preview_cost())
         for piece in [p for p in self.presented() if "forged" in p.tags]:
@@ -420,44 +436,48 @@ class CaseBlock(Block):
         return {"case": self}
 
 
-def _provision_case(case: CaseBlock) -> None:
+@on_story_materialized(wants_caller_kind=PaperBlock, wants_exact_kind=False)
+def provision_season_papers(*, caller: PaperBlock, ctx: VmPhaseCtx, **_kw) -> None:
+    """A Season beat's papers exist, unheld, once the beat does."""
+
+    for label, spec in caller.papers.items():
+        _provision_paper(label, spec, graph=caller.graph, ctx=ctx)
+
+
+@on_story_materialized(wants_caller_kind=CaseBlock, wants_exact_kind=False)
+def provision_case(*, caller: CaseBlock, ctx: VmPhaseCtx, **_kw) -> None:
     """The case's shape: packet slots, Victoire's forgery, the accused's certificat."""
 
-    packet = case.packet
-    packet.region, packet.purpose = case.estate, "liberty"
-    packet.bearer_id = subject_id(case.accused)
-    packet.possessions = list(case.charges)
-    packet.bind_owner(case)
+    packet = caller.packet
+    packet.region, packet.purpose = caller.estate, "liberty"
+    packet.bearer_id = subject_id(caller.accused)
+    packet.possessions = list(caller.charges)
+    packet.bind_owner(caller)
     for slot in (CREDENTIAL_ID_SLOT, CREDENTIAL_PACKET_SLOT):
         packet.prepare_slot(slot)
-    for label, spec in case.forgeable.items():
-        _provision_paper(label, spec, graph=case.graph)
-    certificat = f"{case.accused}:certificat"
-    spec = PaperSpec(about=case.accused, provenance="section", definition="certificat_liberty")
-    _provision_paper(certificat, spec, graph=case.graph)
+    for label, spec in caller.forgeable.items():
+        _provision_paper(label, spec, graph=caller.graph, ctx=ctx)
+    certificat = f"{caller.accused}:certificat"
+    spec = PaperSpec(about=caller.accused, provenance="section", definition="certificat_liberty")
+    _provision_paper(certificat, spec, graph=caller.graph, ctx=ctx)
     packet.assign(
         CREDENTIAL_ID_SLOT,
-        case.graph.find_one(Selector(has_kind=CredentialComponent, label=certificat)),
+        caller.graph.find_one(Selector(has_kind=CredentialComponent, label=certificat)),
     )
 
 
 @on_story_ready(wants_caller_kind=StoryGraph, wants_exact_kind=False)
-def provision_salon_season(*, caller: StoryGraph, **_kw) -> None:
-    """Provision every paper, wallet and packet slot at setup.
+def prepare_holders(*, caller: StoryGraph, **_kw) -> None:
+    """Give every holder its wallet before play, so custody never adds shape.
 
-    Authored effects then change only node state: custody (wallet membership),
-    presentation (slot membership), verdicts and counters. Replay from any
-    checkpoint therefore finds the same entities. EAGER init only: a lazily
-    materialized block would need the same work in ``on_story_materialized``.
+    Holders are providers, not traversable nodes, so this is whole-story setup.
+    Per-node shape (papers, packets) rides the standard materialization
+    lifecycle above. Effects then change only node state: custody (wallet
+    membership), presentation (slot membership), verdicts and counters.
     """
 
     for holder in list(caller.find_all(Selector(has_kind=HasAssets))):
         holder.prepare_discrete_wallet()
-    for block in list(caller.find_all(Selector(has_kind=PaperBlock))):
-        for label, spec in block.papers.items():
-            _provision_paper(label, spec, graph=caller)
-    for case in list(caller.find_all(Selector(has_kind=CaseBlock))):
-        _provision_case(case)
 
 
 for _cls in (Debutante, Holder, PaperBlock, CaseBlock):

@@ -267,3 +267,47 @@ def test_the_ruling_closes_the_record(game, route, moves, onward):
     g = game().play(*route, *moves)
     offered = {text for text, choice in g.choices().items() if choice.available}
     assert offered == {onward}
+
+
+def test_a_ruled_case_cannot_be_charged_twice(game):
+    ledger = game().play(*LUCIEN, "Present the invoice for the white gown",
+                         "Let the committee rule").restored()
+    case, player = _case(ledger, "madeleine"), _player(ledger)
+    assert player.ledger("committed_influence") == 2
+    with pytest.raises(ValueError, match="closed"):
+        case.commit()
+    assert player.ledger("committed_influence") == 2
+    assert case.ruling == "release"
+
+
+# --- Retrospective reversal ----------------------------------------------------
+
+POWER = ["Call on the modiste", "Order the white gown à la reine, on credit",
+         "Go to Mme d'Arcy's salon", "Pocket the letter",
+         "\"Power. A queen who looks poor is a queen who is.\"",
+         "Bind yourself to the prince", "Promise him next month",
+         "Attend the Section committee with your proxy", "Let the committee rule", "Next case"]
+
+
+def test_the_winning_salon_answer_costs_helene_her_life(game):
+    """One necklace answer: the stronger 1789 record is the weaker 1793 hand.
+
+    Same gown, same letter, same proxy. Only the remark differs. Defending the
+    Queen buys more standing in 1789 and leaves no influence to present the letter
+    in 1793; mocking her does the reverse.
+    """
+    excess = [*POWER[:4], "\"Excess. A kingdom cannot eat diamonds.\"", *POWER[5:]]
+    courtier = game().play(*POWER)  # one story per user: read it before the next
+    c_player = _player(courtier.restored())
+    assert not courtier.offered("Present her steward's letter")
+    courtier.play("Let the committee rule")
+    assert _case(courtier.restored(), "helene").ruling == "referral"
+
+    critic = game().play(*excess)
+    k_player = _player(critic.restored())
+    assert critic.offered("Present her steward's letter")
+    critic.play("Present her steward's letter", "Let the committee rule")
+
+    assert c_player.influence("season_1789") > k_player.influence("season_1789")
+    assert c_player.influence("late_1793") < k_player.influence("late_1793")
+    assert _case(critic.restored(), "helene").ruling == "surveillance"
