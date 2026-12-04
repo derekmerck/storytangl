@@ -192,3 +192,17 @@ def test_patch_apply_to_updates_factory_built_traversable_graph() -> None:
         assert all(member.registry is graph for member in graph.values())
     finally:
         ReplayFactoryTestDouble.clear_instances()
+
+
+def test_patch_json_roundtrip_applies_without_root_normalization() -> None:
+    """#655: a standalone patch restored from JSON resolves its own kinds."""
+    before = Graph()
+    item = Node(label="before", registry=before)
+    after = Graph.structure(before.unstructure())
+    after.get(item.uid).label = "after"
+    patch = get_replay_engine("diff_v1").build_delta(before_graph=before, after_graph=after)
+
+    restored = Patch.structure(Json.deserialize(Json.serialize(patch.unstructure())))
+    restored.apply_to(before)
+
+    assert before.get(item.uid).label == "after"
