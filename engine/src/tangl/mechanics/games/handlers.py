@@ -11,7 +11,7 @@ from pydantic import TypeAdapter
 from tangl.core import Priority, Selector
 
 from tangl.mechanics.games import GamePhase, GameResult, RoundResult
-from tangl.story import Action
+from tangl.story import Action, StoryGraph
 from tangl.vm import (
     on_gather_ns,
     on_journal,
@@ -56,9 +56,13 @@ def project_game_moves(host: HasGame, *, ctx: Context) -> list[Action]:
         edge.uid: edge
         for edge in host.edges_out(Selector(has_kind=Action, has_tags=_GAME_MOVE_TAGS))
     }
+    wanted = {_game_move_uid(host, move): move for move in moves}
+    if isinstance(host.graph, StoryGraph) and host.graph.frozen_shape and wanted.keys() != current.keys():
+        raise ValueError(
+            f"Frozen story cannot add or retire game move Actions at {host.get_label()!r}"
+        )
     actions: list[Action] = []
-    for move in moves:
-        uid = _game_move_uid(host, move)
+    for uid, move in wanted.items():
         label = handler.get_move_label(game, move)
         accepts = handler.get_move_accepts(game, move)
         action = current.pop(uid, None)
