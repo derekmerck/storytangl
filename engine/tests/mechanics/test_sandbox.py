@@ -1157,6 +1157,13 @@ def test_sandbox_movement_refresh_retains_kept_exits_and_retires_stale_ones() ->
     assert renamed.text == "Stroll east"
     assert renamed.uid != first["Go east to Building"]
 
+    road.links = {"east": {"kind": "message", "text": "Blocked east"}}
+    do_provision(road, ctx=ctx)
+
+    (blocked,) = _dynamic_sandbox_actions(road)
+    assert blocked.text == "Blocked east"
+    assert blocked.successor is road
+
 
 def test_target_location_availability_gates_generated_movement_choice() -> None:
     graph, road, _building, cave_entrance = _sandbox_graph()

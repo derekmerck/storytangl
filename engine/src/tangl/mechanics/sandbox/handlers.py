@@ -1555,14 +1555,16 @@ def reconcile_local_offers(
     for label, fields in wanted.items():
         template = EntityTemplate[Action](payload=Action(label=label, **fields))
         offer = held.get(label)
+        if offer is not None and offer.action_template.content_hash() == template.content_hash():
+            continue
+        # Replace the whole declaration, so a field the new one omits does not survive.
+        uid = offer.action_template.payload.uid if offer else _next_provision_uid(_ctx=ctx)
+        template = EntityTemplate[Action](payload=template.payload.evolve(uid=uid))
         if offer is None:
-            template = EntityTemplate[Action](payload=template.payload.evolve(
-                uid=_next_provision_uid(_ctx=ctx),
-            ))
             offer = add_local_action_offer(location, template, ctx=ctx, label=label)
             offer.tags = {family}
-        elif offer.action_template.content_hash() != template.content_hash():
-            offer.action_template = offer.action_template.revise(**fields)
+        else:
+            offer.action_template = template
 
 
 def _exit_availability(exit_spec: SandboxExit) -> list[Predicate]:
