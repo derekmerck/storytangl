@@ -144,13 +144,13 @@ def test_a_hidden_choice_its_guard_refuses_is_not_asked_why(monkeypatch) -> None
     from tangl.story import system_handlers
 
     asked: list[str] = []
-    reason = system_handlers._choice_unavailable_reason
+    assess = system_handlers.assess_choice
 
     def spy(*, edge, ctx, available=None):
         asked.append(edge.text)
-        return reason(edge=edge, ctx=ctx, available=available)
+        return assess(edge=edge, ctx=ctx, available=available)
 
-    monkeypatch.setattr(system_handlers, "_choice_unavailable_reason", spy)
+    monkeypatch.setattr(system_handlers, "assess_choice", spy)
     choices = _choices(_graph(world_policy="hide"))
 
     assert asked == ["Always available"]
@@ -178,3 +178,45 @@ def test_a_shown_choice_under_hide_asks_its_guard_once() -> None:
 
     assert [choice.text for choice in choices] == ["Always available"]
     assert asked == ["door"]
+
+
+def _counted_lock_graph(asked: list[str], lock: list[bool]):
+    def locked() -> bool:
+        asked.append("lock")
+        return lock[0]
+
+    script = _script()
+    script["label"] = "choice_disclosure_lock_count"
+    script["locals"]["locked"] = locked
+    script["scenes"]["s"]["blocks"]["start"]["actions"][0]["conditions"] = ["locked()"]
+    world = World.from_script_data(script_data=script)
+    graph = world.create_story("choice_disclosure_lock_count", init_mode=InitMode.EAGER).graph
+    asked.clear()
+    return graph
+
+
+def test_a_disclosed_unavailable_choice_asks_its_guard_once_per_draw() -> None:
+    # Disclosure and its explanation read one assessment. Asking the guard
+    # again to explain a refusal could explain a different answer.
+    asked: list[str] = []
+    graph = _counted_lock_graph(asked, [False])
+
+    choices = _choices(graph)
+
+    locked = next(choice for choice in choices if choice.text == "Hidden lock")
+    assert locked.available is False
+    assert locked.blockers == [Blocker(code="locked", message="The lock will not turn.")]
+    assert asked == ["lock"]
+
+
+def test_submission_rechecks_the_guard_rather_than_trusting_the_draw() -> None:
+    asked: list[str] = []
+    lock = [True]
+    graph = _counted_lock_graph(asked, lock)
+    ledger = Ledger.from_graph(graph=graph, entry_id=_node(graph, "start").uid)
+    offered = next(choice for choice in _choices(graph) if choice.text == "Hidden lock")
+    assert offered.available is True
+
+    lock[0] = False
+    with pytest.raises(ValueError, match="Edge validation failed"):
+        ledger.resolve_choice(offered.edge_id)

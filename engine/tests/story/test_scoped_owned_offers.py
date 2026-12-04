@@ -251,3 +251,39 @@ def test_successor_scope_is_isolated_and_planning_does_not_run_effects():
     assert len(_actions(alone)) == 1
     assert "future" not in graph.locals
     assert not list(frame.output_stream.find_all(Selector(has_kind=ContentFragment)))
+
+
+@pytest.mark.parametrize("gate", ["offer", "sponsor"])
+def test_a_refused_scoped_offer_is_asked_once_per_menu_draw(gate):
+    graph = _world().create_story("gate_count", init_mode=InitMode.EAGER).graph
+    ledger = Ledger.from_graph(graph, entry_id=graph.initial_cursor_id)
+    frame = ledger.get_frame()
+    frame._run_planning_phase(ctx=frame._make_ctx(), entry_phase=ResolutionPhase.PLANNING)
+    receiver = ledger.cursor
+    (action,) = _actions(receiver)
+    offer = graph.get(action.offer_id)
+    if gate == "sponsor":
+        class AvailableActor(HasAvailability, Actor):
+            pass
+
+        sponsor = AvailableActor(label="gated_bard", name="Aria", registry=graph)
+        for role in graph.find_all(Selector(has_kind=Role)):
+            role.set_provider(sponsor)
+        offer.set_predecessor(sponsor)
+        action.successor.owner_id = sponsor.uid
+    else:
+        sponsor = offer
+    asked = []
+
+    def busy():
+        asked.append(gate)
+        return False
+
+    receiver.locals["free_to_talk"] = busy
+    sponsor.availability = [Predicate(expr="free_to_talk()")]
+
+    choice = next(f for f in do_journal(receiver, ctx=ledger.get_frame()._make_ctx())
+                  if isinstance(f, ChoiceFragment) and f.edge_id == action.uid)
+
+    assert choice.available is False
+    assert asked == [gate]

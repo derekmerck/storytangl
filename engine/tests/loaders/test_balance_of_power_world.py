@@ -554,6 +554,33 @@ def test_a_setting_page_keeps_its_subject_whatever_the_client_sends(tmp_path, mo
         assert not {"active_nation", "active_policy"} & set(session.ledger.cursor.parent.locals), \
             "a page's subject stays on the page, never in the scene"
 
+@pytest.mark.parametrize("navigation", [
+    "stamped",
+    pytest.param("sponsored", marks=pytest.mark.xfail(strict=True, reason=(
+        "#757: one generic setting page keeps its static 'Set to' ids across visits, "
+        "so the Angola offer replayed after the page rebinds to Poland sets Poland"))),
+])
+def test_an_old_offer_does_not_act_on_the_pages_new_subject(tmp_path, monkeypatch, navigation):
+    """The reader saw Angola's offer; replaying it once the page shows Poland must not set Poland.
+
+    Either outcome #757 allows passes: refused before effects, or applied to Angola.
+    """
+    worlds = _copy_world(tmp_path)
+    rules = worlds / "balance_of_power" / "content" / "rules.yaml"
+    rules.write_text(rules.read_text().replace("navigation: sponsored", f"navigation: {navigation}"))
+    game = Game(tmp_path / "store", monkeypatch, worlds).play(
+        "Take the oath of office", "Visit Angola", "Economic aid: Angola")
+    angola_offer = game.choices()["Set to modest"].edge_id
+    game.play("Back to Angola", "Return to the Situation Room", "Visit Poland",
+              "Economic aid: Poland")
+    try:
+        game.service.resolve_choice(user_id=game.user, request=DirectEdgeRequest(edge_id=angola_offer))
+    except ValueError:
+        pass
+    with game.ledger() as session:
+        assert _bop(session.ledger).policy("usa", "poland", "economic_aid").pending is None
+
+
 def test_only_ending_the_year_changes_the_world(tmp_path, monkeypatch):
     """Moving between pages and picking levels are steps of the story; only proposals move."""
     def world(bop):
