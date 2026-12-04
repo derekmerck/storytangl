@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol, cast, runtime_checkable
 from uuid import UUID
@@ -16,7 +16,7 @@ from tangl.core.runtime_op import Effect, Predicate
 from tangl.journal.compose import replace_first
 from tangl.journal.fragments import ChoiceFragment, ContentFragment
 from tangl.presentation.intent import UIHints
-from tangl.story import Action, Block, Scene, StoryGraph
+from tangl.story import Action, Block, InitMode, Scene, StoryGraph
 from tangl.story.dispatch import on_story_materialized, on_story_ready
 from tangl.story.concepts.asset import AssetTransactionManager, HasAssets
 from tangl.story.scoped_offers import ScopedActionOffer, add_local_action_offer
@@ -2535,23 +2535,9 @@ def project_sandbox_scheduled_events(*, caller, ctx, **_kw):
         return None
 
     contributions = _scheduled_event_contributions(caller, ctx)
-    _prune_scheduled_bindings(caller, contributions=contributions, ctx=ctx, retained_only=False)
-    for contribution in contributions:
-        _bind_scheduled_event(caller, contribution=contribution, ctx=ctx)
-    return None
-
-
-def _prune_scheduled_bindings(
-    location: SandboxLocation,
-    *,
-    contributions: Iterable[ScheduledEventContribution],
-    ctx: VmPhaseCtx,
-    retained_only: bool,
-) -> None:
-    """Remove event offers no longer declared; transient ones too unless ``retained_only``."""
     retained_labels = {
         _sandbox_interaction_action_label(
-            location,
+            caller,
             source=contribution.source,
             sponsor_label=contribution.source_label,
             interaction_label=(contribution.event.label or contribution.event.target)
@@ -2560,15 +2546,22 @@ def _prune_scheduled_bindings(
         for contribution in contributions
         if contribution.source_kind in {"location", "scope"}
     }
-    for action in list(location.edges_out(Selector(has_kind=Action))):
+    for action in list(caller.edges_out(Selector(has_kind=Action))):
         if not _has_tags(action, "dynamic", "sandbox", "event"):
             continue
         hints = action.ui_hints.model_dump() if action.ui_hints is not None else {}
-        if hints.get("source_kind") in {"location", "scope"}:
-            if action.get_label() not in retained_labels:
+        if (
+            hints.get("source_kind") not in {"location", "scope"}
+            or action.get_label() not in retained_labels
+        ):
+            if hints.get("source_kind") in {"location", "scope"}:
                 _remove_scheduled_binding(action, ctx=ctx)
-        elif not retained_only:
-            ctx.graph.remove(action.uid, _ctx=ctx)
+            else:
+                graph.remove(action.uid, _ctx=ctx)
+
+    for contribution in contributions:
+        _bind_scheduled_event(caller, contribution=contribution, ctx=ctx)
+    return None
 
 
 def _bind_scheduled_event(
@@ -2627,32 +2620,16 @@ def establish_sandbox_scheduled_events(
 ) -> None:
     """Construct static offers, including frozen graphs, without evaluating live gates."""
     for location in list(caller.find_all(Selector(has_kind=SandboxLocation))):
+        if not location.auto_provision:
+            continue
         location_ctx = ctx.derive(cursor_id=location.uid)
-        contributions = (
-            _static_scheduled_event_contributions(location) if location.auto_provision else []
-        )
-        # Ready may have rewritten declarations or opted the location out
-        # after materialization bound them.
-        _prune_scheduled_bindings(
-            location, contributions=contributions, ctx=location_ctx, retained_only=True,
-        )
-        bound: list[Action] = []
-        for contribution in contributions:
+        for contribution in _static_scheduled_event_contributions(location):
             action = _bind_scheduled_event(location, contribution=contribution, ctx=location_ctx)
             if action is None and caller.frozen_shape:
                 raise ValueError(
                     f"Frozen story cannot bind scheduled event {contribution.event.label!r} "
                     f"at {location.get_label()!r} to {contribution.event.target!r}"
                 )
-            if action is not None:
-                bound.append(action)
-        # Kept bindings hold their startup slots; restore final declaration order.
-        current = [
-            action for action in location.edges_out(Selector(has_kind=Action))
-            if action in bound
-        ]
-        if current != bound:
-            caller.move_edges_to_end(bound)
 
 
 @on_story_materialized(wants_caller_kind=SandboxLocation, wants_exact_kind=False)
@@ -2660,10 +2637,15 @@ def establish_materialized_sandbox_events(
     *,
     caller: SandboxLocation,
     ctx: VmPhaseCtx,
+    init_mode: InitMode | None = None,
     **_kw,
 ) -> None:
-    """Bind the new receiver's static offers without realizing its event targets."""
-    if not caller.auto_provision:
+    """Bind a runtime receiver's static offers without realizing its event targets.
+
+    Startup nodes (``init_mode`` set) are bound once by the ready pass instead,
+    after world setup has settled their declarations.
+    """
+    if init_mode is not None or not caller.auto_provision:
         return
     for contribution in _static_scheduled_event_contributions(caller):
         _bind_scheduled_event(caller, contribution=contribution, ctx=ctx)

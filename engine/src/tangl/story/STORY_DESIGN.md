@@ -235,8 +235,9 @@ ownership is a separate slice.
 ``StoryMaterializer.story_post_materialize`` invokes
 ``story.dispatch.on_story_materialized`` after a newly attached traversable
 node has provenance and story topology, both for nodes realized at startup
-(before ``story_ready``) and for nodes realized later at runtime (where no ready
-follows). The caller is that node; its derived
+(before ``story_ready``, with ``init_mode`` set) and for nodes realized later at
+runtime (``init_mode`` is ``None``; no ready follows). A handler whose work
+belongs to the settled graph can leave startup nodes to its ready handler. The caller is that node; its derived
 ``PhaseCtx`` preserves the materialization context and points at the new node.
 Handlers run through the existing authority chain, return ``None``, and may
 establish ordinary domain bindings. This is not an arrival, journal, or a new

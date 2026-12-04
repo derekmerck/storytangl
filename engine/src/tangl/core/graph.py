@@ -567,14 +567,6 @@ class Graph(Registry[GraphItem]):
         """Return outgoing edges from one node without scanning unrelated members."""
         return self._find_endpoint_edges(node.uid, self._edges_by_predecessor, selector)
 
-    def move_edges_to_end(self, edges: Iterable[Edge]) -> None:
-        """Move member edges after all others, in the given order, keeping their uids."""
-        for edge in edges:
-            if self.members.get(edge.uid) is not edge:
-                raise ValueError(f"Edge {edge.uid} is not a member of this graph")
-            self.members[edge.uid] = self.members.pop(edge.uid)
-            self._edge_orders[edge.uid] = next(self._next_edge_order)
-
     def find_edges_to(
         self,
         node: Node,

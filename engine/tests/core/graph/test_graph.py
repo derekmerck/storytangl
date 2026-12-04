@@ -419,16 +419,3 @@ class TestGraphValueHashContracts:
 
         restored = Graph.structure(graph.unstructure())
         assert restored.value_hash() == graph.value_hash()
-
-
-def test_move_edges_to_end_reorders_endpoint_queries_and_survives_restore() -> None:
-    graph = Graph()
-    a, b = graph.add_node(label="a"), graph.add_node(label="b")
-    first, second, third = (graph.add_edge(a, b, label=label) for label in ("1", "2", "3"))
-    graph.move_edges_to_end([second, first])
-    assert [edge.label for edge in a.edges_out()] == ["3", "2", "1"]
-    restored = Graph.structure(graph.unstructure())
-    restored_a = restored.find_one(Selector(label="a"))
-    assert [edge.label for edge in restored_a.edges_out()] == ["3", "2", "1"]
-    with pytest.raises(ValueError):
-        graph.move_edges_to_end([Edge(predecessor_id=a.uid, successor_id=b.uid)])

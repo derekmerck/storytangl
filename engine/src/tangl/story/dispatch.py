@@ -33,11 +33,20 @@ def on_story_materialized(func=None, **kwargs):
     return story_dispatch.register(func=func, task="story_materialized", **kwargs)
 
 
-def do_story_materialized(caller: TraversableNode, *, ctx: VmPhaseCtx) -> None:
-    """Finish domain bindings through the graph's existing authority chain."""
+def do_story_materialized(
+    caller: TraversableNode,
+    *,
+    ctx: VmPhaseCtx,
+    init_mode: InitMode | None = None,
+) -> None:
+    """Finish one node's domain bindings through the graph's authority chain.
+
+    ``init_mode`` is set for nodes realized during story startup, which
+    ``story_ready`` follows; it is ``None`` for nodes realized at runtime.
+    """
     receipts = story_dispatch.execute_all(
         task="story_materialized",
-        call_kwargs={"caller": caller},
+        call_kwargs={"caller": caller, "init_mode": init_mode},
         ctx=ctx,
         selector=Selector(caller_kind=type(caller)),
     )

@@ -459,31 +459,6 @@ def test_ready_setup_can_opt_a_location_out_after_startup_binding(frozen: bool) 
     assert not _offers(graph.get(graph.initial_cursor_id))
 
 
-@pytest.mark.parametrize("frozen", [False, True])
-def test_ready_rewrites_keep_declaration_order_and_unchanged_offer_ids(frozen: bool) -> None:
-    script = _script(f"ready_order_{frozen}")
-    script["scenes"]["hub"]["blocks"]["start"]["scheduled_events"].append(
-        {"label": "last", "target": "hub.target", "text": "Last"},
-    )
-    world = World.from_script_data(script_data=script)
-    startup_ids = {}
-
-    @world.dispatch.register(task="story_ready", wants_caller_kind=StoryGraph)
-    def insert_middle(*, caller: StoryGraph, **kwargs) -> None:
-        start = caller.find_one(Selector(has_kind=SandboxLocation, label="start"))
-        startup_ids.update({text: action.uid for text, action in _offers(start).items()})
-        start.scheduled_events.insert(
-            1, ScheduledEvent(label="middle", target="hub.target", text="Middle"),
-        )
-
-    graph = world.create_story("run", freeze_shape=frozen).graph
-    offers = _offers(graph.get(graph.initial_cursor_id))
-    assert list(offers) == ["Later", "Now", "Middle", "Last"]
-    assert {text: offers[text].uid for text in startup_ids} == startup_ids
-    restored = Ledger.structure(Ledger.from_graph(graph).unstructure()).graph
-    assert list(_offers(restored.get(graph.initial_cursor_id))) == list(offers)
-
-
 def test_ready_handlers_cannot_return_narrative_output() -> None:
     world = World.from_script_data(script_data=_script("ready_output"))
     world.dispatch.register(task="story_ready", func=lambda **kwargs: "Not a journal")

@@ -683,7 +683,9 @@ class World(TraversableGraphFactory):
         # Every node startup realized is finalized before the story is ready,
         # so ready sees the graph as complete as startup makes it.
         for node in list(graph.find_all(Selector(has_kind=TraversableNode))):
-            do_story_materialized(node, ctx=PhaseCtx(graph=graph, cursor_id=node.uid))
+            do_story_materialized(
+                node, ctx=PhaseCtx(graph=graph, cursor_id=node.uid), init_mode=init_mode,
+            )
         do_story_ready(
             result.graph,
             ctx=PhaseCtx(graph=result.graph, cursor_id=result.graph.initial_cursor_id),
