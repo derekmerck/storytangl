@@ -25,7 +25,7 @@ from random import Random
 from typing import Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from pydantic import Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 from tangl.core import Selector, TokenCatalog, contribute_ns
 from tangl.core.singleton import Singleton
 from tangl.mechanics.credentials import (
@@ -49,8 +49,9 @@ from tangl.mechanics.games.credentials_game import (
 )
 from tangl.mechanics.games.credentials_roster import ScenarioOffer
 from tangl.mechanics.progression.measures import Quality
-from tangl.story import Actor, Block, Player
+from tangl.story import Actor, Block, Player, StoryGraph
 from tangl.story.concepts.asset import AssetWallet, CountableAsset, HasAssets
+from tangl.story.dispatch import on_story_ready
 
 WORLD = "salon_season"
 
@@ -151,38 +152,19 @@ class Debutante(Player, HasAssets):
     def tally(self, name: str, amount: int) -> None:
         self.wallet.gain({_ledger(name): amount})
 
-    def keep(
-        self,
-        piece: str,
-        *,
-        about: str,
-        provenance: str,
-        also: str | None = None,
-        label: str | None = None,
-    ) -> CredentialComponent:
-        """Mint a Season fact as a held piece of evidence.
+    def keep(self, label: str, *, also: str | None = None) -> None:
+        """Take custody of a paper the world already provisioned.
 
         ``also`` names a second holder of the same document (the landlord's
         copy of the invoice). Membership is not exclusive, so both hold it.
+        Custody is wallet membership: node state, not graph shape.
         """
 
-        definition = _definition(piece)
-        # Identity-derived uid (the core/template.py convention): the player's
-        # copy of this paper is the same entity whenever and however it is
-        # minted, so replay from before it existed rebuilds the same token.
-        token = CredentialComponent(
-            uid=uuid5(self.uid, label or piece),
-            label=label or piece,
-            token_from=definition.label,
-            subject_id=subject_id(about),
-            tags={f"provenance:{provenance}"},
-        )
-        self.graph.add(token)
-        self.add_asset(token, label=token.label)
+        paper = self.graph.find_one(Selector(has_kind=CredentialComponent, label=label))
+        self.add_asset(paper, label=label)
         if also is not None:
             holder = self.graph.find_one(Selector(label=also, has_kind=Holder))
-            holder.add_asset(token, label=token.label)
-        return token
+            holder.add_asset(paper, label=label)
 
     def pay(self, name: str, amount: int) -> None:
         self.wallet.spend({_ledger(name): amount})
@@ -206,6 +188,33 @@ class Debutante(Player, HasAssets):
 
 class Holder(HasAssets, Actor):
     """A non-protagonist who can hold evidence (the landlord, Victoire)."""
+
+
+class PaperSpec(BaseModel):
+    """An authored paper: whom it is about, and the Season event it records."""
+
+    about: str
+    provenance: str
+    definition: str | None = None  # catalog id when the label is not one
+    forged: bool = False
+
+
+def _provision_paper(label: str, spec: PaperSpec, *, graph: StoryGraph) -> None:
+    """Mint one unheld paper at setup. Effects later move custody only."""
+
+    paper = CredentialComponent(
+        label=label,
+        token_from=_definition(spec.definition or label).label,
+        subject_id=subject_id(spec.about),
+        tags={f"provenance:{spec.provenance}", *(["forged"] if spec.forged else [])},
+    )
+    graph.add(paper)
+
+
+class PaperBlock(Block):
+    """A Season beat that produces papers someone may come to hold."""
+
+    papers: dict[str, PaperSpec] = Field(default_factory=dict)
 
 
 # --- 3. The committee ------------------------------------------------------------
@@ -236,6 +245,7 @@ class CaseBlock(Block):
     estate: str
     reading: str = "late_1793"
     charges: list[ContrabandItem] = Field(default_factory=list)
+    forgeable: dict[str, PaperSpec] = Field(default_factory=dict)
     catch_chance: float = 0.35
 
     packet: CredentialPacketManager = Field(
@@ -278,8 +288,11 @@ class CaseBlock(Block):
 
         modes = []
         for charge in self.charges:
+            holders = list(self.graph.find_all(Selector(has_kind=HasAssets)))
             documented = any(
                 piece.indication == charge.indication
+                and "forged" not in piece.tags
+                and any(holder.has_asset(piece) for holder in holders)
                 for piece in self.graph.find_all(Selector(has_kind=CredentialComponent))
                 if piece.subject_id == subject_id(self.accused)
             )
@@ -308,24 +321,13 @@ class CaseBlock(Block):
         )
 
     def open(self) -> None:
+        """Read the truth from Season state on arrival (node state only)."""
+
         if self.truth is not None:
             return
         offer = self.offer()
         materialize(offer, self.rules, catalog=self.catalog)  # the builder's consistency check
         self.truth = offer.target_disposition
-        self.packet.region = self.estate
-        self.packet.purpose = "liberty"
-        self.packet.bearer_id = subject_id(self.accused)
-        self.packet.possessions = list(self.charges)
-        self.packet.bind_owner(self)
-        certificat = CredentialComponent(
-            uid=uuid5(self.uid, "certificat"),
-            label=f"{self.accused}:certificat",
-            token_from=_definition("certificat_liberty").label,
-            subject_id=subject_id(self.accused),
-        )
-        self.graph.add(certificat)
-        self.packet.assign(CREDENTIAL_ID_SLOT, certificat)
 
     # -- assembly moves ---------------------------------------------------
 
@@ -366,15 +368,15 @@ class CaseBlock(Block):
         self.packet.unassign(CREDENTIAL_PACKET_SLOT, piece)
 
     def forge(self, piece: str) -> None:
-        """Commission a forgery from Victoire. It looks valid; its maker is the fact."""
+        """Commission Victoire's forgery: pay, and take the paper she provisioned.
+
+        It looks valid; its maker is the fact.
+        """
 
         if self.verdict is not None:
             raise ValueError("The committee has ruled; the record is closed")
         self.player.pay("livres", FORGERY_FEE)
-        forged = self.player.keep(
-            piece, about=self.accused, provenance="victoire", label=f"{piece}:forged"
-        )
-        forged.tags.add("forged")
+        self.player.keep(piece)
 
     # -- commit -----------------------------------------------------------
 
@@ -418,5 +420,45 @@ class CaseBlock(Block):
         return {"case": self}
 
 
-for _cls in (Debutante, Holder, CaseBlock):
+def _provision_case(case: CaseBlock) -> None:
+    """The case's shape: packet slots, Victoire's forgery, the accused's certificat."""
+
+    packet = case.packet
+    packet.region, packet.purpose = case.estate, "liberty"
+    packet.bearer_id = subject_id(case.accused)
+    packet.possessions = list(case.charges)
+    packet.bind_owner(case)
+    for slot in (CREDENTIAL_ID_SLOT, CREDENTIAL_PACKET_SLOT):
+        packet.prepare_slot(slot)
+    for label, spec in case.forgeable.items():
+        _provision_paper(label, spec, graph=case.graph)
+    certificat = f"{case.accused}:certificat"
+    spec = PaperSpec(about=case.accused, provenance="section", definition="certificat_liberty")
+    _provision_paper(certificat, spec, graph=case.graph)
+    packet.assign(
+        CREDENTIAL_ID_SLOT,
+        case.graph.find_one(Selector(has_kind=CredentialComponent, label=certificat)),
+    )
+
+
+@on_story_ready(wants_caller_kind=StoryGraph, wants_exact_kind=False)
+def provision_salon_season(*, caller: StoryGraph, **_kw) -> None:
+    """Provision every paper, wallet and packet slot at setup.
+
+    Authored effects then change only node state: custody (wallet membership),
+    presentation (slot membership), verdicts and counters. Replay from any
+    checkpoint therefore finds the same entities. EAGER init only: a lazily
+    materialized block would need the same work in ``on_story_materialized``.
+    """
+
+    for holder in list(caller.find_all(Selector(has_kind=HasAssets))):
+        holder.prepare_discrete_wallet()
+    for block in list(caller.find_all(Selector(has_kind=PaperBlock))):
+        for label, spec in block.papers.items():
+            _provision_paper(label, spec, graph=caller)
+    for case in list(caller.find_all(Selector(has_kind=CaseBlock))):
+        _provision_case(case)
+
+
+for _cls in (Debutante, Holder, PaperBlock, CaseBlock):
     _cls.model_rebuild(_types_namespace={"UUID": UUID})

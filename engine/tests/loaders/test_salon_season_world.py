@@ -236,12 +236,16 @@ COMMISSION = ["Commission Victoire to forge an account book that names someone e
 
 
 def test_forgery_roll_replays_from_before_the_forgery_exists(game):
-    """Commission -> verdict from a pre-commission checkpoint, catch roll left to the seed."""
+    """Commission -> verdict from a pre-commission checkpoint, catch roll left to the seed.
+
+    The forgery is provisioned at setup; commissioning only moves custody, so every
+    replay meets the same entity and the same seeded roll.
+    """
     g = game().play(*PRINCE)  # checkpoint: Madeleine's case open, no forgery yet
     outcomes = []
     for _ in range(2):
         ledger = g.restored()
-        assert ledger.graph.find_one(Selector(label="account_royalist_clientele:forged")) is None
+        assert not _player(ledger).has_asset("account_royalist_clientele:forged")
         _choose(ledger, *COMMISSION)
         case = _case(ledger, "madeleine")
         assert case.force_catch is None

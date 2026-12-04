@@ -41,6 +41,9 @@ scenes:
             effects: ["player.tally('livres', 40)"]
 
       fitting:
+        kind: "salon_season.domain.PaperBlock"
+        papers:
+          account_royalist_clientele: {about: madeleine, provenance: fitting}
         content: |
           Madeleine pins silk around you and talks faster than she sews. She
           will extend credit for a gown, she says, because your patron's name
@@ -51,14 +54,14 @@ scenes:
             successor: fitting_done
             effects:
               - "player.favor('crown', 2)"
-              - "player.keep('account_royalist_clientele', about='madeleine', provenance='fitting', also='landlord')"
+              - "player.keep('account_royalist_clientele', also='landlord')"
               - "player.flags.add('royalist_gown')"
           - text: "Order the striped patriote gown, on credit"
             successor: fitting_done
             effects:
               - "player.favor('revolution', 1)"
               - "player.favor('bourgeoisie', 1)"
-              - "player.keep('account_royalist_clientele', about='madeleine', provenance='fitting', also='landlord')"
+              - "player.keep('account_royalist_clientele', also='landlord')"
           - text: "Pay cash for a plain gown (20 livres)"
             successor: fitting_done
             effects: ["player.pay('livres', 20)", "player.favor('bourgeoisie', 1)"]
@@ -73,6 +76,9 @@ scenes:
             successor: salon_one
 
       salon_one:
+        kind: "salon_season.domain.PaperBlock"
+        papers:
+          letter_emigre_remittances: {about: helene, provenance: salon_one}
         content: |
           At Mme d'Arcy's, Hélène de Brissac asks the room who your people
           are, and waits, smiling, until someone laughs. Later, in the
@@ -82,7 +88,7 @@ scenes:
           - text: "Pocket the letter"
             successor: salon_two
             effects:
-              - "player.keep('letter_emigre_remittances', about='helene', provenance='salon_one')"
+              - "player.keep('letter_emigre_remittances')"
               - "player.flags.add('kept_helenes_letter')"
           - text: "Return it to her, and say nothing"
             successor: salon_two
@@ -154,6 +160,9 @@ scenes:
         kind: "salon_season.domain.CaseBlock"
         accused: madeleine
         estate: third_estate
+        forgeable:
+          "account_royalist_clientele:forged":
+            {about: madeleine, provenance: victoire, definition: account_royalist_clientele, forged: true}
         charges:
           - {indication: royalist_clientele, concealed: false}
         effects: ["case.open()"]
@@ -180,7 +189,7 @@ scenes:
               - "player.proxy != 'lucien'"
               - "player.ledger('livres') >= 20"
               - "not player.has_asset('account_royalist_clientele:forged')"
-            effects: ["case.forge('account_royalist_clientele')"]
+            effects: ["case.forge('account_royalist_clientele:forged')"]
           - text: "Present the forged account book"
             successor: madeleine
             conditions: ["case.can_present('account_royalist_clientele:forged')"]

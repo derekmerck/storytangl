@@ -155,6 +155,16 @@ one action with a `piece_ids` payload.
 
 ## Other friction met on the way
 
+- **Effects set state; provisioning makes shape (Derek, Dec 4).** Every paper
+  (invoice, letter, Victoire's forgery, each certificat), holder wallet and
+  packet slot is provisioned once at setup by an `on_story_ready` handler.
+  Authored effects only move custody (wallet membership), presentation (slot
+  membership), verdicts and counters. Replay from any checkpoint therefore
+  meets the same entities, and no effect needs the uid allocator. A paper that
+  nobody holds was never written down: truth reads custody, not existence.
+  This is EAGER-only for now: `on_story_materialized` fires only for runtime
+  materialization, so a LAZY world would register the same work there too.
+
 - **Holding two copies of one document.** `HasDiscreteAssets` keys holdings by
   `get_label()`, which for credential tokens is the definition (`token_from`).
   Without an alias, a holder can't hold a genuine invoice and a forged one. The
