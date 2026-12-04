@@ -109,8 +109,9 @@ The portrait is fixed in this probe; live generation and automatic format
 selection remain future work.
 
 The experiment asks how little presentation machinery a particular narrative
-slice needs. Story execution still lives on the server, and automated Lua/REST
-conformance is pending. See the [TanglBit setup and evidence](apps/tanglbit/README.md)
+slice needs. Story execution still lives on the server. CI runs the shipping
+Lua client against the real REST app for one conversation; drawing, sound and
+network timing are still checked by hand. See the [TanglBit setup and evidence](apps/tanglbit/README.md)
 and [constrained-client research note](docs/src/notes/research/tanglbit_constrained_client.md).
 
 ### A teaching collection, not a feature checklist
