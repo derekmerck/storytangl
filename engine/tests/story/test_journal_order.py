@@ -7,8 +7,8 @@ order (EARLY → NORMAL → LATE), producing:
     MediaFragment    (render_block_media,   Priority.NORMAL)
     ChoiceFragment   (render_block_choices, Priority.LATE)
 
-Tests run both via the compatibility facade (``render_block``) and through the
-real dispatch pipeline (``do_journal``), so we catch any priority-table drift.
+Tests run through the real dispatch pipeline (``do_journal``), so we catch any
+priority-table drift.
 
 See Also
 --------
@@ -24,7 +24,6 @@ import pytest
 from tangl.story.episode import Action, Block
 from tangl.story.fragments import ChoiceFragment, ContentFragment, MediaFragment
 from tangl.story.story_graph import StoryGraph
-from tangl.story.system_handlers import render_block
 from tangl.vm.dispatch import do_journal
 from tangl.vm.runtime.frame import PhaseCtx
 
@@ -59,53 +58,32 @@ def _ctx(graph: StoryGraph, cursor: Block, ns: dict | None = None) -> PhaseCtx:
 
 
 # ---------------------------------------------------------------------------
-# render_block compatibility facade ordering
+# do_journal dispatch pipeline ordering
 # ---------------------------------------------------------------------------
 
-class TestRenderBlockFacadeOrder:
-    """Direct-call facade preserves content → media → choice ordering."""
+class TestDoJournalDispatchOrder:
+    """Story handlers registered in story_dispatch maintain order under dispatch."""
 
-    def test_content_before_media_before_choice(self) -> None:
+    def test_do_journal_preserves_content_media_choice_order(self) -> None:
         graph, start, _end = _two_block_graph(media=[{"kind": "image", "src": "a.svg"}])
-        ctx = _ctx(graph, start, {"name": "World"})
+        ctx = _ctx(graph, start, {"name": "Joe"})
 
-        fragments = render_block(caller=start, ctx=ctx)
+        fragments = do_journal(start, ctx=ctx)
 
-        assert fragments is not None
         types = [type(f).__name__ for f in fragments]
         assert types == ["ContentFragment", "MediaFragment", "ChoiceFragment"]
-
-    def test_content_fragment_is_first_even_without_media(self) -> None:
-        graph, start, _end = _two_block_graph(media=[])
-        ctx = _ctx(graph, start, {"name": "World"})
-
-        fragments = render_block(caller=start, ctx=ctx)
-
-        assert fragments is not None
-        assert isinstance(fragments[0], ContentFragment)
-        assert isinstance(fragments[-1], ChoiceFragment)
-
-    def test_no_media_fragment_when_media_is_empty(self) -> None:
-        graph, start, _end = _two_block_graph(media=[])
-        ctx = _ctx(graph, start)
-
-        fragments = render_block(caller=start, ctx=ctx)
-
-        assert fragments is not None
-        assert not any(isinstance(f, MediaFragment) for f in fragments)
 
     def test_multiple_media_items_all_precede_choices(self) -> None:
         media = [{"kind": "image", "src": "a.svg"}, {"kind": "image", "src": "b.svg"}]
         graph, start, _end = _two_block_graph(media=media)
         ctx = _ctx(graph, start)
 
-        fragments = render_block(caller=start, ctx=ctx)
+        fragments = do_journal(start, ctx=ctx)
 
-        assert fragments is not None
         media_indices = [i for i, f in enumerate(fragments) if isinstance(f, MediaFragment)]
         choice_indices = [i for i, f in enumerate(fragments) if isinstance(f, ChoiceFragment)]
-        assert media_indices  # at least one media fragment
-        assert choice_indices  # at least one choice fragment
+        assert len(media_indices) == 2
+        assert choice_indices
         assert max(media_indices) < min(choice_indices)
 
     def test_multiple_choices_follow_all_content_and_media(self) -> None:
@@ -120,42 +98,10 @@ class TestRenderBlockFacadeOrder:
         graph.add(Action(predecessor_id=start.uid, successor_id=b.uid, text="Right"))
         ctx = _ctx(graph, start)
 
-        fragments = render_block(caller=start, ctx=ctx)
-
-        assert fragments is not None
-        first_choice = next(i for i, f in enumerate(fragments) if isinstance(f, ChoiceFragment))
-        last_non_choice = max(
-            i for i, f in enumerate(fragments) if not isinstance(f, ChoiceFragment)
-        )
-        assert last_non_choice < first_choice
-
-    def test_no_fragments_emitted_for_non_block_caller(self) -> None:
-        from tangl.story.episode import Scene
-        from types import SimpleNamespace
-
-        scene = Scene(label="scene")
-        ctx = SimpleNamespace(get_ns=lambda _: {})
-        result = render_block(caller=scene, ctx=ctx)
-        assert result is None
-
-
-# ---------------------------------------------------------------------------
-# do_journal dispatch pipeline ordering
-# ---------------------------------------------------------------------------
-
-class TestDoJournalDispatchOrder:
-    """Story handlers registered in story_dispatch maintain order under dispatch."""
-
-    def test_do_journal_preserves_content_media_choice_order(self) -> None:
-        graph, start, _end = _two_block_graph(media=[{"kind": "image", "src": "a.svg"}])
-        ctx = _ctx(graph, start, {"name": "Joe"})
-
         fragments = do_journal(start, ctx=ctx)
 
-        assert isinstance(fragments, list)
         types = [type(f).__name__ for f in fragments]
-        assert types.index("ContentFragment") < types.index("MediaFragment")
-        assert types.index("MediaFragment") < types.index("ChoiceFragment")
+        assert types == ["ContentFragment", "MediaFragment", "ChoiceFragment", "ChoiceFragment"]
 
     def test_do_journal_content_text_is_rendered(self) -> None:
         graph, start, _end = _two_block_graph()

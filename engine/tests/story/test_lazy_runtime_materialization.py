@@ -14,8 +14,7 @@ from tangl.media.media_resource.resource_manager import ResourceManager
 from tangl.story import InitMode, World
 from tangl.story.concepts import Role, Setting
 from tangl.story.episode import Action, Block, Scene
-from tangl.story.fragments import ChoiceFragment, ContentFragment
-from tangl.story.system_handlers import render_block
+from tangl.story.system_handlers import render_block_choices
 from tangl.vm import Ledger
 from tangl.vm.provision import MaterializeRole
 from tangl.vm.runtime.frame import PhaseCtx
@@ -252,11 +251,6 @@ def test_lazy_cross_container_arrival_resolves_ancestor_scope_before_journal() -
     assert role is not None
     assert role.satisfied is True
 
-    ctx = PhaseCtx(graph=ledger.graph, cursor_id=ledger.cursor.uid)
-    rendered = render_block(caller=ledger.cursor, ctx=ctx)
-    content = next(fragment for fragment in rendered if isinstance(fragment, ContentFragment))
-    assert content.content == "Hello Mina"
-
     contents = [
         fragment.content
         for fragment in ledger.get_journal()
@@ -277,8 +271,7 @@ def test_preview_blocks_missing_container_hard_dep_without_side_effects() -> Non
     before_templates = {item.uid: item.templ_hash for item in graph.values()}
     before_wired = set(graph.wired_node_ids)
 
-    fragments = render_block(caller=start, ctx=ctx)
-    choice = next(fragment for fragment in fragments if isinstance(fragment, ChoiceFragment))
+    choice = next(iter(render_block_choices(caller=start, ctx=ctx)))
 
     assert choice.available is False
     assert choice.blockers is not None

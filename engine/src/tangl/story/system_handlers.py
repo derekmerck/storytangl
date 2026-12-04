@@ -32,7 +32,6 @@ from tangl.vm import (
     ResolutionPhase,
     TraversableNode,
     ViabilityResult,
-    do_compose_journal,
     in_subroutine,
     on_provision,
 )
@@ -405,21 +404,6 @@ def _dependency_blocker(dep: Dependency) -> Blocker:
     )
 
 
-def _merge_fragment_batches(*batches: Any) -> list[Record]:
-    merged: list[Record] = []
-    for batch in batches:
-        if batch is None:
-            continue
-        if isinstance(batch, Record):
-            merged.append(batch)
-            continue
-        if isinstance(batch, list):
-            merged.extend(batch)
-            continue
-        merged.extend(list(batch))
-    return merged
-
-
 def _media_type_for_item(item: dict[str, Any]) -> MediaDataType:
     explicit = item.get("content_type") or item.get("media_type") or item.get("kind")
     if explicit is not None:
@@ -484,24 +468,6 @@ def _unresolved_media_placeholder(
         text=payload.get("text"),
         scope=scope,
     )
-
-
-def _maybe_compose_fragments(*, caller: Block, ctx, fragments: list[Record]) -> list[Record]:
-    """Run optional post-merge journal composition when ctx supports dispatch."""
-    if not fragments:
-        return fragments
-
-    has_authorities = callable(getattr(ctx, "get_authorities", None))
-    has_inline = callable(getattr(ctx, "get_inline_behaviors", None))
-    if not has_authorities or not has_inline:
-        return fragments
-
-    composed = do_compose_journal(caller, ctx=ctx, fragments=list(fragments))
-    if composed is None:
-        return fragments
-    if isinstance(composed, Record):
-        return [composed]
-    return list(composed)
 
 
 def _json_media_payload(value: Any) -> Any:
@@ -848,28 +814,6 @@ def render_block_choices(*, caller, ctx, **_kw):
             )
         )
 
-    return fragments or None
-
-
-def render_block(*, caller, ctx, **_kw):
-    """Compatibility facade for block journal rendering.
-
-    This wrapper preserves direct-call behavior while journal rendering is split
-    into composable handlers (`render_block_content`, `render_block_media`,
-    `render_block_choices`) registered through dispatch, then optionally passed
-    through the post-merge ``compose_journal`` seam when the context supports
-    dispatch authorities.
-    """
-    if not isinstance(caller, Block):
-        return None
-
-    fragments = _merge_fragment_batches(
-        render_selected_action_journal(caller=caller, ctx=ctx),
-        render_block_content(caller=caller, ctx=ctx),
-        render_block_media(caller=caller, ctx=ctx),
-        render_block_choices(caller=caller, ctx=ctx),
-    )
-    fragments = _maybe_compose_fragments(caller=caller, ctx=ctx, fragments=fragments)
     return fragments or None
 
 

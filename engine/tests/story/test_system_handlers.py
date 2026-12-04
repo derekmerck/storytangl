@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tangl.core import BehaviorRegistry, DispatchLayer, Graph, TemplateRegistry
+from tangl.core import BehaviorRegistry, DispatchLayer, Graph, Record, TemplateRegistry
 from tangl.core.runtime_op import Effect, Predicate
 from tangl.prose import MuBlock
 from tangl.prose.dialog import DialogMuBlock
@@ -33,7 +33,6 @@ from tangl.story.episode import Action, Block
 from tangl.story.fragments import ChoiceFragment, ContentFragment, MediaFragment
 from tangl.story.system_handlers import (
     _media_type_for_item,
-    render_block,
     render_block_choices,
     render_block_content,
     render_block_media,
@@ -52,14 +51,19 @@ def reset_wearable_types():
     WorldWearableType.clear_instances()
 
 
-def _ctx_with_ns(ns: dict[str, object] | None = None) -> PhaseCtx:
+def _ctx_with_ns(ns: dict[str, object] | None = None, *, graph: Graph | None = None) -> PhaseCtx:
     authority = BehaviorRegistry()
 
     @authority.register(task="gather_ns")
     def gather(**_kw):
         return dict(ns or {})
 
-    return PhaseCtx(graph=Graph(), cursor_id=None, local_authorities=[authority])
+    return PhaseCtx(graph=graph or Graph(), cursor_id=None, local_authorities=[authority])
+
+
+def _journal(block: Block, ctx: PhaseCtx) -> list:
+    fragments = do_journal(block, ctx=ctx)
+    return [fragments] if isinstance(fragments, Record) else list(fragments or [])
 
 
 @pytest.mark.parametrize("adopted", [False, True])
@@ -238,16 +242,15 @@ def test_media_item_type_uses_extension_inference_only_without_explicit_type() -
         _media_type_for_item({"kind": "png"})
 
 
-def test_render_block_emits_content_media_and_choice_fragments() -> None:
-    graph = Graph()
+def test_journal_emits_content_media_and_choice_fragments() -> None:
+    graph = StoryGraph()
     start = Block(label="start", content="Hello {name}", media=[{"kind": "image", "src": "a.svg"}])
     end = Block(label="end", content="bye")
     graph.add(start)
     graph.add(end)
     graph.add(Action(predecessor_id=start.uid, successor_id=end.uid, text="Continue"))
 
-    fragments = render_block(caller=start, ctx=_ctx_with_ns({"name": "Joe"}))
-    assert fragments is not None
+    fragments = _journal(start, _ctx_with_ns({"name": "Joe"}, graph=graph))
     assert isinstance(fragments[0], ContentFragment)
     assert fragments[0].content == "Hello Joe"
     assert any(isinstance(fragment, MediaFragment) for fragment in fragments)
@@ -258,8 +261,8 @@ def test_render_block_emits_content_media_and_choice_fragments() -> None:
     assert choices[0].unavailable_reason is None
 
 
-def test_render_block_emits_selected_action_journal_text_before_block_content() -> None:
-    graph = Graph()
+def test_journal_emits_selected_action_journal_text_before_block_content() -> None:
+    graph = StoryGraph()
     start = Block(label="start")
     room = Block(label="room", content="You are back in the room.")
     graph.add(start)
@@ -271,15 +274,10 @@ def test_render_block_emits_selected_action_journal_text_before_block_content() 
         journal_text="The key turns with a click. The door unlocks.",
     )
     graph.add(action)
-    ctx = SimpleNamespace(
-        selected_edge=action,
-        get_meta=lambda: {},
-        get_ns=lambda _caller: {},
-    )
+    ctx = PhaseCtx(graph=graph, cursor_id=room.uid, incoming_edge=action)
 
-    fragments = render_block(caller=room, ctx=ctx)
+    fragments = _journal(room, ctx)
 
-    assert fragments is not None
     content = [fragment.content for fragment in fragments if isinstance(fragment, ContentFragment)]
     assert content[:2] == [
         "The key turns with a click. The door unlocks.",
@@ -323,15 +321,13 @@ def test_reentrant_action_effect_updates_room_before_journal() -> None:
     ]
 
 
-def test_render_block_choice_unavailable_reason_missing_successor() -> None:
+def test_render_block_choices_unavailable_reason_missing_successor() -> None:
     graph = Graph()
     start = Block(label="start")
     graph.add(start)
     graph.add(Action(predecessor_id=start.uid, text="Broken"))
 
-    fragments = render_block(caller=start, ctx=_ctx_with_ns())
-    assert fragments is not None
-    choice = next(fragment for fragment in fragments if isinstance(fragment, ChoiceFragment))
+    [choice] = render_block_choices(caller=start, ctx=_ctx_with_ns())
     assert choice.available is False
     assert choice.unavailable_reason == "missing_successor"
     assert choice.blockers is not None
@@ -339,7 +335,7 @@ def test_render_block_choice_unavailable_reason_missing_successor() -> None:
     assert choice.blockers[0].message == "No destination is currently available."
 
 
-def test_render_block_choice_missing_successor_uses_preview_blockers_when_dependency_exists() -> None:
+def test_render_block_choices_missing_successor_uses_preview_blockers_when_dependency_exists() -> None:
     graph = StoryGraph()
     start = Block(label="start")
     graph.add(start)
@@ -351,9 +347,7 @@ def test_render_block_choice_missing_successor_uses_preview_blockers_when_depend
     graph.factory = TemplateRegistry(label="empty")
 
     ctx = PhaseCtx(graph=graph, cursor_id=start.uid)
-    fragments = render_block(caller=start, ctx=ctx)
-    assert fragments is not None
-    choice = next(fragment for fragment in fragments if isinstance(fragment, ChoiceFragment))
+    [choice] = render_block_choices(caller=start, ctx=ctx)
     assert choice.available is False
     assert choice.unavailable_reason == "missing_successor"
     assert choice.blockers is not None
@@ -365,7 +359,7 @@ def test_render_block_choice_missing_successor_uses_preview_blockers_when_depend
     }
 
 
-def test_render_block_choice_unavailable_reason_missing_dependency() -> None:
+def test_render_block_choices_unavailable_reason_missing_dependency() -> None:
     graph = Graph()
     start = Block(label="start")
     locked = Block(label="locked", availability=[Predicate(expr="False")])
@@ -377,9 +371,7 @@ def test_render_block_choice_unavailable_reason_missing_dependency() -> None:
     requirement.resolution_meta = {"alternatives": []}
     graph.add(Dependency(predecessor_id=locked.uid, requirement=requirement))
 
-    fragments = render_block(caller=start, ctx=_ctx_with_ns())
-    assert fragments is not None
-    choice = next(fragment for fragment in fragments if isinstance(fragment, ChoiceFragment))
+    [choice] = render_block_choices(caller=start, ctx=_ctx_with_ns())
     assert choice.available is False
     assert choice.unavailable_reason == "missing_dependency"
     assert choice.blockers is not None
@@ -401,13 +393,11 @@ def test_engine_blocker_text_is_data_even_when_a_label_looks_like_a_template() -
     requirement.resolution_reason = "no_offers"
     graph.add(Dependency(predecessor_id=door.uid, requirement=requirement, label="{secret}_key"))
 
-    fragments = render_block(caller=start, ctx=_ctx_with_ns({"secret": "LEAKED"}))
-    assert fragments is not None
-    choice = next(fragment for fragment in fragments if isinstance(fragment, ChoiceFragment))
+    [choice] = render_block_choices(caller=start, ctx=_ctx_with_ns({"secret": "LEAKED"}))
     assert choice.blockers[0].message == "{secret} key is unavailable."
 
 
-def test_render_block_choice_hard_dependency_blocks_even_when_guard_is_true() -> None:
+def test_render_block_choices_hard_dependency_blocks_even_when_guard_is_true() -> None:
     graph = Graph()
     start = Block(label="start")
     reachable = Block(label="reachable")
@@ -418,14 +408,12 @@ def test_render_block_choice_hard_dependency_blocks_even_when_guard_is_true() ->
     requirement.resolution_reason = "no_offers"
     graph.add(Dependency(predecessor_id=reachable.uid, requirement=requirement))
 
-    fragments = render_block(caller=start, ctx=_ctx_with_ns())
-    assert fragments is not None
-    choice = next(fragment for fragment in fragments if isinstance(fragment, ChoiceFragment))
+    [choice] = render_block_choices(caller=start, ctx=_ctx_with_ns())
     assert choice.available is False
     assert choice.unavailable_reason == "missing_dependency"
 
 
-def test_render_block_choice_unavailable_reason_guard_failed() -> None:
+def test_render_block_choices_unavailable_reason_guard_failed() -> None:
     graph = Graph()
     start = Block(label="start")
     locked = Block(label="locked", availability=[Predicate(expr="False")])
@@ -433,14 +421,12 @@ def test_render_block_choice_unavailable_reason_guard_failed() -> None:
     graph.add(locked)
     graph.add(Action(predecessor_id=start.uid, successor_id=locked.uid, text="Try door"))
 
-    fragments = render_block(caller=start, ctx=_ctx_with_ns())
-    assert fragments is not None
-    choice = next(fragment for fragment in fragments if isinstance(fragment, ChoiceFragment))
+    [choice] = render_block_choices(caller=start, ctx=_ctx_with_ns())
     assert choice.available is False
     assert choice.unavailable_reason == "guard_failed_or_unavailable"
 
 
-def test_render_block_emits_choice_payload_accepts_and_ui_hints() -> None:
+def test_render_block_choices_emits_payload_accepts_and_ui_hints() -> None:
     graph = Graph()
     start = Block(label="start")
     end = Block(label="end")
@@ -464,9 +450,7 @@ def test_render_block_emits_choice_payload_accepts_and_ui_hints() -> None:
     )
     graph.add(action)
 
-    fragments = render_block(caller=start, ctx=_ctx_with_ns())
-    assert fragments is not None
-    choice = next(fragment for fragment in fragments if isinstance(fragment, ChoiceFragment))
+    [choice] = render_block_choices(caller=start, ctx=_ctx_with_ns())
     payload = choice.model_dump(mode="json")
 
     assert choice.edge_id == action.uid
@@ -494,33 +478,6 @@ def test_render_block_emits_choice_payload_accepts_and_ui_hints() -> None:
             {"ledger_key": "purse", "delta": -40, "unit": "silver"},
         ],
     }
-
-
-def test_render_block_compatibility_facade_merges_split_handlers() -> None:
-    graph = Graph()
-    start = Block(label="start", content="Hello {name}", media=[{"kind": "image", "src": "a.svg"}])
-    end = Block(label="end")
-    graph.add(start)
-    graph.add(end)
-    graph.add(Action(predecessor_id=start.uid, successor_id=end.uid, text="Continue"))
-
-    ctx = _ctx_with_ns({"name": "Joe"})
-    content = render_block_content(caller=start, ctx=ctx)
-    media = render_block_media(caller=start, ctx=ctx)
-    choices = render_block_choices(caller=start, ctx=ctx)
-
-    fragments = render_block(caller=start, ctx=ctx)
-    assert fragments is not None
-    expected_len = (
-        (1 if content is not None else 0)
-        + (len(media) if media else 0)
-        + (len(choices) if choices else 0)
-    )
-    assert len(fragments) == expected_len
-    assert isinstance(fragments[0], ContentFragment)
-    assert fragments[0].content == "Hello Joe"
-    assert any(isinstance(fragment, MediaFragment) for fragment in fragments)
-    assert any(isinstance(fragment, ChoiceFragment) for fragment in fragments)
 
 
 def test_dispatch_journal_allows_custom_handler_injection() -> None:
@@ -770,14 +727,13 @@ def test_parsed_and_stored_dialog_use_the_same_projection_metadata() -> None:
     assert [unit.unstructure() for unit in stored] == before
 
 
-def test_render_block_facade_uses_compose_journal_with_phase_ctx() -> None:
+def test_journal_composes_dialog_markup() -> None:
     graph, block, _guide = _presence_story(
         content="> [!spoken|] {guide_name}\n> Welcome.",
     )
     ctx = PhaseCtx(graph=graph, cursor_id=block.uid)
 
-    fragments = render_block(caller=block, ctx=ctx)
-    assert fragments is not None
+    fragments = _journal(block, ctx)
     assert isinstance(fragments[0], AttributedFragment)
     assert fragments[0].who == "Guide"
     assert fragments[0].how == "spoken"

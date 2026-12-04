@@ -83,6 +83,7 @@ def test_tanglbit_crossroads_choice_and_knowledge(
         play("A")
         assert posts == [{"edge_id": ask}]
         assert visible("Aria lowers her voice")
+        assert visible("*Aria:* The northern road to Fnord is open again")
         assert visible("Northern road: Open")
         assert not visible("A Choose")
         assert not visible("Down to choices")
