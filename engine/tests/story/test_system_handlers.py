@@ -380,6 +380,24 @@ def test_render_block_choices_unavailable_reason_missing_dependency() -> None:
     assert choice.blockers[0].model_extra == {}
 
 
+def test_a_dependency_label_is_a_blocker_ref_not_template_text() -> None:
+    # Every blocker message passes through render-text, so a label spliced into
+    # one would be read as template source. The label travels in refs instead.
+    graph = Graph()
+    start = Block(label="start")
+    door = Block(label="door")
+    graph.add(start)
+    graph.add(door)
+    graph.add(Action(predecessor_id=start.uid, successor_id=door.uid, text="Open"))
+    requirement = Requirement(has_label="key", hard_requirement=True)
+    requirement.resolution_reason = "no_offers"
+    graph.add(Dependency(predecessor_id=door.uid, requirement=requirement, label="{secret}_key"))
+
+    [choice] = render_block_choices(caller=start, ctx=_ctx_with_ns({"secret": "LEAKED"}))
+    assert choice.blockers[0].message == "No matching option is currently available."
+    assert choice.blockers[0].refs == ["{secret}_key"]
+
+
 def test_render_block_choices_hard_dependency_blocks_even_when_guard_is_true() -> None:
     graph = Graph()
     start = Block(label="start")

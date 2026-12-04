@@ -14,7 +14,7 @@ resolver mechanisms in :mod:`tangl.vm`.
 from __future__ import annotations
 
 import logging
-from typing import Any, Iterable, cast
+from typing import Any, Iterable, NamedTuple, cast
 
 from tangl.core import Node, Priority, Record, Selector
 from tangl.ir.story_ir.choice_disclosure import UnavailableChoiceDisclosure
@@ -80,7 +80,7 @@ def find_edges_by_command(*, caller: Block, ctx, query, **_kw):
     key = _command_key(query["command"])
     return [
         edge
-        for edge, _reason in _disclosed_choices(caller, ctx=ctx)
+        for edge, _assessment in _disclosed_choices(caller, ctx=ctx)
         if key in {
             _command_key(edge.text or ""),
             _command_key(edge.get_label()),
@@ -294,57 +294,78 @@ def _blocker_message(code: str) -> str:
     return messages.get(code, f"{code.replace('_', ' ').capitalize()}.")
 
 
+def _engine_blocker(code: str) -> Blocker:
+    return Blocker(code=code, message=_blocker_message(code))
+
+
 def _preview_blockers(preview: ViabilityResult) -> list[Blocker]:
-    blockers: list[Blocker] = []
-    for blocker in preview.blockers:
-        blockers.append(
-            Blocker(
-                code=blocker.reason,
-                message=_blocker_message(blocker.reason),
-            )
-        )
-    return blockers
+    return [_engine_blocker(blocker.reason) for blocker in preview.blockers]
 
 
-def _choice_unavailable_reason(*, edge: Action, ctx, available: bool | None = None) -> str | None:
-    """Return a coarse reason for unavailable choices.
+class ChoiceAssessment(NamedTuple):
+    """One judgment of a choice: a coarse reason and the blockers explaining it.
 
-    ``available`` is the edge's availability when the caller has already asked.
-    A guard may count or draw randomness, so it is asked once, not again here.
+    ``reason`` is None when the choice is selectable now; otherwise it is the
+    coarse code a client may branch on, and ``blockers`` say why in detail.
     """
+
+    reason: str | None = None
+    blockers: tuple[Blocker, ...] = ()
+
+
+def assess_choice(*, edge: Action, ctx, available: bool | None = None) -> ChoiceAssessment:
+    """Judge one choice once, for both disclosure and its explanation.
+
+    A guard may count or draw randomness, so asking it again to explain a
+    refusal could explain a different answer. ``available`` is the edge's
+    availability when the caller has already asked. An assessment belongs to
+    one menu draw; a submission is judged afresh.
+
+    Structural failures are engine-owned and come first: a world cannot speak
+    for a missing successor or an unresolved dependency. A guard refusal is
+    explained by the Action's authored blockers, as written; the menu realizes
+    their wording.
+    """
+
+    def refused() -> ChoiceAssessment:
+        # An authored blocker names the refusal in the world's own vocabulary,
+        # so its code is the reason; the generic code is the floor for a guard
+        # that says nothing about itself.
+        authored = _authored_blocker(edge)
+        if authored is None:
+            return ChoiceAssessment(
+                "guard_failed_or_unavailable", (_engine_blocker("guard_failed_or_unavailable"),)
+            )
+        return ChoiceAssessment(authored.code, tuple(edge.blockers or ()))
+
     if edge.successor is None:
         preview = _preview_destination_viability(edge=edge, ctx=ctx)
         if preview is not None and preview.viable:
-            if not edge.source_available(ctx=ctx):
-                authored = _authored_blocker(edge)
-                return authored.code if authored is not None else "guard_failed_or_unavailable"
-            return None
-        return "missing_successor"
+            return ChoiceAssessment() if edge.source_available(ctx=ctx) else refused()
+        blockers = _preview_blockers(preview) if preview is not None else []
+        return ChoiceAssessment(
+            "missing_successor", tuple(blockers or [_engine_blocker("missing_successor")])
+        )
 
     if isinstance(edge.successor, TraversableNode) and edge.successor.is_container:
         preview = Resolver.from_ctx(ctx).preview_frontier_node(edge.successor, _ctx=ctx)
         if not preview.viable:
-            return "missing_dependency"
+            blockers = _preview_blockers(preview) or [_engine_blocker("container_entry_unavailable")]
+            return ChoiceAssessment("missing_dependency", tuple(blockers))
 
     # Hard unresolved dependencies block choice availability regardless of guard predicates.
-    if _hard_unresolved_dependencies(edge=edge):
-        return "missing_dependency"
+    deps = _hard_unresolved_dependencies(edge=edge)
+    if deps:
+        return ChoiceAssessment("missing_dependency", tuple(_dependency_blocker(dep) for dep in deps))
 
     if not (edge.available(ctx=ctx) if available is None else available):
-        # An authored blocker names this refusal in the world's own vocabulary
-        # and carries a code alongside its message; reporting the generic code
-        # beside a specific message would say two different things about one
-        # refusal. The coarse code stays the floor for a guard that says
-        # nothing about itself.
-        authored = _authored_blocker(edge)
-        return authored.code if authored is not None else "guard_failed_or_unavailable"
-
-    return None
+        return refused()
+    return ChoiceAssessment()
 
 
 def is_action_selectable(*, edge: Action, ctx) -> bool:
     """Whether a Story action can be selected at the current cursor."""
-    return _choice_unavailable_reason(edge=edge, ctx=ctx) is None
+    return assess_choice(edge=edge, ctx=ctx).reason is None
 
 
 def _authored_blocker(edge: Action) -> Blocker | None:
@@ -366,92 +387,13 @@ def _authored_blocker(edge: Action) -> Blocker | None:
 
 
 def _dependency_blocker(dep: Dependency) -> Blocker:
-    """Project one dependency failure into a player-facing blocker."""
-    requirement = dep.requirement
-    code = requirement.resolution_reason or "missing_dependency"
-    message = (
-        f"{dep.label.replace('_', ' ')} is unavailable."
-        if dep.label
-        else _blocker_message(code)
-    )
-    return Blocker(
-        code=code,
-        message=message,
-    )
+    """Project one dependency failure into a player-facing blocker.
 
-
-def _choice_blockers(*, edge: Action, ctx) -> list[Blocker]:
-    """Return structured blocker diagnostics for an unavailable choice edge.
-
-    Structural failures are engine-owned and come first, in the same order
-    `_choice_unavailable_reason` checks them. Authored blockers describe a
-    guard, and a world cannot speak for a missing successor or an unresolved
-    dependency -- returning them ahead of the structure let a choice report
-    `missing_dependency` while showing the author's explanation of something
-    else entirely.
+    The label names what is missing; it rides in ``refs`` as data rather than
+    being spliced into the message, which is template text.
     """
-
-    if edge.successor is None:
-        preview = _preview_destination_viability(edge=edge, ctx=ctx)
-        if preview is not None:
-            if preview.viable:
-                if not edge.source_available(ctx=ctx):
-                    return [
-                        blocker.model_copy(
-                            update={
-                                "message": _render_text(blocker.message, source=edge.predecessor, ctx=ctx)
-                            }
-                        )
-                        for blocker in edge.blockers or ()
-                    ] or [
-                        Blocker(
-                            code="guard_failed_or_unavailable",
-                            message=_blocker_message("guard_failed_or_unavailable"),
-                        )
-                    ]
-                return []
-            preview_blockers = _preview_blockers(preview)
-            if preview_blockers:
-                return preview_blockers
-        return [
-            Blocker(
-                code="missing_successor",
-                message=_blocker_message("missing_successor"),
-            )
-        ]
-
-    if isinstance(edge.successor, TraversableNode) and edge.successor.is_container:
-        preview = Resolver.from_ctx(ctx).preview_frontier_node(edge.successor, _ctx=ctx)
-        if not preview.viable:
-            return _preview_blockers(preview) or [
-                Blocker(
-                    code="container_entry_unavailable",
-                    message=_blocker_message("container_entry_unavailable"),
-                )
-            ]
-
-    blockers = [_dependency_blocker(dep) for dep in _hard_unresolved_dependencies(edge=edge)]
-    if blockers:
-        return blockers
-
-    if not edge.available(ctx=ctx):
-        if edge.blockers:
-            return [
-                blocker.model_copy(
-                    update={
-                        "message": _render_text(blocker.message, source=edge.predecessor, ctx=ctx)
-                    }
-                )
-                for blocker in edge.blockers
-            ]
-        return [
-            Blocker(
-                code="guard_failed_or_unavailable",
-                message=_blocker_message("guard_failed_or_unavailable"),
-            )
-        ]
-
-    return []
+    code = dep.requirement.resolution_reason or "missing_dependency"
+    return Blocker(code=code, message=_blocker_message(code), refs=[dep.label] if dep.label else [])
 
 
 def _media_type_for_item(item: dict[str, Any]) -> MediaDataType:
@@ -800,36 +742,36 @@ def render_choice_text(edge: Action, *, ctx: PhaseCtx) -> str:
     return _render_text(text, source=source, ctx=display_ctx)
 
 
-def _disclosed_choices(caller: Block, *, ctx: PhaseCtx) -> list[tuple[Action, str | None]]:
-    """Share menu disclosure with command lookup before evaluating choice wording."""
-    choices: list[tuple[Action, str | None]] = []
+def _disclosed_choices(caller: Block, *, ctx: PhaseCtx) -> list[tuple[Action, ChoiceAssessment]]:
+    """Assess each outbound choice once and keep those the menu discloses.
+
+    Menu rendering and command lookup share this draw, so disclosure, the
+    reason and the blockers all come from one assessment of each guard.
+    """
+    choices: list[tuple[Action, ChoiceAssessment]] = []
     for edge in caller.edges_out(Selector(has_kind=Action, trigger_phase=None)):
         if edge.offer_id is not None and not scoped_offers.offer_is_attached(edge, caller, ctx=ctx):
             continue
+        hide = (
+            _unavailable_choice_disclosure(edge=edge, caller=caller, ctx=ctx)
+            is UnavailableChoiceDisclosure.HIDE
+        )
         # A hidden choice needs no reason, so ask whether it is available before
         # the costlier look at its destination; a guard that refuses it stops
         # there. The answer is passed on rather than asked twice. An edge whose
         # destination is not bound yet is judged by that look, so it keeps the
         # full path.
         available = None
-        if (
-            edge.successor is not None
-            and _unavailable_choice_disclosure(edge=edge, caller=caller, ctx=ctx)
-            is UnavailableChoiceDisclosure.HIDE
-        ):
+        if hide and edge.successor is not None:
             available = edge.available(ctx=ctx)
             if not available:
                 continue
-        reason = _choice_unavailable_reason(edge=edge, ctx=ctx, available=available)
-        if (
-            reason is not None
-            and _unavailable_choice_disclosure(edge=edge, caller=caller, ctx=ctx)
-            is UnavailableChoiceDisclosure.HIDE
-        ):
+        assessment = assess_choice(edge=edge, ctx=ctx, available=available)
+        if assessment.reason is not None and hide:
             continue
-        choices.append((edge, reason))
+        choices.append((edge, assessment))
     if in_subroutine(list(ctx.get_meta().get("call_stack_ids") or ())) and not any(
-        reason is None for _, reason in choices
+        assessment.reason is None for _, assessment in choices
     ):
         return []
     return choices
@@ -842,16 +784,23 @@ def render_block_choices(*, caller, ctx, **_kw):
         return None
 
     fragments: list[ChoiceFragment] = []
-    for edge, reason in _disclosed_choices(caller, ctx=ctx):
-        available = reason is None
-        blockers = [] if available else _choice_blockers(edge=edge, ctx=ctx)
+    for edge, (reason, blockers) in _disclosed_choices(caller, ctx=ctx):
+        # Everything bound for the journal passes through render-text, in the
+        # receiver's scope like choice text. Blocker messages are fixed sentences;
+        # names and labels travel as data in ``refs``, never as template source.
+        blockers = tuple(
+            blocker.model_copy(update={
+                "message": _render_text(blocker.message, source=edge.predecessor, ctx=ctx)
+            })
+            for blocker in blockers
+        )
         fragments.append(
             ChoiceFragment(
                 edge_id=edge.uid,
                 text=render_choice_text(edge, ctx=ctx),
-                available=available,
-                unavailable_reason=(None if available else reason),
-                blockers=blockers or None,
+                available=reason is None,
+                unavailable_reason=reason,
+                blockers=list(blockers) or None,
                 accepts=edge.accepts,
                 ui_hints=edge.ui_hints,
                 tags=client_visible_tags(edge.tags),

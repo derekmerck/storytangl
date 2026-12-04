@@ -5,8 +5,8 @@ Covers the full availability decision surface visible to the renderer:
 - Predicate-guarded choices (simple and compound expressions)
 - Dependency-blocked choices (hard and soft; resolved and unresolved)
 - Concept gating via Role/Setting satisfaction state
-- ``_choice_unavailable_reason`` reason-code taxonomy
-- ``_choice_blockers`` structured diagnostic output
+- ``assess_choice`` reason-code taxonomy
+- ``assess_choice`` structured blockers
 - Available vs. unavailable coexistence in the same menu
 
 The tests operate at the fragment level (``render_block_choices``) and
@@ -14,7 +14,7 @@ through the composed journal (``do_journal``) so both call-paths are exercised.
 
 See Also
 --------
-- ``tangl.story.system_handlers`` – ``_choice_unavailable_reason``, ``_choice_blockers``
+- ``tangl.story.system_handlers`` – ``assess_choice``
 - ``tangl.vm`` – ``Requirement``, ``Dependency``
 - ``tangl.core.runtime_op`` – ``Predicate``
 - ``tangl.story.concepts`` – ``Role``, ``Setting``

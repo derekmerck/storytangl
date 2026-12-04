@@ -83,7 +83,7 @@ x) Gunnar would take a 9.9 horsepower outboard, but you don't have one to offer.
 ```
 
 That is an authored `Blocker` on the projected edge — `Action.blockers`, which
-`_choice_blockers` prefers over anything it computes — carrying
+`assess_choice` reports for a guard refusal — carrying
 `replaces_text`, which says the message is a whole sentence rather than a
 clause about the offer, so a client may render it *instead of* the row. It is
 safe to ignore: a client that does renders both and is merely wordier.

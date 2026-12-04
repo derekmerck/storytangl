@@ -167,8 +167,7 @@ def commit_payload(choice: Choice, values: Sequence[str] = ()) -> JsonValue:
         if values:
             raise UnsupportedAccepts("This choice does not accept an input value.")
         # An authored activation payload is the edge's own answer and travels
-        # verbatim, including when it is not a mapping. The CLI drops it, which
-        # is a gap on that side rather than a licence to drop it here.
+        # verbatim, including when it is not a mapping, as the CLI sends it too.
         return {} if authored is None else authored
 
     if kind == "pieces":
