@@ -447,6 +447,18 @@ def test_setup_respects_locations_that_disable_automatic_provisioning() -> None:
     assert not _offers(start)
 
 
+@pytest.mark.parametrize("frozen", [False, True])
+def test_ready_setup_can_opt_a_location_out_after_startup_binding(frozen: bool) -> None:
+    world = World.from_script_data(script_data=_script(f"ready_opt_out_{frozen}"))
+
+    @world.dispatch.register(task="story_ready", wants_caller_kind=StoryGraph)
+    def opt_out(*, caller: StoryGraph, **kwargs) -> None:
+        caller.find_one(Selector(has_kind=SandboxLocation, label="start")).auto_provision = False
+
+    graph = world.create_story("run", freeze_shape=frozen).graph
+    assert not _offers(graph.get(graph.initial_cursor_id))
+
+
 def test_ready_handlers_cannot_return_narrative_output() -> None:
     world = World.from_script_data(script_data=_script("ready_output"))
     world.dispatch.register(task="story_ready", func=lambda **kwargs: "Not a journal")

@@ -2627,11 +2627,12 @@ def establish_sandbox_scheduled_events(
 ) -> None:
     """Construct static offers, including frozen graphs, without evaluating live gates."""
     for location in list(caller.find_all(Selector(has_kind=SandboxLocation))):
-        if not location.auto_provision:
-            continue
         location_ctx = ctx.derive(cursor_id=location.uid)
-        contributions = _static_scheduled_event_contributions(location)
-        # Ready may have rewritten declarations after materialization bound them.
+        contributions = (
+            _static_scheduled_event_contributions(location) if location.auto_provision else []
+        )
+        # Ready may have rewritten declarations or opted the location out
+        # after materialization bound them.
         _prune_scheduled_bindings(
             location, contributions=contributions, ctx=location_ctx, retained_only=True,
         )
