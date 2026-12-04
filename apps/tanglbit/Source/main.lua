@@ -22,7 +22,7 @@ local proseHeight = 0
 local proseTop, proseWidth = 34, 368
 local proseBottom = 146
 local proseViewport = proseBottom - proseTop
-local menuRows = 2
+local menuTop, menuRows = 156, 2
 
 local function request(method, path, payload, onSuccess, onFailure)
     local http = playdate.network.http.new(
@@ -204,10 +204,15 @@ local function showPassage(envelope, afterIllustration)
     local paragraphs, choices = {}, {}
     local illustrationUrl, avatarUrl
     for _, fragment in ipairs(envelope.fragments) do
-        if fragment.fragment_type == "content" or fragment.fragment_type == "block" then
-            if type(fragment.content) == "string" then
-                paragraphs[#paragraphs + 1] = fragment.content
+        local kind = fragment.fragment_type
+        if (kind == "content" or kind == "block" or kind == "attributed")
+            and type(fragment.content) == "string" then
+            local text = fragment.content
+            if kind == "attributed" then
+                -- Bold speaker label; doubled markers draw literally.
+                text = "*" .. fragment.who:gsub("[*_]", "%0%0") .. ":* " .. text
             end
+            paragraphs[#paragraphs + 1] = text
         elseif fragment.fragment_type == "choice" and fragment.step == envelope.step
             and fragment.available
             and type(fragment.edge_id) == "string" then
@@ -230,11 +235,14 @@ local function showPassage(envelope, afterIllustration)
     afterIllustration = queueKnowledge(envelope, afterIllustration)
     proseTop = knowledgeLine and 50 or 34
     proseViewport = proseBottom - proseTop
+    -- A page with no prose is a menu: its choices take the reading area.
+    menuTop = prose == "" and proseTop or 156
+    menuRows = (214 - menuTop) // 24
     proseHeight = height
     proseOffset = 0
     choiceIndex = height <= proseViewport and #choices > 0 and 1 or 0
 
-    illustrationUrl = illustrationUrl or avatarUrl
+    illustrationUrl = prose ~= "" and (illustrationUrl or avatarUrl)
     nextRequest = afterIllustration
     if illustrationUrl then
         nextRequest = function()
@@ -341,22 +349,24 @@ local function drawPassage()
     end
     gfx.drawLine(16, proseTop - 4, 384, proseTop - 4)
 
-    gfx.setClipRect(16, proseTop, passage.textWidth, proseViewport)
-    gfx.drawTextInRect(passage.prose, 16, proseTop - proseOffset, passage.textWidth, proseHeight)
-    gfx.clearClipRect()
-    if passage.image then
-        local width = passage.image:getSize()
-        passage.image:draw(384 - width, proseTop)
+    if passage.prose ~= "" then
+        gfx.setClipRect(16, proseTop, passage.textWidth, proseViewport)
+        gfx.drawTextInRect(passage.prose, 16, proseTop - proseOffset, passage.textWidth, proseHeight)
+        gfx.clearClipRect()
+        if passage.image then
+            local width = passage.image:getSize()
+            passage.image:draw(384 - width, proseTop)
+        end
+        gfx.drawLine(16, 150, 384, 150)
     end
-    gfx.drawLine(16, 150, 384, 150)
 
     local choices = passage.choices
     if #choices == 0 then
-        gfx.drawText("No choices remain.", 16, 161)
+        gfx.drawText("No choices remain.", 16, menuTop + 5)
     else
         local first = math.max(1, choiceIndex - menuRows + 1)
         for index = first, math.min(#choices, first + menuRows - 1) do
-            local y = 156 + (index - first) * 24
+            local y = menuTop + (index - first) * 24
             if index == choiceIndex then
                 gfx.fillRect(16, y, 368, 22)
                 gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
@@ -366,7 +376,8 @@ local function drawPassage()
             gfx.setImageDrawMode(gfx.kDrawModeCopy)
         end
         if #choices > menuRows then
-            gfx.drawTextAligned(math.max(1, choiceIndex) .. "/" .. #choices, 384, 203, kTextAlignment.right)
+            gfx.drawTextAligned(math.max(1, choiceIndex) .. "/" .. #choices, 384, menuTop + menuRows * 24 - 1,
+                kTextAlignment.right)
         end
     end
 

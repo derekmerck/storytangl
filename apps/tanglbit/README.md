@@ -82,7 +82,13 @@ the highlighted choice. Movement alone never submits a choice.
 
 Crossroads Inn's passages are short. The demo makes the choice list two rows
 tall so that its three opening choices exercise the menu viewport. A longer
-passage will exercise the handoff between prose and choices.
+passage will exercise the handoff between prose and choices. A page with no
+prose is a menu, such as a city map's list of places, so its choices take the
+reading area: seven rows, or six under a knowledge line.
+
+Dialog lines (`attributed` fragments) read inline in story order, each as a
+paragraph led by the speaker in bold: **Aria:** The northern road... The
+speaker is the service's `who`, so learned names arrive already realized.
 
 Pygame models prose and choices as independently scrollable regions. It routes
 wheel motion by pointer location and uses Shift with the scroll keys to target
