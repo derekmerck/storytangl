@@ -55,8 +55,9 @@ class PersonalName(Unstructurable):
 
         Usage rule (#578), deliberately simple:
 
-        - Name parts (given, middle, family, suffix, nickname) always come from
-          *full_name*; nothing else is inherited from *defaults*.
+        - Only title and gender can inherit from *defaults*. Everything else
+          (given, middle, family, suffix, nickname, aliases, family_name_first)
+          comes from *full_name* or resets to the field default.
         - A typed title is kept as typed. If it is a gendered nominal (``Mr.``,
           ``Ms.``) it also sets gender; otherwise gender comes from *defaults*.
         - With no typed title, the title comes from *defaults*, else it is empty.
