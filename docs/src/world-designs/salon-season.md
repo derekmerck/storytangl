@@ -1,8 +1,8 @@
 # Salon Season
 
 **Status:** design brief, revised 2026-10-16 after review on PR #568. A rough
-first slice (#669) now lives in [`worlds/salon_season`](../../../worlds/salon_season/),
-with a [translation note](../../../worlds/salon_season/TRANSLATION_NOTE.md) that
+first slice (#669) now lives in [`worlds/salon_season`](https://github.com/derekmerck/storytangl/tree/main/worlds/salon_season),
+with a [translation note](https://github.com/derekmerck/storytangl/blob/main/worlds/salon_season/TRANSLATION_NOTE.md) that
 rechecks Appendix A against the engine.
 
 - All three engine checkpoints are approved (Appendix A).
