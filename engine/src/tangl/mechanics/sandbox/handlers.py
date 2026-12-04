@@ -16,7 +16,7 @@ from tangl.core.runtime_op import Effect, Predicate
 from tangl.journal.compose import replace_first
 from tangl.journal.fragments import ChoiceFragment, ContentFragment
 from tangl.presentation.intent import UIHints
-from tangl.story import Action, Block, Scene, StoryGraph
+from tangl.story import Action, Block, InitMode, Scene, StoryGraph
 from tangl.story.dispatch import on_story_materialized, on_story_ready
 from tangl.story.concepts.asset import AssetTransactionManager, HasAssets
 from tangl.story.scoped_offers import ScopedActionOffer, add_local_action_offer
@@ -2637,10 +2637,15 @@ def establish_materialized_sandbox_events(
     *,
     caller: SandboxLocation,
     ctx: VmPhaseCtx,
+    init_mode: InitMode | None = None,
     **_kw,
 ) -> None:
-    """Bind the new receiver's static offers without realizing its event targets."""
-    if not caller.auto_provision:
+    """Bind a runtime receiver's static offers without realizing its event targets.
+
+    Startup nodes (``init_mode`` set) are bound once by the ready pass instead,
+    after world setup has settled their declarations.
+    """
+    if init_mode is not None or not caller.auto_provision:
         return
     for contribution in _static_scheduled_event_contributions(caller):
         _bind_scheduled_event(caller, contribution=contribution, ctx=ctx)

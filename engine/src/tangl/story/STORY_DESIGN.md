@@ -185,8 +185,10 @@ and unchanged. No authority cache or persistence state is added.
 ### Construction-ready domain work
 
 ``World.create_story`` runs ``story.dispatch.on_story_ready`` handlers after
-materialization, topology/prelink passes, and the namespace-dependent entry
-override. The caller is the new ``StoryGraph``; its ``PhaseCtx`` points at the
+materialization, topology/prelink passes, the namespace-dependent entry
+override, and ``on_story_materialized`` for every node startup realized (all of
+them under EAGER, the seed frontier under LAZY). Ready therefore sees the graph
+as complete as startup makes it and may rewire what per-node finalization did. The caller is the new ``StoryGraph``; its ``PhaseCtx`` points at the
 selected entry. Handlers receive ``init_mode`` and the supplied initialization
 ``namespace`` and must return ``None``. They may finish construction of ordinary
 graph bindings; they do not run the traversal pipeline, arrival effects, clocks,
@@ -232,7 +234,10 @@ ownership is a separate slice.
 
 ``StoryMaterializer.story_post_materialize`` invokes
 ``story.dispatch.on_story_materialized`` after a newly attached traversable
-node has provenance and story topology. The caller is that node; its derived
+node has provenance and story topology, both for nodes realized at startup
+(before ``story_ready``, with ``init_mode`` set) and for nodes realized later at
+runtime (``init_mode`` is ``None``; no ready follows). A handler whose work
+belongs to the settled graph can leave startup nodes to its ready handler. The caller is that node; its derived
 ``PhaseCtx`` preserves the materialization context and points at the new node.
 Handlers run through the existing authority chain, return ``None``, and may
 establish ordinary domain bindings. This is not an arrival, journal, or a new

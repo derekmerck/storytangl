@@ -222,7 +222,9 @@ still needs a distinct playthrough-completeness contract before it can be sealed
 LAZY construction establishes offers for the realized seed locations without
 forcing their targets eager. Later materialized locations establish their own
 scope/location offers through ``on_story_materialized`` after story topology
-wiring. Ancestor sponsors are already attached on the normal template build
+wiring. Startup also fires that hook (with ``init_mode`` set) before ready; the
+handler leaves those locations to the ready pass, so each binds once against
+settled declarations. Ancestor sponsors are already attached on the normal template build
 chain, so their contributions are visible at this boundary without a graph-wide
 rescan. Both paths respect automatic provisioning opt-outs.
 

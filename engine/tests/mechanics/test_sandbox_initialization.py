@@ -122,8 +122,8 @@ def test_static_binding_runs_after_world_ready_setup(layer: DispatchLayer) -> No
     graph = result.graph
     start = graph.get(graph.initial_cursor_id)
     alternate = graph.find_one(Selector(has_kind=SandboxLocation, label="alternate"))
-    assert set(_offers(start)) == {"Rewritten", "Added", "Later"}
-    assert set(_offers(alternate)) == {"Added", "Later"}
+    assert list(_offers(start)) == ["Later", "Added", "Rewritten"]
+    assert list(_offers(alternate)) == ["Later", "Added"]
     assert result.report.materialized_counts["Action"] == 5
     assert graph.locals["arrivals"] == 0
     do_provision(start, ctx=PhaseCtx(graph=graph, cursor_id=start.uid))
@@ -255,6 +255,35 @@ def test_materialized_receiver_respects_automatic_provisioning_opt_out() -> None
     assert not _offers(ledger.cursor)
 
 
+@pytest.mark.parametrize("init_mode", [InitMode.EAGER, InitMode.LAZY])
+def test_init_finalizes_each_realized_node_before_story_ready(init_mode: InitMode) -> None:
+    script = _script(f"init_materialized_{init_mode.value}")
+    script["scenes"]["hub"]["blocks"]["start"]["actions"] = [
+        {"text": "Move", "successor": "hub.alternate"},
+    ]
+    world = World.from_script_data(script_data=script)
+    seen = []
+
+    @world.dispatch.register(task="story_ready")
+    def ready(*, caller, **kwargs) -> None:
+        seen.append(("ready", type(caller).__name__))
+
+    @world.dispatch.register(task="story_materialized", wants_caller_kind=SandboxLocation)
+    def materialized(*, caller: SandboxLocation, **kwargs) -> None:
+        seen.append(("materialized", caller.get_label()))
+
+    graph = world.create_story("run", init_mode=init_mode).graph
+    at_init = {"start", "alternate"} if init_mode is InitMode.EAGER else {"start"}
+    assert seen[-1] == ("ready", "StoryGraph")
+    assert sorted(seen[:-1]) == sorted(("materialized", label) for label in at_init)
+    seen.clear()
+    ledger = Ledger.from_graph(graph)
+    (move,) = ledger.cursor.edges_out(Selector(has_kind=Action, text="Move"))
+    ledger.resolve_choice(move.uid)
+    later = [] if init_mode is InitMode.EAGER else [("materialized", "alternate")]
+    assert seen == later
+
+
 def test_lazy_nested_scope_and_receiver_bind_before_their_first_planning_pass() -> None:
     script = _script("lazy_nested_scope")
     script["scenes"]["hub"]["blocks"]["start"]["actions"] = [
@@ -380,9 +409,8 @@ def test_materialized_handlers_cannot_return_narrative_output() -> None:
     script = _script("materialized_output")
     world = World.from_script_data(script_data=script)
     world.dispatch.register(task="story_materialized", func=lambda **kwargs: "Not a journal")
-    ledger = Ledger.from_graph(world.create_story("run", init_mode=InitMode.LAZY).graph)
     with pytest.raises(TypeError, match="story_materialized handlers must return None"):
-        do_story_materialized(ledger.cursor, ctx=ledger._make_phase_ctx())
+        world.create_story("run", init_mode=InitMode.LAZY)
 
 
 @pytest.mark.parametrize("failure", [None, TypeError, ValueError, RuntimeError])
@@ -417,6 +445,18 @@ def test_setup_respects_locations_that_disable_automatic_provisioning() -> None:
     start = graph.get(graph.initial_cursor_id)
     assert isinstance(start, SandboxLocation)
     assert not _offers(start)
+
+
+@pytest.mark.parametrize("frozen", [False, True])
+def test_ready_setup_can_opt_a_location_out_after_startup_binding(frozen: bool) -> None:
+    world = World.from_script_data(script_data=_script(f"ready_opt_out_{frozen}"))
+
+    @world.dispatch.register(task="story_ready", wants_caller_kind=StoryGraph)
+    def opt_out(*, caller: StoryGraph, **kwargs) -> None:
+        caller.find_one(Selector(has_kind=SandboxLocation, label="start")).auto_provision = False
+
+    graph = world.create_story("run", freeze_shape=frozen).graph
+    assert not _offers(graph.get(graph.initial_cursor_id))
 
 
 def test_ready_handlers_cannot_return_narrative_output() -> None:
