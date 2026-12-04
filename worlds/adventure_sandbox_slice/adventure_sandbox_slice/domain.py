@@ -50,21 +50,11 @@ class AdventureMagicAnchor(BaseModel):
     requires_discovery: bool = False
 
 
-class AdventureMovementHazard(BaseModel):
-    """Movement rewrite/block rule selected by Adventure domain state."""
-
-    direction: str
-    carried_asset: str | None = None
-    outcome: str = "block"
-    journal_text: str
-
-
 class AdventureSandboxLocation(SandboxLocation):
     """A demo Adventure-like location using the generic sandbox handlers."""
 
     treasure_deposit_site: bool = False
     magic_anchors: list[AdventureMagicAnchor] = Field(default_factory=list)
-    movement_hazards: list[AdventureMovementHazard] = Field(default_factory=list)
 
 
 class AdventureEntrance(Block):
@@ -127,11 +117,6 @@ def _deposited_treasures(location: AdventureSandboxLocation) -> list[str]:
 
 def _treasure_deposited(location: AdventureSandboxLocation, label: str) -> bool:
     return label in _deposited_treasures(location)
-
-
-def _player_has_asset(location: AdventureSandboxLocation, label: str) -> bool:
-    holder = sandbox_player_assets(location)
-    return bool(holder and holder.get_asset(label) is not None)
 
 
 def _clear_adventure_actions(location: AdventureSandboxLocation, ctx: VmPhaseCtx) -> None:
@@ -215,54 +200,6 @@ def _magic_word_known(location: AdventureSandboxLocation, word: str) -> bool:
     if not isinstance(known, list):
         raise TypeError("magic_words_known must be a list")
     return word.lower() in {str(item).lower() for item in known}
-
-
-def _movement_hazard_applies(
-    location: AdventureSandboxLocation,
-    hazard: AdventureMovementHazard,
-) -> bool:
-    if hazard.carried_asset is None:
-        return True
-    return _player_has_asset(location, hazard.carried_asset)
-
-
-def _rewrite_movement_hazards(
-    location: AdventureSandboxLocation,
-    ctx: VmPhaseCtx,
-) -> None:
-    graph = location.graph
-    if graph is None:
-        return
-    for hazard in location.movement_hazards:
-        if not _movement_hazard_applies(location, hazard):
-            continue
-        for edge in list(location.edges_out(Selector(has_kind=Action))):
-            if not {"dynamic", "sandbox", "movement"}.issubset(edge.tags or set()):
-                continue
-            hints = edge.ui_hints.model_dump() if edge.ui_hints else {}
-            if hints.get("direction") != hazard.direction:
-                continue
-            graph.remove(edge.uid, _ctx=ctx)
-            Action(
-                registry=graph,
-                label=f"adventure_hazard_{location.get_label()}_{hazard.direction}",
-                predecessor_id=location.uid,
-                successor_id=location.uid,
-                text=edge.text,
-                payload=_adventure_payload(
-                    "movement_hazard",
-                    direction=hazard.direction,
-                    outcome=hazard.outcome,
-                ),
-                journal_text=hazard.journal_text,
-                tags={"dynamic", "sandbox", "adventure", "movement", "hazard"},
-                ui_hints={
-                    **hints,
-                    "source_kind": "world_authority",
-                    "contribution": "movement_hazard",
-                    "hazard_outcome": hazard.outcome,
-                },
-            )
 
 
 def project_adventure_score(
@@ -475,7 +412,6 @@ def project_adventure_world_actions(
         return None
 
     _clear_adventure_actions(caller, ctx)
-    _rewrite_movement_hazards(caller, ctx)
 
     if caller.treasure_deposit_site:
         for treasure in _held_treasures(caller):

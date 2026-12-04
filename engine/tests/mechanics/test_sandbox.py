@@ -1136,18 +1136,26 @@ def test_dynamic_nonmovement_action_does_not_suppress_generated_link_choice() ->
     }
 
 
-def test_sandbox_movement_refresh_removes_stale_actions() -> None:
+def test_sandbox_movement_refresh_retains_kept_exits_and_retires_stale_ones() -> None:
     graph, road, _building, _cave_entrance = _sandbox_graph()
     ctx = PhaseCtx(graph=graph, cursor_id=road.uid)
     do_provision(road, ctx=ctx)
-    first_ids = {action.uid for action in _dynamic_sandbox_actions(road)}
+    first = {action.text: action.uid for action in _dynamic_sandbox_actions(road)}
 
     road.links = {"east": "building"}
     do_provision(road, ctx=ctx)
 
     actions = _dynamic_sandbox_actions(road)
-    assert {action.text for action in actions} == {"Go east to Building"}
-    assert first_ids.isdisjoint({action.uid for action in actions})
+    assert {action.text: action.uid for action in actions} == {
+        "Go east to Building": first["Go east to Building"],
+    }
+
+    road.links = {"east": {"to": "building", "text": "Stroll east"}}
+    do_provision(road, ctx=ctx)
+
+    (renamed,) = _dynamic_sandbox_actions(road)
+    assert renamed.text == "Stroll east"
+    assert renamed.uid != first["Go east to Building"]
 
 
 def test_target_location_availability_gates_generated_movement_choice() -> None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from tangl.core import Selector, Token
-from tangl.journal.fragments import ContentFragment
+from tangl.journal.fragments import ChoiceFragment, ContentFragment
 from tangl.loaders import WorldBundle
 from tangl.loaders.compiler import WorldCompiler
 from tangl.mechanics.sandbox import SandboxCompiledAssetType, SandboxLocation
@@ -218,21 +218,20 @@ class TestAdventureSandboxWorld:
 
         assert ledger.cursor.label == "hall_of_mists"
 
-        _choose(ledger, contribution="movement_hazard", direction="up")
-
-        assert ledger.cursor.label == "hall_of_mists"
+        climb = next(
+            fragment
+            for fragment in reversed(list(ledger.get_journal()))
+            if isinstance(fragment, ChoiceFragment)
+            and fragment.ui_hints is not None
+            and fragment.ui_hints.model_dump().get("direction") == "up"
+        )
+        assert climb.available is False
+        assert [blocker.message for blocker in climb.blockers] == [
+            "I'm not sure you'll be able to get up it with what you're carrying."
+        ]
 
         _choose(ledger, contribution="drop", asset="gold_nugget")
-        _choose(ledger, contribution="movement", direction="up")
+        up = _choose(ledger, contribution="movement", direction="up")
 
+        assert up.uid == climb.edge_id
         assert ledger.cursor.label == "top_of_small_pit"
-
-        content = [
-            fragment.content
-            for fragment in ledger.get_journal()
-            if isinstance(fragment, ContentFragment)
-        ]
-        assert (
-            "I'm not sure you'll be able to get up it with what you're carrying."
-            in content
-        )
