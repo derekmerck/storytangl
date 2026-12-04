@@ -543,3 +543,32 @@ class TestCompileDiagnosticsAggregation:
             "scenes[0].intro.blocks[0].start.settings[0]",
             "templates[0].guide",
         ]
+
+
+def test_reused_outer_symbols_are_reported_as_shadowing() -> None:
+    """#512: redeclaring or bare-assigning an enclosing scope's name is an authoring error."""
+    bundle = StoryCompiler().compile({
+        "label": "shadow",
+        "globals": {"x": False},
+        "scenes": {"s": {
+            "locals": {"y": 1},
+            "blocks": {
+                "a": {
+                    "locals": {"y": 2, "z": 0},
+                    "effects": ["x = True", "graph.locals['x'] = True", "z += 1"],
+                    "actions": [{"successor": "b", "effects": ["y = 3"]}],
+                },
+                "b": {},
+            },
+        }},
+    })
+
+    shadows = [
+        (issue.details["name"], issue.details["field"], issue.severity)
+        for issue in bundle.issues
+        if issue.code == "compile:shadowed_symbol"
+    ]
+    assert sorted(shadows) == [
+        ("x", "effects", CompileSeverity.ERROR),
+        ("y", "locals", CompileSeverity.ERROR),
+    ]
