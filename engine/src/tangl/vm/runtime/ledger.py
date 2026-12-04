@@ -25,6 +25,7 @@ design open.
 from __future__ import annotations
 
 import logging
+from copy import deepcopy
 from typing import TYPE_CHECKING, Any, Optional, Self
 from uuid import UUID
 
@@ -809,19 +810,6 @@ class Ledger(Entity):
                 return value
             return UUID(str(value))
 
-        def _coerce_kind_refs(value: Any) -> Any:
-            if isinstance(value, dict):
-                normalized: dict[str, Any] = {}
-                for key, item in value.items():
-                    if key == "kind" and isinstance(item, str):
-                        normalized[key] = Entity.dereference_cls_name(item) or item
-                    else:
-                        normalized[key] = _coerce_kind_refs(item)
-                return normalized
-            if isinstance(value, list):
-                return [_coerce_kind_refs(item) for item in value]
-            return value
-
         def _bind_media_fragment_refs(output_data: UnstructuredData, graph: Graph) -> None:
             """Bind persisted RIT media records to their restored graph resource."""
 
@@ -840,8 +828,8 @@ class Ledger(Entity):
                     raise LookupError(f"Media fragment RIT {rit_id} is not present in the graph")
                 record["content"] = rit
 
-        graph = Graph.structure(_coerce_kind_refs(data["graph"]))
-        output_data = _coerce_kind_refs(data.get("output_stream", {}))
+        graph = Graph.structure(data["graph"])
+        output_data = deepcopy(data.get("output_stream", {}))
         _bind_media_fragment_refs(output_data, graph)
         output_stream = OrderedRegistry.structure(output_data, _ctx=graph)
 

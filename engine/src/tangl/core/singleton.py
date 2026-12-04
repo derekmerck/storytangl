@@ -162,8 +162,10 @@ class Singleton(Entity):
     def structure(cls, data: UnstructuredData) -> Self:
         """Resolve a constructor-form reference without modifying it."""
         cls_ = data.get("kind", cls)
-        if not isclass(cls_):
-            raise TypeError(f"Expected {cls_} to be a class")
+        if isinstance(cls_, str):
+            cls_ = cls.dereference_cls_name(cls_) or cls_
+        if not isclass(cls_) or not issubclass(cls_, cls):
+            raise TypeError(f"Expected a subclass of {cls.__name__}, got {cls_!r}")
         return cls_.get_instance(data["label"])
 
 

@@ -381,20 +381,7 @@ class Graph(Registry[GraphItem]):
     @classmethod
     def structure(cls, data, _ctx=None):
         """Structure a graph and restore any persisted singleton factory reference."""
-        def _coerce_kind_refs(value: Any) -> Any:
-            if isinstance(value, dict):
-                normalized: dict[str, Any] = {}
-                for key, item in value.items():
-                    if key == "kind" and isinstance(item, str):
-                        normalized[key] = Entity.dereference_cls_name(item) or item
-                    else:
-                        normalized[key] = _coerce_kind_refs(item)
-                return normalized
-            if isinstance(value, list):
-                return [_coerce_kind_refs(item) for item in value]
-            return value
-
-        payload = _coerce_kind_refs(dict(data))
+        payload = dict(data)
         factory_data = payload.get("factory")
         if factory_data is None:
             return super().structure(payload, _ctx=_ctx)
