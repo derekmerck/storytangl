@@ -255,8 +255,9 @@ def test_materialized_receiver_respects_automatic_provisioning_opt_out() -> None
     assert not _offers(ledger.cursor)
 
 
-def test_materialized_node_is_made_ready_before_its_materialized_hook() -> None:
-    script = _script("materialized_is_ready")
+@pytest.mark.parametrize("init_mode", [InitMode.EAGER, InitMode.LAZY])
+def test_init_finalizes_each_realized_node_before_story_ready(init_mode: InitMode) -> None:
+    script = _script(f"init_materialized_{init_mode.value}")
     script["scenes"]["hub"]["blocks"]["start"]["actions"] = [
         {"text": "Move", "successor": "hub.alternate"},
     ]
@@ -264,23 +265,23 @@ def test_materialized_node_is_made_ready_before_its_materialized_hook() -> None:
     seen = []
 
     @world.dispatch.register(task="story_ready")
-    def ready(*, caller, init_mode: InitMode, **kwargs) -> None:
-        seen.append(("ready", type(caller).__name__, caller.get_label(), init_mode))
+    def ready(*, caller, **kwargs) -> None:
+        seen.append(("ready", type(caller).__name__))
 
     @world.dispatch.register(task="story_materialized", wants_caller_kind=SandboxLocation)
     def materialized(*, caller: SandboxLocation, **kwargs) -> None:
         seen.append(("materialized", caller.get_label()))
 
-    graph = world.create_story("run", init_mode=InitMode.LAZY).graph
-    assert seen[0][:2] == ("ready", "StoryGraph")
+    graph = world.create_story("run", init_mode=init_mode).graph
+    at_init = {"start", "alternate"} if init_mode is InitMode.EAGER else {"start"}
+    assert seen[-1] == ("ready", "StoryGraph")
+    assert sorted(seen[:-1]) == sorted(("materialized", label) for label in at_init)
     seen.clear()
     ledger = Ledger.from_graph(graph)
     (move,) = ledger.cursor.edges_out(Selector(has_kind=Action, text="Move"))
     ledger.resolve_choice(move.uid)
-    assert seen[:2] == [
-        ("ready", "SandboxLocation", "alternate", InitMode.LAZY),
-        ("materialized", "alternate"),
-    ]
+    later = [] if init_mode is InitMode.EAGER else [("materialized", "alternate")]
+    assert seen == later
 
 
 def test_lazy_nested_scope_and_receiver_bind_before_their_first_planning_pass() -> None:
@@ -408,9 +409,8 @@ def test_materialized_handlers_cannot_return_narrative_output() -> None:
     script = _script("materialized_output")
     world = World.from_script_data(script_data=script)
     world.dispatch.register(task="story_materialized", func=lambda **kwargs: "Not a journal")
-    ledger = Ledger.from_graph(world.create_story("run", init_mode=InitMode.LAZY).graph)
     with pytest.raises(TypeError, match="story_materialized handlers must return None"):
-        do_story_materialized(ledger.cursor, ctx=ledger._make_phase_ctx())
+        world.create_story("run", init_mode=InitMode.LAZY)
 
 
 @pytest.mark.parametrize("failure", [None, TypeError, ValueError, RuntimeError])

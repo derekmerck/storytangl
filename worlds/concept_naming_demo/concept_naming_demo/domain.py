@@ -17,7 +17,7 @@ class NamedSword(NamedConcept, Node):
 domain_dispatch = BehaviorRegistry(label="concept_naming_demo")
 
 
-@domain_dispatch.register(task="story_ready", wants_caller_kind=StoryGraph)
+@domain_dispatch.register(task="story_ready")
 def materialize_sword(*, caller: StoryGraph, **_kwargs: object) -> None:
     template = EntityTemplate(payload=NamedSword(**caller.locals["sword_spec"]))
     template.materialize(registry=caller)

@@ -210,7 +210,9 @@ bindings. A frozen graph with an unresolved static offer fails construction:
 there would be no runtime opportunity to create its missing path. No arrival
 effect, time payment, journal entry, or visit history is produced by this work.
 
-The binding handler runs at LOCAL/LAST, after world-owned APPLICATION/AUTHOR
+Startup also binds each location through ``on_story_materialized`` before
+ready; the ready pass reconciles those bindings, dropping retained offers whose
+declarations ready-time setup removed or rewrote. The binding handler runs at LOCAL/LAST, after world-owned APPLICATION/AUTHOR
 story-ready setup handlers have finished adding or rewriting declarations. This
 ordering is explicit rather than depending on caller-kind specificity or
 registration order; frozen stories cannot repair missed declarations later.
@@ -221,8 +223,8 @@ start. Setup that recruits additional concepts during the first live arrival
 still needs a distinct playthrough-completeness contract before it can be sealed.
 LAZY construction establishes offers for the realized seed locations without
 forcing their targets eager. Later materialized locations establish their own
-scope/location offers through the same ``on_story_ready`` handler, which runtime
-materialization dispatches per node before ``on_story_materialized``. Ancestor sponsors are already attached on the normal template build
+scope/location offers through ``on_story_materialized`` after story topology
+wiring. Ancestor sponsors are already attached on the normal template build
 chain, so their contributions are visible at this boundary without a graph-wide
 rescan. Both paths respect automatic provisioning opt-outs.
 

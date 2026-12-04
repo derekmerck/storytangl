@@ -14,7 +14,7 @@ from tangl.vm import TraversableEdge, TraversableGraphFactory, TraversableNode
 from tangl.vm.ctx import VmPhaseCtx
 from tangl.vm.runtime.frame import PhaseCtx
 
-from ..dispatch import do_story_ready
+from ..dispatch import do_story_materialized, do_story_ready
 from ..episode import Action
 from ..story_graph import StoryGraph
 from .compiler import StoryCompiler
@@ -680,6 +680,10 @@ class World(TraversableGraphFactory):
                 result.graph.initial_cursor_id = override_uid
                 result.graph.initial_cursor_ids[:] = [override_uid]
 
+        # Every node startup realized is finalized before the story is ready,
+        # so ready sees the graph as complete as startup makes it.
+        for node in list(graph.find_all(Selector(has_kind=TraversableNode))):
+            do_story_materialized(node, ctx=PhaseCtx(graph=graph, cursor_id=node.uid))
         do_story_ready(
             result.graph,
             ctx=PhaseCtx(graph=result.graph, cursor_id=result.graph.initial_cursor_id),
