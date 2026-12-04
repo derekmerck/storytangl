@@ -307,13 +307,10 @@ class ChoiceAssessment(NamedTuple):
 
     ``reason`` is None when the choice is selectable now; otherwise it is the
     coarse code a client may branch on, and ``blockers`` say why in detail.
-    ``authored`` marks blockers written by the world, whose messages are template
-    text; the engine's own diagnostics are data, whatever their labels contain.
     """
 
     reason: str | None = None
     blockers: tuple[Blocker, ...] = ()
-    authored: bool = False
 
 
 def assess_choice(*, edge: Action, ctx, available: bool | None = None) -> ChoiceAssessment:
@@ -327,7 +324,7 @@ def assess_choice(*, edge: Action, ctx, available: bool | None = None) -> Choice
     Structural failures are engine-owned and come first: a world cannot speak
     for a missing successor or an unresolved dependency. A guard refusal is
     explained by the Action's authored blockers, as written; the menu realizes
-    their wording and passes the engine's own diagnostics through as data.
+    their wording.
     """
 
     def refused() -> ChoiceAssessment:
@@ -339,7 +336,7 @@ def assess_choice(*, edge: Action, ctx, available: bool | None = None) -> Choice
             return ChoiceAssessment(
                 "guard_failed_or_unavailable", (_engine_blocker("guard_failed_or_unavailable"),)
             )
-        return ChoiceAssessment(authored.code, tuple(edge.blockers or ()), authored=True)
+        return ChoiceAssessment(authored.code, tuple(edge.blockers or ()))
 
     if edge.successor is None:
         preview = _preview_destination_viability(edge=edge, ctx=ctx)
@@ -390,18 +387,13 @@ def _authored_blocker(edge: Action) -> Blocker | None:
 
 
 def _dependency_blocker(dep: Dependency) -> Blocker:
-    """Project one dependency failure into a player-facing blocker."""
-    requirement = dep.requirement
-    code = requirement.resolution_reason or "missing_dependency"
-    message = (
-        f"{dep.label.replace('_', ' ')} is unavailable."
-        if dep.label
-        else _blocker_message(code)
-    )
-    return Blocker(
-        code=code,
-        message=message,
-    )
+    """Project one dependency failure into a player-facing blocker.
+
+    The label names what is missing; it rides in ``refs`` as data rather than
+    being spliced into the message, which is template text.
+    """
+    code = dep.requirement.resolution_reason or "missing_dependency"
+    return Blocker(code=code, message=_blocker_message(code), refs=[dep.label] if dep.label else [])
 
 
 def _media_type_for_item(item: dict[str, Any]) -> MediaDataType:
@@ -792,15 +784,16 @@ def render_block_choices(*, caller, ctx, **_kw):
         return None
 
     fragments: list[ChoiceFragment] = []
-    for edge, (reason, blockers, authored) in _disclosed_choices(caller, ctx=ctx):
-        if authored:
-            # Authored blockers speak in the receiver's scope, like choice text.
-            blockers = tuple(
-                blocker.model_copy(update={
-                    "message": _render_text(blocker.message, source=edge.predecessor, ctx=ctx)
-                })
-                for blocker in blockers
-            )
+    for edge, (reason, blockers) in _disclosed_choices(caller, ctx=ctx):
+        # Everything bound for the journal passes through render-text, in the
+        # receiver's scope like choice text. Blocker messages are fixed sentences;
+        # names and labels travel as data in ``refs``, never as template source.
+        blockers = tuple(
+            blocker.model_copy(update={
+                "message": _render_text(blocker.message, source=edge.predecessor, ctx=ctx)
+            })
+            for blocker in blockers
+        )
         fragments.append(
             ChoiceFragment(
                 edge_id=edge.uid,

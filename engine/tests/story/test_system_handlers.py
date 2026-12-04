@@ -380,9 +380,9 @@ def test_render_block_choices_unavailable_reason_missing_dependency() -> None:
     assert choice.blockers[0].model_extra == {}
 
 
-def test_engine_blocker_text_is_data_even_when_a_label_looks_like_a_template() -> None:
-    # Only authored blocker messages are template text. A dependency label the
-    # engine quotes in its own diagnostic is shown as written, never evaluated.
+def test_a_dependency_label_is_a_blocker_ref_not_template_text() -> None:
+    # Every blocker message passes through render-text, so a label spliced into
+    # one would be read as template source. The label travels in refs instead.
     graph = Graph()
     start = Block(label="start")
     door = Block(label="door")
@@ -394,7 +394,8 @@ def test_engine_blocker_text_is_data_even_when_a_label_looks_like_a_template() -
     graph.add(Dependency(predecessor_id=door.uid, requirement=requirement, label="{secret}_key"))
 
     [choice] = render_block_choices(caller=start, ctx=_ctx_with_ns({"secret": "LEAKED"}))
-    assert choice.blockers[0].message == "{secret} key is unavailable."
+    assert choice.blockers[0].message == "No matching option is currently available."
+    assert choice.blockers[0].refs == ["{secret}_key"]
 
 
 def test_render_block_choices_hard_dependency_blocks_even_when_guard_is_true() -> None:
