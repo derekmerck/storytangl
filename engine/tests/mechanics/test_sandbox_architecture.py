@@ -28,9 +28,9 @@ from tangl.mechanics.sandbox import (
 from tangl.story import Action, MenuBlock, StoryGraph
 from tangl.story.concepts import Actor
 from tangl.story.fragments import ChoiceFragment, ContentFragment
-from tangl.story.system_handlers import render_block, render_block_choices
+from tangl.story.system_handlers import render_block_choices
 from tangl.vm import Ledger
-from tangl.vm.dispatch import do_provision
+from tangl.vm.dispatch import do_journal, do_provision
 from tangl.vm.runtime.frame import PhaseCtx
 from tangl.mechanics.sandbox.dispatch import on_sandbox_tick, sandbox_dispatch
 from tangl.mechanics.sandbox.time import get_world_turn
@@ -281,7 +281,7 @@ def test_sandbox_compiles_to_canonical_story_primitives() -> None:
     assert mob_action.successor is cave
     assert "affordance:greet" in mob_action.tags
 
-    fragments = render_block(caller=cave, ctx=cave_ctx)
+    fragments = do_journal(cave, ctx=cave_ctx)
     assert any(
         isinstance(fragment, ContentFragment) and fragment.content == "The guide is here."
         for fragment in fragments or []

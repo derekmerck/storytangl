@@ -475,7 +475,9 @@ def test_portable_crossroads_visible_and_refused_pick(portable_cli: Callable[[st
     )]
 
 
-def test_pick_submits_override_for_frame_to_merge(story_controller: StoryController) -> None:
+def test_pick_sends_back_its_offered_payload_for_frame_to_merge(
+    story_controller: StoryController,
+) -> None:
     cli = story_controller._cmd
     fragment = fragment_from_dto({
         "fragment_type": "choice", "edge_id": str(cli.edge_id), "text": "Choose",
@@ -484,7 +486,7 @@ def test_pick_submits_override_for_frame_to_merge(story_controller: StoryControl
     story_controller._apply_runtime_envelope(RuntimeEnvelope(fragments=[fragment]))
     story_controller.do_do("1")
     request = [params["request"] for name, params in cli.calls if name == "resolve_choice"]
-    assert request == [DirectEdgeRequest(edge_id=cli.edge_id, payload={})]
+    assert request == [DirectEdgeRequest(edge_id=cli.edge_id, payload={"verdict": "pass"})]
 
 
 def test_portable_credentials_document_selection(portable_cli: Callable[[str], RecordingCLI]) -> None:
@@ -647,3 +649,20 @@ def test_status_reports_unknown_channel_before_backend_selection(
 
     assert cli.outputs == ["Unknown info channel(s): missing"]
     assert selected_requests == []
+
+
+def test_a_pick_choice_sends_back_the_payload_it_was_offered_with() -> None:
+    # A shared page offers one Action for many subjects and names the subject in
+    # the offered payload; the server refuses a choice sent for another one.
+    from uuid import uuid4
+
+    from tangl.cli.controllers.story_controller import StoryController, _CachedChoice
+
+    def choice(payload):
+        return _CachedChoice(edge_id=uuid4(), label="Set to modest", available=True,
+                             unavailable_reason=None, accepts=None, blockers=(),
+                             cost_previews=(), payload=payload)
+
+    subject = {"active_nation": "angola", "active_policy": "economic_aid"}
+    assert StoryController._choice_payload(choice(subject), [], None) == subject
+    assert StoryController._choice_payload(choice(None), [], None) == {}

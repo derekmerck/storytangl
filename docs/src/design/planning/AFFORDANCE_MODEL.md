@@ -132,6 +132,53 @@ assembly removes them. Accepted selection that needs a latent destination separa
 requests assembly/readiness before traversal. Creation as a story consequence uses
 normal materialization and provenance.
 
+### Three questions a scoped offer answers
+
+Scoped offers stay ordinary retained Actions. Judging one asks three questions,
+each in its own context:
+
+1. **Does this offer still belong here?** The actual receiver, the sponsor's
+   exposure there, and the binding that produced the Action. `source_ids` is past
+   attachment, not present justification. Losing scope prevents selection at once,
+   even while cleanup waits for a live call to return.
+2. **May the reader take it now?** Sponsor, offer and Action guards in the
+   receiver's context. One `assess_choice` per Action per menu draw serves
+   disclosure, the reason and the blockers; a guard may count or draw, so it is
+   not asked again to explain itself. Submission judges afresh.
+3. **Can the destination admit the reader?** The Scene and entry Block in their
+   own contexts. Preview may find a latent destination viable; selection assembles
+   it for a real admission check. Refusal may leave dormant shape assembled with no
+   arrival effects, call bookmark or journal output.
+
+Rebuilding every offer on every draw would discard stale bindings for free but
+churns handles and complicates return bookmarks and restore. One universal
+`available()` shortens call sites but hides whose namespace applies and whether
+the question may assemble. A shared per-draw assessment buys most of the
+simplification without a new offer model.
+
+An offer existing and an offer being available are different questions, and
+neither is freshness. "Source is cursor" is the usual check that a submitted
+choice was offered here; on a shared page that serves many subjects it is not
+enough, because the same Action is offered on every visit. There the choice is
+offered with the subject it was rendered for as its payload, and submission
+refuses a payload that names another subject ("payload is live"). Balance of
+Power's `Profiled` pages do this world-locally. If the settings UI moves to the
+client and submits a battery of values atomically, the question changes shape.
+
+A choice payload therefore plays two roles that share one field. In an
+**explicit fan-out** (a game's moves), each option is its own edge and the
+payload is stored on that edge as its arguments; the client only names the edge,
+and stale ids stop resolving when the fan-out is rebuilt. In an **implicit
+fan-out** (one shared page serving many subjects), one edge id is reused across
+visits and the payload offered on the choice is a verifier that the submission
+matches what the reader saw. Both funnel into the same merged payload today;
+split the field only when a consumer needs the two roles to diverge.
+
+Adjacent decisions stay separate: #757 owns offer freshness across visits; #741 owns which occurrence a reference resolves to
+(the shared bard and two distinct dens together); #762 owns whether a bound actor
+is on stage (absent can still be callable); #703 owns competition among otherwise
+eligible offers, which needs the whole candidate set (Cedar City #100).
+
 ### Identity, freshness and retirement
 
 A retain key distinguishes declaration occurrence, receiving site and effective

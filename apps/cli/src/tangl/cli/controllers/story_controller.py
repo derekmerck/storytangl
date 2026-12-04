@@ -56,6 +56,7 @@ class _CachedChoice:
     accepts: dict[str, Any] | None
     blockers: tuple[dict[str, Any], ...]
     cost_previews: tuple[dict[str, Any], ...]
+    payload: Any = None
 
 
 @with_default_category("Story")
@@ -135,6 +136,7 @@ class StoryController(CommandSet):
                     available=bool(fragment.get("available", True)),
                     unavailable_reason=fragment.get("unavailable_reason"),
                     accepts=dict(accepts) if isinstance(accepts, dict) else None,
+                    payload=fragment.get("payload"),
                     blockers=tuple(
                         dict(blocker)
                         for blocker in blockers
@@ -207,7 +209,7 @@ class StoryController(CommandSet):
         choice: _CachedChoice,
         values: list[str],
         raw_payload: str | None,
-    ) -> dict[str, Any] | None:
+    ) -> Any:
         """Build the submitted override; Frame merges authored activation fields.
 
         Positional text joins/trims tokens for convenience. JSON payload text
@@ -230,7 +232,9 @@ class StoryController(CommandSet):
         if kind == "pick":
             if values:
                 raise ValueError("This choice does not accept an input value.")
-            return {}
+            # The offered activation payload is the choice's own answer, sent back
+            # as offered, like the web and pygame clients do.
+            return {} if choice.payload is None else choice.payload
 
         if kind == "text":
             text = " ".join(values).strip()
@@ -381,7 +385,7 @@ class StoryController(CommandSet):
         self._apply_runtime_envelope(result)
         self._render_current_story_update()
 
-    def _resolve(self, choice: _CachedChoice, payload: dict[str, Any] | None) -> RuntimeEnvelope:
+    def _resolve(self, choice: _CachedChoice, payload: Any) -> RuntimeEnvelope:
         return cast(RuntimeEnvelope, self._call_service(
             "resolve_choice",
             request=DirectEdgeRequest(edge_id=choice.edge_id, payload=payload),
