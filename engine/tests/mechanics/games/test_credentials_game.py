@@ -664,3 +664,20 @@ def test_default_roster_packet_matches_its_visible_document_surface() -> None:
         "A worn passport with a blurred seal.",
         "A permit stamped for this week.",
     }
+
+
+def test_a_bare_shift_is_built_on_the_graph_when_planning_first_prepares_it() -> None:
+    """First-entry PLANNING runs before setup; it builds the demonstration shift."""
+    from tangl.mechanics.games.handlers import provision_game_moves
+
+    graph = Graph(label="bare_shift")
+    block = graph.add_node(kind=CredentialsBlock, label="checkpoint")
+    assert block.game.roster == []
+
+    provision_game_moves(caller=block, ctx=Frame(graph=graph, cursor=block)._make_ctx())
+
+    packet = block.game.active_case.packet_manager
+    assert len(block.game.roster) == 2
+    assert packet.owner is block
+    assert all(graph.get(component.uid) is component for component in packet.all_components())
+    assert packet.resolve_subject(packet.bearer_id) is graph.get(packet.bearer_id)

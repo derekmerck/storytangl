@@ -1047,6 +1047,10 @@ class CredentialsGame(PickingGame):
         """Materialize one sequential case without making it active."""
 
         if not self.offers:
+            if not self.roster:
+                # A bare game gets the demonstration shift, built at this
+                # accepted boundary on its owner's graph when it has one.
+                self.roster = _default_roster(self._component_manager_owner)
             return self.roster[case_index]
         from .credentials_roster import materialize
 
@@ -1271,10 +1275,8 @@ class CredentialsGameHandler(PickingGameHandler[CredentialsGame]):
     def on_setup(self, game: CredentialsGame) -> None:
         """Prepare graph-owned offers, without sampling an unresolved lazy roster."""
 
-        if not game.roster and not game.offers:
-            # A bare game gets the demonstration shift, built where it will
-            # live: on its owner's graph when it has one.
-            game.roster = _default_roster(game._component_manager_owner)
+        if not game.offers:
+            game.prepare_case(game.case_index)
         if game.has_component_manager_owner and game.offers:
             case = game.prepare_case(game.case_index)
             if not case.presented_documents:
