@@ -227,9 +227,9 @@ would need its own scenario, written from Moscow, not a swap of names.
 | Part | Lines | What it holds |
 | --- | --- | --- |
 | `content/` (10 YAML files) | 968 | Prose and turn loop, nations, policy types with their levels, effects and the computer's need, crisis rungs, move and outcome lines, Moscow's reply grammar, the advisors and their lines, the map's chain codes (351 lines) and views, headlines, levels of play and tunable constants |
-| `codec.py` | 233 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the country, policy and setting pages (generic or stamped), the questions at the briefing, and a check that generated expressions read only declared names |
+| `codec.py` | 222 | Lowers `content/` into near-native story data: actors, Situation Room roles, policy concepts, the country, policy and setting pages (generic or stamped), and a check that generated expressions read only declared names |
 | `rules.py` | 170 | The formulas, as pure functions over numbers |
-| `domain.py` | 852 | Types, the `bop` facade that authored text, conditions and effects call, and the turn and crisis bookkeeping |
+| `domain.py` | 961 | Types, the `bop` facade that authored text, conditions and effects call, the turn and crisis bookkeeping, and the crisis offers each nation makes at the briefing |
 | `worldmap.py` | 114 | Draws the map plate from the chain codes (`python -m balance_of_power.worldmap` rewrites it) |
 
 Line counts include docstrings and comments. Adding a nation, a crisis rung or a
@@ -314,13 +314,19 @@ the graph; its pages are unchanged. Part 4c measured 9% slower than 4b back to b
 (173 → 188 ms), from 8 more. Re-measure when adding nations, policy types or
 long-lived state.
 
-Four stand-ins wait on engine contracts, each named in `domain.py`:
+**Crises are calls.** Each contested nation offers one crisis call at the briefing
+per cause it is party to this year: an objection to receive, or a Soviet raise to
+question. A cause is a policy change, the policy and the year it was raised, and
+it travels as the call's payload. The one crisis scene reads it as `call.args`, so
+the same rungs serve every crisis (storytangl #255). When the crisis is decided no
+move is left, and the call returns to the briefing, which offers the next.
+
+Three stand-ins wait on engine contracts, each named in `domain.py`:
 
 | Stand-in | Waits on |
 | --- | --- |
-| The crisis block reads the open incident from world state rather than being told which one it serves | Invocation context for scoped donation |
 | Moscow's reply is computed inside your move rather than as its own automatic step | Automatic chains within one turn (asked on #719) |
-| War jumps to a terminal block; crises are entered by plain jumps, so no call is left open | Run-ending completion (#732) |
+| War is reached from the briefing after the crisis call returns, not from inside the call | Run-ending completion (#732) |
 | A generic page writes its subject to its own locals when entered | The visit's arrival edge and payload on the phase context (#754) |
 
 Policies are graph concepts with a standing level and a provisional change. They

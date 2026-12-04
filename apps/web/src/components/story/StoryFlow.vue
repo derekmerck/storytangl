@@ -194,13 +194,14 @@ const submit = async (request: Record<string, unknown>) => {
 }
 
 const doAction = async (edgeId: string, payload?: unknown) => {
-  const offered = activeChoiceIds.value.some((id) => {
-    const choice = fragmentRegistry.value[id]
-    return (
-      choice && isChoiceFragment(choice) && choice.edge_id === edgeId && choice.available !== false
+  const offered = activeChoiceIds.value
+    .map((id) => fragmentRegistry.value[id])
+    .find(
+      (choice) =>
+        choice && isChoiceFragment(choice) && choice.edge_id === edgeId && choice.available !== false,
     )
-  })
-  if (offered) await submit({ edge_id: edgeId, payload })
+  // Echo the step the choice was offered at: the Service refuses an answer to an earlier page.
+  if (offered) await submit({ edge_id: edgeId, payload, as_of: offered.step ?? undefined })
 }
 const doCommand = (command: string) => submit({ find_edge: { kind: 'command', command } })
 </script>

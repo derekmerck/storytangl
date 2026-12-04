@@ -541,6 +541,12 @@ class ServiceManager:
                 edge_id = matches[0].uid
             else:
                 edge_id = request.edge_id
+                # The handshake: every choice goes out stamped with its page's ``step``,
+                # and a reply names the step it answers. A reused edge (a shared page's
+                # self-loop) cannot otherwise tell this page from an earlier one.
+                if request.as_of is not None and request.as_of != session.ledger.step:
+                    raise ValueError(f"Stale choice: answered step {request.as_of}, "
+                                     f"but the story is at step {session.ledger.step}")
 
             try:
                 session.ledger.resolve_choice(edge_id, choice_payload=request.payload)

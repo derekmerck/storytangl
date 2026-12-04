@@ -185,6 +185,8 @@ class DirectEdgeRequest(InfoModel):
 
     edge_id: UUID
     payload: JsonValue | None = None
+    #: The ``step`` the answered choice was offered with; the Service refuses another.
+    as_of: int | None = None
 
 
 class FindEdgeRequest(InfoModel):

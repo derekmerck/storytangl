@@ -275,6 +275,8 @@ class Ledger(Entity):
         """
         meta: dict[str, Any] = {"causality_mode": self.causality_mode.value}
         meta["cursor_history"] = list(self.cursor_history)
+        # Open calls: a context read between steps still knows who invoked the cursor.
+        meta["call_stack_ids"] = list(self.call_stack_ids)
         if self.user is not None:
             meta["user"] = self.user
         if self.user_id is not None:

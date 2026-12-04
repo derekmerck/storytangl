@@ -159,20 +159,22 @@ simplification without a new offer model.
 An offer existing and an offer being available are different questions, and
 neither is freshness. "Source is cursor" is the usual check that a submitted
 choice was offered here; on a shared page that serves many subjects it is not
-enough, because the same Action is offered on every visit. There the choice is
-offered with the subject it was rendered for as its payload, and submission
-refuses a payload that names another subject ("payload is live"). Balance of
-Power's `Profiled` pages do this world-locally. If the settings UI moves to the
-client and submits a battery of values atomically, the question changes shape.
+enough, because the same Action is offered on every visit. Freshness is a
+Service handshake, not a VM judgment: every choice goes out stamped with the
+`step` of the page that offered it, and a reply names that step as `as_of`. The
+Service refuses an answer to any other page before the ledger runs. A reply
+without `as_of` is taken as current. `as_of` is a step, not a token: a step
+number can recur after rollback or in another ledger, and the handshake promises
+no concurrency control or idempotency. Edges unique to one page do not need it,
+since the cursor already fixes their step, but clients echo it on every choice.
 
-A choice payload therefore plays two roles that share one field. In an
-**explicit fan-out** (a game's moves), each option is its own edge and the
-payload is stored on that edge as its arguments; the client only names the edge,
-and stale ids stop resolving when the fan-out is rebuilt. In an **implicit
-fan-out** (one shared page serving many subjects), one edge id is reused across
-visits and the payload offered on the choice is a verifier that the submission
-matches what the reader saw. Both funnel into the same merged payload today;
-split the field only when a consumer needs the two roles to diverge.
+A choice payload therefore plays two roles, and freshness is no longer one of
+them. **Arguments** are authored or generated on the edge, inside its
+construction key: in an explicit fan-out (a game's moves) each option is its own
+edge, and stale ids stop resolving when the fan-out is rebuilt. **Input** is what
+the reader supplies, checked against the edge's `accepts`. Both still arrive in
+the merged `selected_payload`. A reader that needs only the arguments, such as
+an invoked scene learning its cause, reads the edge's own payload.
 
 Adjacent decisions stay separate: #757 owns offer freshness across visits; #741 owns which occurrence a reference resolves to
 (the shared bard and two distinct dens together); #762 owns whether a bound actor

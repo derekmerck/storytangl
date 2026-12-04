@@ -311,6 +311,8 @@ class PygameSessionBridge:
         self.user_secret = user_secret
         self.ledger_id: UUID | None = None
         self.world_id: str | None = None
+        #: The step of the page on screen, echoed with each choice (the as_of handshake).
+        self.page_step: int | None = None
         self.music_player = music_player
         self.voice_player = voice_player
         self.branding: BrandingValue | None = None
@@ -484,7 +486,7 @@ class PygameSessionBridge:
         envelope = self.service_manager.resolve_choice(
             user_id=self.user_id,
             ledger_id=self.ledger_id,
-            request=DirectEdgeRequest(edge_id=edge_id, payload=payload),
+            request=DirectEdgeRequest(edge_id=edge_id, payload=payload, as_of=self.page_step),
         )
         self._sync(envelope, live=True)
         return envelope
@@ -537,6 +539,7 @@ class PygameSessionBridge:
             self.close()
         self.ledger_id = ledger_id
         self.world_id = world_id
+        self.page_step = envelope.step
         self._sync_info(envelope)
         if self.music_player is not None:
             music = envelope.presentation.music if envelope.presentation is not None else None

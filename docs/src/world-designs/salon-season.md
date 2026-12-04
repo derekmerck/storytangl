@@ -334,7 +334,7 @@ true one, which is what keeps the world from preaching.
 - Topic offers use the landed scoped-offer path.
 - Remark records are the consumer-owned history listed as need 4 in §5's declarative section.
 - Readings are journal retrieval ([#191](https://github.com/derekmerck/storytangl/issues/191)): journal, then slice, then Selector, with each regime supplying the selector and weights.
-- One gap: a donated topic episode cannot yet see which salon invoked it or who was present. Until invocation context lands, the topic reads the venue from the walk (the call's return site) or the salon is passed in as a payload.
+- A donated topic episode reads the salon that invoked it as `call.venue`, and who was present through that venue's roles (#255). The remark record takes both from there.
 
 ## 3. The Terror: what you're willing to do to them
 
@@ -613,11 +613,9 @@ consumer's first ask on #702).
    could be a deliberately exposed scope path; surrendering the token would detach
    the offer. `HasAssets` is precedent, not an implemented donation path.
 2. **Session context inside a case, and the proxy beyond it.** A character's
-   case is her own scene, and the landed path adds no caller cast to a donated
-   episode. So inside the case, the session's proxy Role and the episode's reading
-   are not in scope. That needs invocation context, a follow-up #702 already
-   names. Until then, the proxy's Role-owned powers attach at the session's own
-   blocks, and the case reads world state. Reaching the seat from outside any
+   case is her own scene, and no caller cast is added to a donated episode. Inside
+   the case, the session is `call.venue` (#255), so the proxy Role and the
+   episode's reading are read through it explicitly. Reaching the seat from outside any
    session (player → proxy → seat) further needs a declared relationship chain,
    and a grant whose beneficiary is the player, not its provider. Recasting
    already keeps a Role's owned offers while the provider changes.

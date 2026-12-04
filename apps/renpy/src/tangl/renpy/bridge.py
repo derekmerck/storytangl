@@ -91,6 +91,8 @@ class RenPySessionBridge:
         self.user_secret = user_secret
         self.ledger_id: UUID | None = None
         self.world_id: str | None = None
+        #: The step of the page on screen, echoed with each choice (the as_of handshake).
+        self.page_step: int | None = None
         self.media_render_profile = media_render_profile or MediaRenderProfile(
             pending_policy=MediaPendingPolicy.FALLBACK,
             content_profile=MediaContentProfile.PASSTHROUGH,
@@ -121,7 +123,8 @@ class RenPySessionBridge:
         envelope = self.service_manager.resolve_choice(
             user_id=self.user_id,
             ledger_id=self.ledger_id,
-            request=DirectEdgeRequest(edge_id=edge_id, payload=choice_payload),
+            request=DirectEdgeRequest(edge_id=edge_id, payload=choice_payload,
+                                      as_of=self.page_step),
         )
         self._sync_ledger_id(envelope)
         return envelope
@@ -157,6 +160,7 @@ class RenPySessionBridge:
         if ledger_id is None:
             raise RuntimeError("RuntimeEnvelope metadata did not include ledger_id.")
         self.ledger_id = ledger_id
+        self.page_step = envelope.step
 
     def _iter_fragments(self, fragments: list[BaseFragment]) -> list[BaseFragment]:
         flattened: list[BaseFragment] = []

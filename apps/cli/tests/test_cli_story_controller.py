@@ -471,8 +471,8 @@ def test_portable_crossroads_visible_and_refused_pick(portable_cli: Callable[[st
     cli.story_controller.do_do("1")
     request = [params["request"] for name, params in cli.calls if name == "resolve_choice"]
     assert request == [DirectEdgeRequest(
-        edge_id=UUID("00000000-0000-4000-8000-000000001108"), payload={},
-    )]
+        edge_id=UUID("00000000-0000-4000-8000-000000001108"), payload={}, as_of=47,
+    )], "the pick echoes the step of the page it answers"
 
 
 def test_pick_sends_back_its_offered_payload_for_frame_to_merge(
@@ -511,7 +511,7 @@ def test_portable_credentials_document_selection(portable_cli: Callable[[str], R
     request = [params["request"] for name, params in cli.calls if name == "resolve_choice"]
     assert request == [DirectEdgeRequest(
         edge_id=UUID("00000000-0000-4000-8000-0000000006e0"),
-        payload={"piece_ids": ["0:work permit"]},
+        payload={"piece_ids": ["0:work permit"]}, as_of=4,
     )]
 
 
@@ -529,7 +529,7 @@ def test_portable_quantity_validation_and_submission(portable_cli: Callable[[str
     cli.story_controller.do_do("1 2")
     request = [params["request"] for name, params in cli.calls if name == "resolve_choice"]
     assert request == [DirectEdgeRequest(
-        edge_id=UUID("00000000-0000-4000-8000-000000001404"), payload={"quantity": 2},
+        edge_id=UUID("00000000-0000-4000-8000-000000001404"), payload={"quantity": 2}, as_of=50,
     )]
 
 
@@ -551,6 +551,7 @@ def test_portable_compose_requires_and_forwards_explicit_payload(
     assert request == [DirectEdgeRequest(
         edge_id=UUID("00000000-0000-4000-8000-000000001805"),
         payload={"parts": {"amount": {"quantity": 2}, "target": {"piece_ids": ["guard"]}}},
+        as_of=81,
     )]
 
 

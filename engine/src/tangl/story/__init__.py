@@ -123,7 +123,7 @@ from .fragments import ChoiceFragment, ContentFragment, MediaFragment
 
 # Register story-level journal handlers.
 from . import system_handlers  # noqa: F401
-from .system_handlers import render_choice_text
+from .system_handlers import Invocation, invocation, render_choice_text
 
 __all__ = [
     "Action",
@@ -185,6 +185,8 @@ __all__ = [
     "projected_graph_to_dict",
     "render_basic_svg",
     "render_choice_text",
+    "Invocation",
+    "invocation",
     "render_dot",
     "report_to_dict",
     "resolve_source_nodes",

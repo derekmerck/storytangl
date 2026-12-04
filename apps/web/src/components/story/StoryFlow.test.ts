@@ -29,7 +29,7 @@ const mountFlow = (
   })
 const offered: RuntimeEnvelope = {
   step: 1,
-  fragments: [{ uid: 'choice', fragment_type: 'choice', edge_id: 'edge', text: 'Try' }],
+  fragments: [{ uid: 'choice', fragment_type: 'choice', edge_id: 'edge', text: 'Try', step: 1 }],
 }
 beforeEach(() => {
   HTMLElement.prototype.scrollIntoView = vi.fn()
@@ -96,7 +96,7 @@ describe('StoryFlow session rendering', () => {
     expect(wrapper.findAll('.choice-row[data-hotkey]')).toHaveLength(1)
   })
 
-  it('blocks repeat activation synchronously and preserves authored payload', async () => {
+  it('blocks repeat activation synchronously and echoes payload and step', async () => {
     let release!: () => void
     const submitted: unknown[] = []
     server.use(
@@ -117,7 +117,7 @@ describe('StoryFlow session rendering', () => {
     scene.vm.$emit('doAction', 'edge', { offer_silver: 12 })
     scene.vm.$emit('doAction', 'edge', { offer_silver: 12 })
     await flushPromises()
-    expect(submitted).toEqual([{ edge_id: 'edge', payload: { offer_silver: 12 } }])
+    expect(submitted).toEqual([{ edge_id: 'edge', payload: { offer_silver: 12 }, as_of: 1 }])
     expect(wrapper.find('[data-testid="storyflow-progress"]').exists()).toBe(true)
     release()
     await flushPromises()

@@ -90,16 +90,6 @@ def lower(content: Path) -> dict[str, Any]:
     blocks = world["blocks"]
     navigate = {"stamped": _stamped, "sponsored": _sponsored}[data["rules"]["navigation"]]
     map_entries = navigate(blocks, story.pop("patterns"), nations, policies, player)
-    question_choices = [
-        {"text": f"Question {nations['principals'][computer]['short']}'s {spec['title']} "
-                 f"{spec.get('preposition', 'to')} {minor['name']}",
-         "successor": "crisis.stand",
-         "conditions": [f"bop.can_question({computer!r}, {target!r}, {ptype!r})"],
-         "effects": [f"bop.question({computer!r}, {target!r}, {ptype!r})"]}
-        for target, minor in nations["minors"].items()
-        for ptype, spec in policies.items()
-    ]
-    _check_names(question_choices)
     map_choices = [
         *({"text": f"Show the map by {view['title']}", "successor": "map",
            "conditions": [f"bop.map_view != {name!r}"], "effects": [f"bop.set_map_view({name!r})"]}
@@ -111,7 +101,6 @@ def lower(content: Path) -> dict[str, Any]:
     ]
     _check_names(map_choices)
     blocks["map"]["actions"] = map_choices + blocks["map"]["actions"]
-    blocks["briefing"]["actions"] = question_choices + blocks["briefing"]["actions"]
     return story
 
 

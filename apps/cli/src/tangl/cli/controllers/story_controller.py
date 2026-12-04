@@ -388,7 +388,8 @@ class StoryController(CommandSet):
     def _resolve(self, choice: _CachedChoice, payload: Any) -> RuntimeEnvelope:
         return cast(RuntimeEnvelope, self._call_service(
             "resolve_choice",
-            request=DirectEdgeRequest(edge_id=choice.edge_id, payload=payload),
+            request=DirectEdgeRequest(edge_id=choice.edge_id, payload=payload,
+                                      as_of=self._current_step),
         ))
 
     def _ask_for_text(self, choice: _CachedChoice) -> None:

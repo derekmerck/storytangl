@@ -44,6 +44,22 @@ def add_local_action_offer(
     )
 
 
+def withdraw_offer(offer: ScopedActionOffer, *, ctx: VmPhaseCtx) -> None:
+    """Withdraw a declaration: at once, or once no open call still names it.
+
+    An open call's Action is pinned until the call returns, and the callee reads its
+    owner through the declaration (``call.owner``). So a declaration that an open call
+    names is only marked retired: it offers nothing more, and reconciliation removes
+    it with its Action once the call is released.
+    """
+    pinned = set(ctx.get_meta().get("call_stack_ids") or ())
+    if any(edge.uid in pinned and getattr(edge, "offer_id", None) == offer.uid
+           for edge in offer.graph.find_edges(Selector(has_kind=Action))):
+        offer.tags = offer.tags | {"retired_offer"}
+    else:
+        offer.graph.remove(offer.uid, _ctx=ctx)
+
+
 def _scoped_offers(receiver: Block, *, ctx: VmPhaseCtx) -> dict[UUID, ScopedActionOffer]:
     if isinstance(receiver, MenuBlock) and not receiver.auto_provision:
         return {}
@@ -64,7 +80,8 @@ def _scoped_offers(receiver: Block, *, ctx: VmPhaseCtx) -> dict[UUID, ScopedActi
             edges = receiver.graph.find_edges(Selector(
                 has_kind=Affordance, predecessor_id=owner.uid,
             ))
-        candidates.extend(edge for edge in edges if isinstance(edge, ScopedActionOffer))
+        candidates.extend(edge for edge in edges
+                          if isinstance(edge, ScopedActionOffer) and "retired_offer" not in edge.tags)
     contexts = list(receiver.ancestors)
     offers = FindProvisioner(values=candidates).get_scoped_affordance_offers(contexts)
     return {offer.candidate.uid: offer.candidate for offer in offers}
@@ -120,6 +137,9 @@ def _remove_projection(action: Action, *, ctx: VmPhaseCtx) -> None:
     for dep in list(graph.find_edges(Selector(has_kind=Dependency, predecessor_id=action.uid))):
         graph.remove(dep.uid, _ctx=ctx)
     graph.remove(action.uid, _ctx=ctx)
+    offer = graph.get(action.offer_id)
+    if offer is not None and "retired_offer" in offer.tags:
+        withdraw_offer(offer, ctx=ctx)
 
 
 def offer_is_attached(action: Action, receiver: Block, *, ctx: VmPhaseCtx) -> bool:
