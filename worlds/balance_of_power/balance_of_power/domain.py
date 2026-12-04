@@ -38,17 +38,18 @@ from __future__ import annotations
 
 import hashlib
 from collections import ChainMap
+from collections.abc import Mapping
 from typing import Any
 
 from pydantic import Field
 
 from tangl.core import Node, Priority, Selector
-from tangl.journal.fragments import KvFragment
+from tangl.journal.fragments import ChoiceFragment, KvFragment
 from tangl.presentation import KvRow
 from tangl.core.behavior import BehaviorRegistry, DispatchLayer
 from tangl.prose.naming import NamedActor, naming_dispatch
 from tangl.prose.portraits import HasPortraits, portrait_dispatch
-from tangl.story import Actor, Block
+from tangl.story import Action, Actor, Block
 from tangl.vm import TraversableNode
 from tangl.vm.runtime.frame import PhaseCtx
 
@@ -96,9 +97,18 @@ class Profiled(Block):
     else from the namespace of the page it was entered from, in its own locals. So
     one page serves every country, or every policy, or every pair, and its
     self-loops keep the subject. This stands in for the visit's own arrival record (storytangl #754).
+
+    A self-loop's id is the same on every visit, so "source is cursor" cannot tell
+    which subject the reader saw. Each self-loop is offered with the subject as its
+    payload, and a submission whose payload names another subject is refused
+    (storytangl #757).
     """
 
     binds: list[str] = Field(default_factory=list)
+
+    @property
+    def subject(self) -> dict[str, Any]:
+        return {key: self.locals[key] for key in self.binds}
 
 
 class BoPPolicy(Node):
@@ -863,6 +873,30 @@ def bind_subject(*, caller: Profiled, ctx: PhaseCtx, **_kw: object) -> None:
     if missing := [key for key in caller.binds if key not in known]:
         raise ValueError(f"{caller.label} entered without its subject {missing}")
     caller.locals.update({key: known[key] for key in caller.binds})
+
+
+@bop_dispatch.register(task="compose_journal", wants_caller_kind=Profiled, wants_exact_kind=False,
+                       priority=Priority.LATE)
+def offer_with_subject(*, caller: Profiled, fragments: list, **_kw: object) -> list:
+    """Offer each self-loop with the subject it was rendered for, for the client to send back."""
+    return [
+        fragment.model_copy(update={"activation_payload": caller.subject})
+        if isinstance(fragment, ChoiceFragment) and caller.graph.get(fragment.edge_id).successor is caller
+        else fragment
+        for fragment in fragments
+    ]
+
+
+@bop_dispatch.register(task="validate_edge", wants_caller_kind=Action, wants_exact_kind=False)
+def refuse_a_stale_subject(*, caller: Action, ctx: PhaseCtx, **_kw: object) -> bool:
+    """A self-loop submitted for a subject the page no longer shows is a stale choice."""
+    page = caller.predecessor
+    sent = ctx.selected_payload
+    if isinstance(page, Profiled) and caller.successor is page and isinstance(sent, Mapping):
+        live = page.subject
+        if any(key in sent and sent[key] != value for key, value in live.items()):
+            raise ValueError(f"Stale choice: offered for {dict(sent)}, but the page now shows {live}")
+    return True
 
 
 @bop_dispatch.register(task="render_journal", wants_caller_kind=MapBlock, wants_exact_kind=False,

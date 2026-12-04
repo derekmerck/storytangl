@@ -156,9 +156,16 @@ churns handles and complicates return bookmarks and restore. One universal
 the question may assemble. A shared per-draw assessment buys most of the
 simplification without a new offer model.
 
-Adjacent decisions stay separate: #757 owns offer freshness across visits (a
-strict xfail in `test_balance_of_power_world.py` pins the sponsored-page case
-before a mechanism is chosen); #741 owns which occurrence a reference resolves to
+An offer existing and an offer being available are different questions, and
+neither is freshness. "Source is cursor" is the usual check that a submitted
+choice was offered here; on a shared page that serves many subjects it is not
+enough, because the same Action is offered on every visit. There the choice is
+offered with the subject it was rendered for as its payload, and submission
+refuses a payload that names another subject ("payload is live"). Balance of
+Power's `Profiled` pages do this world-locally. If the settings UI moves to the
+client and submits a battery of values atomically, the question changes shape.
+
+Adjacent decisions stay separate: #757 owns offer freshness across visits; #741 owns which occurrence a reference resolves to
 (the shared bard and two distinct dens together); #762 owns whether a bound actor
 is on stage (absent can still be callable); #703 owns competition among otherwise
 eligible offers, which needs the whole candidate set (Cedar City #100).
