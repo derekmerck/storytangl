@@ -17,13 +17,22 @@ globals:
 
 ## Effects
 
-Modify state when blocks are entered:
+Modify state when blocks are entered. Write a global through its owner:
 
 ```yaml
 effects:
-  - "has_key = True"
-  - "player_health -= 10"
+  - "graph.locals['has_key'] = True"
+  - "graph.locals['player_health'] -= 10"
 ```
+
+A bare `has_key = True` would only create a node-local shadow, so the
+compiler reports it as `compile:shadowed_symbol`. The same applies to a scene
+or block that redeclares an outer name in its own `locals`.
+
+Usage rule: the check covers the `locals` and `pre_effects`/`effects`/
+`post_effects` of statically authored scenes and blocks. Edge effects (they run
+in the arrival node's scope), templates and runtime-created nodes are not
+checked; the rule still applies to them.
 
 ## Conditions
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import difflib
 import logging
 from collections.abc import Mapping
@@ -39,6 +40,7 @@ ISSUE_PAYLOAD_CONSTRUCTION_FAILED = "compile:payload_construction_failed"
 ISSUE_UNKNOWN_AUTHORED_KEY = "compile:unknown_authored_key"
 ISSUE_UNRESOLVED_KIND = "compile:unresolved_kind"
 ISSUE_INVALID_DIALOG_CALLOUT = "compile:invalid_dialog_callout"
+ISSUE_SHADOWED_SYMBOL = "compile:shadowed_symbol"
 
 # The cardinal story vocabulary. Authored ``kind`` names resolve here first,
 # so a world bundle cannot redefine a name the core already owns.
@@ -68,6 +70,7 @@ _COMPILE_ISSUE_DETAIL_KEYS: dict[str, tuple[str, ...]] = {
     ISSUE_UNKNOWN_AUTHORED_KEY: ("key", "kind", "hint"),
     ISSUE_UNRESOLVED_KIND: ("kind", "fallback_kind", "known_kinds", "error"),
     ISSUE_INVALID_DIALOG_CALLOUT: ("header",),
+    ISSUE_SHADOWED_SYMBOL: ("name", "field"),
 }
 
 
@@ -596,6 +599,69 @@ def _report_dropped_authored_keys(
         )
 
 
+def _assigned_names(expr: str) -> set[str]:
+    """Bare names an effect expression assigns; ``a.b = ...`` and ``a[k] = ...`` assign none."""
+    try:
+        tree = ast.parse(expr)
+    except SyntaxError:
+        return set()
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+            targets = [node.target]
+        else:
+            continue
+        for target in targets:
+            names.update(
+                n.id for n in ast.walk(target)
+                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+            )
+    return names
+
+
+def _report_shadowed_symbols(
+    collector: _CompileCollector,
+    *,
+    data: Mapping[str, Any],
+    outer: set[str],
+    subject_label: str,
+    authored_path: str,
+) -> None:
+    """Report names in *data* that reuse a symbol an enclosing scope declares.
+
+    A node's namespace writes land in its own layer, so redeclaring or bare
+    assigning an outer name makes a silent node-local shadow (#512). Write
+    outer state through its owner instead, e.g. ``graph.locals['x'] = ...``.
+
+    Only the node's own effects are checked. Edge effects run on the arrival
+    node, whose scope is not known here, so they are a usage rule, not checked.
+    """
+    own = set(data.get("locals") or {})
+    found = [(name, "locals") for name in sorted(own & outer)]
+    for field_name in ("pre_effects", "effects", "post_effects"):
+        for index, effect in enumerate(data.get(field_name) or ()):
+            expr = effect.get("expr") if isinstance(effect, Mapping) else effect
+            if isinstance(expr, str):
+                found.extend(
+                    (name, f"{field_name}[{index}]")
+                    for name in sorted(_assigned_names(expr) & (outer - own))
+                )
+    for name, field_name in found:
+        collector.add_settled(
+            code=ISSUE_SHADOWED_SYMBOL,
+            severity=CompileSeverity.ERROR,
+            message=(
+                f"{name!r} is declared in an enclosing scope; this {field_name} entry "
+                f"would shadow it on {subject_label!r}."
+            ),
+            subject_label=subject_label,
+            authored_path=f"{authored_path}.{field_name}",
+            details={"name": name, "field": field_name},
+        )
+
+
 def _sanitize_issue_details(code: str, details: dict[str, JsonValue]) -> dict[str, JsonValue]:
     allowed_keys = _COMPILE_ISSUE_DETAIL_KEYS.get(code)
     if not allowed_keys:
@@ -923,6 +989,13 @@ class StoryCompiler:
                 authored_path_prefix=f"{scene_authored_path}.templates",
             )
 
+            _report_shadowed_symbols(
+                collector,
+                data=scene_data,
+                outer=set(locals_ns),
+                subject_label=scene_label,
+                authored_path=scene_authored_path,
+            )
             blocks = self._normalize_mapping(scene_data.get("blocks"))
             for block_index, block_label, block_data in blocks:
                 block_authored_path = _authored_item_path(
@@ -931,6 +1004,13 @@ class StoryCompiler:
                     block_label,
                 )
                 qualified_label = f"{scene_label}.{block_label}"
+                _report_shadowed_symbols(
+                    collector,
+                    data=block_data,
+                    outer=set(locals_ns) | set(scene_data.get("locals") or {}),
+                    subject_label=qualified_label,
+                    authored_path=block_authored_path,
+                )
                 actions = self._canonicalize_action_specs(
                     self._normalize_list(block_data.get("actions")),
                     default_activation=DEFAULT_ACTIVATION_BY_FIELD["actions"],
