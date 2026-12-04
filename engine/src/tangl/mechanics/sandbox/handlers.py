@@ -2636,6 +2636,7 @@ def establish_sandbox_scheduled_events(
         _prune_scheduled_bindings(
             location, contributions=contributions, ctx=location_ctx, retained_only=True,
         )
+        bound: list[Action] = []
         for contribution in contributions:
             action = _bind_scheduled_event(location, contribution=contribution, ctx=location_ctx)
             if action is None and caller.frozen_shape:
@@ -2643,6 +2644,15 @@ def establish_sandbox_scheduled_events(
                     f"Frozen story cannot bind scheduled event {contribution.event.label!r} "
                     f"at {location.get_label()!r} to {contribution.event.target!r}"
                 )
+            if action is not None:
+                bound.append(action)
+        # Kept bindings hold their startup slots; restore final declaration order.
+        current = [
+            action for action in location.edges_out(Selector(has_kind=Action))
+            if action in bound
+        ]
+        if current != bound:
+            caller.move_edges_to_end(bound)
 
 
 @on_story_materialized(wants_caller_kind=SandboxLocation, wants_exact_kind=False)
