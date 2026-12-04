@@ -171,11 +171,12 @@ scenes:
             effects: ["case.present('account_royalist_clientele')"]
           - text: "Withdraw the invoice"
             successor: madeleine
-            conditions: ["'account_royalist_clientele' in [p.label for p in case.presented()]"]
+            conditions: ["case.verdict is None", "'account_royalist_clientele' in [p.label for p in case.presented()]"]
             effects: ["case.withdraw('account_royalist_clientele')"]
           - text: "Commission Victoire to forge an account book that names someone else (20 livres)"
             successor: madeleine
             conditions:
+              - "case.verdict is None"
               - "player.proxy != 'lucien'"
               - "player.ledger('livres') >= 20"
               - "not player.has_asset('account_royalist_clientele:forged')"
@@ -212,7 +213,7 @@ scenes:
             effects: ["case.present('letter_emigre_remittances')"]
           - text: "Withdraw the letter"
             successor: helene
-            conditions: ["'letter_emigre_remittances' in [p.label for p in case.presented()]"]
+            conditions: ["case.verdict is None", "'letter_emigre_remittances' in [p.label for p in case.presented()]"]
             effects: ["case.withdraw('letter_emigre_remittances')"]
           - text: "Let the committee rule"
             successor: helene

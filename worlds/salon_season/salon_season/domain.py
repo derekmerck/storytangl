@@ -167,7 +167,11 @@ class Debutante(Player, HasAssets):
         """
 
         definition = _definition(piece)
+        # Identity-derived uid (the core/template.py convention): the player's
+        # copy of this paper is the same entity whenever and however it is
+        # minted, so replay from before it existed rebuilds the same token.
         token = CredentialComponent(
+            uid=uuid5(self.uid, label or piece),
             label=label or piece,
             token_from=definition.label,
             subject_id=subject_id(about),
@@ -241,7 +245,7 @@ class CaseBlock(Block):
     truth: CredentialDisposition | None = None
     goal: Goal | None = None
     verdict: CredentialDisposition | None = None
-    struck: list[UUID] = Field(default_factory=list)
+    struck: list[UUID] = Field(default_factory=list, json_schema_extra={"include": True})
     force_catch: bool | None = None  # test seam: pin the catch roll
 
     @model_validator(mode="after")
@@ -315,6 +319,7 @@ class CaseBlock(Block):
         self.packet.possessions = list(self.charges)
         self.packet.bind_owner(self)
         certificat = CredentialComponent(
+            uid=uuid5(self.uid, "certificat"),
             label=f"{self.accused}:certificat",
             token_from=_definition("certificat_liberty").label,
             subject_id=subject_id(self.accused),
@@ -349,16 +354,22 @@ class CaseBlock(Block):
         )
 
     def present(self, label: str) -> None:
+        if self.verdict is not None:
+            raise ValueError("The committee has ruled; the record is closed")
         piece = next(piece for piece in self.pool() if piece.label == label)
         self.packet.assign(CREDENTIAL_PACKET_SLOT, piece)
 
     def withdraw(self, label: str) -> None:
+        if self.verdict is not None:
+            raise ValueError("The committee has ruled; the record is closed")
         piece = next(piece for piece in self.presented() if piece.label == label)
         self.packet.unassign(CREDENTIAL_PACKET_SLOT, piece)
 
     def forge(self, piece: str) -> None:
         """Commission a forgery from Victoire. It looks valid; its maker is the fact."""
 
+        if self.verdict is not None:
+            raise ValueError("The committee has ruled; the record is closed")
         self.player.pay("livres", FORGERY_FEE)
         forged = self.player.keep(
             piece, about=self.accused, provenance="victoire", label=f"{piece}:forged"

@@ -222,3 +222,44 @@ def test_mid_session_restore_continues(game):
     restored.resolve_choice(commit.uid)
     assert _case(restored, "madeleine").ruling == "release"
     assert _player(restored).ledger("committed_influence") == 2
+
+
+def _choose(ledger: Ledger, *texts: str) -> None:
+    for text in texts:
+        edge = next(e for e in ledger.cursor.edges_out(Selector(has_kind=Action))
+                    if e.text == text)
+        ledger.resolve_choice(edge.uid)
+
+
+COMMISSION = ["Commission Victoire to forge an account book that names someone else (20 livres)",
+              "Present the forged account book", "Let the committee rule"]
+
+
+def test_forgery_roll_replays_from_before_the_forgery_exists(game):
+    """Commission -> verdict from a pre-commission checkpoint, catch roll left to the seed."""
+    g = game().play(*PRINCE)  # checkpoint: Madeleine's case open, no forgery yet
+    outcomes = []
+    for _ in range(2):
+        ledger = g.restored()
+        assert ledger.graph.find_one(Selector(label="account_royalist_clientele:forged")) is None
+        _choose(ledger, *COMMISSION)
+        case = _case(ledger, "madeleine")
+        assert case.force_catch is None
+        forged = _player(ledger).get_asset("account_royalist_clientele:forged")
+        outcomes.append((forged.uid, case.verdict, list(case.struck)))
+    live = g.play(*COMMISSION).restored()
+    forged = _player(live).get_asset("account_royalist_clientele:forged")
+    assert outcomes[0] == outcomes[1] == (
+        forged.uid, _case(live, "madeleine").verdict, list(_case(live, "madeleine").struck))
+
+
+@pytest.mark.parametrize("route, moves, onward", [
+    (PRINCE, COMMISSION, "Next case"),
+    (LUCIEN, ["Present the invoice for the white gown", "Let the committee rule"], "Next case"),
+    (LUCIEN, ["Let the committee rule", "Next case", "Present her steward's letter",
+              "Let the committee rule"], "Leave the Section house"),
+])
+def test_the_ruling_closes_the_record(game, route, moves, onward):
+    g = game().play(*route, *moves)
+    offered = {text for text, choice in g.choices().items() if choice.available}
+    assert offered == {onward}
