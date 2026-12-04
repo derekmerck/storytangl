@@ -45,10 +45,6 @@ class ConnectionGroupManager(ComponentManager[Connector]):
             for slot_name in self._required_slot_names()
         )
 
-    def _drop_unassigned_cache(self, connector_id: UUID) -> None:
-        if not any(connector.uid == connector_id for connector in self.all_components()):
-            self._component_cache.pop(connector_id, None)
-
     def is_connected(self, connector: Connector) -> bool:
         return connector.uid in self.connection_ids
 
@@ -79,8 +75,11 @@ class ConnectionGroupManager(ComponentManager[Connector]):
         other_manager: "ConnectionGroupManager | None" = None,
     ) -> bool:
         second_manager = other_manager or self
+        registry = self._owner_registry()
+        # Pairings are UUID relationships, resolved through one shared graph.
         return (
-            self._owner_registry() is second_manager._owner_registry()
+            registry is not None
+            and registry is second_manager._owner_registry()
             and self._compatible(first, second)
             and not self.is_connected(first)
             and not second_manager.is_connected(second)
@@ -99,11 +98,6 @@ class ConnectionGroupManager(ComponentManager[Connector]):
 
         self._validate_component_registry(first)
         second_manager._validate_component_registry(second)
-        if self._owner_registry() is None:
-            self._component_cache[first.uid] = first
-            self._component_cache[second.uid] = second
-            second_manager._component_cache[second.uid] = second
-            second_manager._component_cache[first.uid] = first
 
         self.connection_ids[first.uid] = second.uid
         second_manager.connection_ids[second.uid] = first.uid
@@ -133,8 +127,6 @@ class ConnectionGroupManager(ComponentManager[Connector]):
             raise ValueError(f"Cannot disconnect {first.label!r} from {second.label!r}")
         self.connection_ids.pop(first.uid, None)
         second_manager.connection_ids.pop(second.uid, None)
-        self._drop_unassigned_cache(second.uid)
-        second_manager._drop_unassigned_cache(first.uid)
 
     def _find_group_pairings(
         self,

@@ -51,9 +51,10 @@ class CredentialsBlock(HasGame, Block):
     _game_handler_class = CredentialsGameHandler
 
 
-def _roster() -> list[CredentialCase]:
+def _roster(owner: object) -> list[CredentialCase]:
     return [
         CredentialCase(
+            owner=owner,
             candidate_name="Edda Marrow",
             presented_documents={"passport": "A worn passport."},
             hidden_facts={"passport": "The seal is wrong for this border."},
@@ -62,6 +63,7 @@ def _roster() -> list[CredentialCase]:
             id_card=CredentialToken(indication=IND.TRAVEL, status=S.MISSING_SEAL),
         ),
         CredentialCase(
+            owner=owner,
             candidate_name="Tomas Vey",
             presented_documents={"passport": "A crisp passport."},
             region=Region.LOCAL,
@@ -74,7 +76,7 @@ def _roster() -> list[CredentialCase]:
 def _block_and_ctx() -> tuple[CredentialsBlock, PhaseCtx]:
     graph = Graph(label="credentials_info")
     block = graph.add_node(kind=CredentialsBlock, label="checkpoint")
-    block.game.roster = _roster()
+    block.game.roster = _roster(block)
     block.game.restriction_map = RULES
     block.game_handler.setup(block.game)
     ledger = Ledger.from_graph(graph, entry_id=block.uid)
@@ -184,6 +186,7 @@ class TestCaseSummaryChannel:
         block = graph.add_node(kind=CredentialsBlock, label="checkpoint")
         block.game.roster = [
             CredentialCase(
+                owner=block,
                 candidate_name="Goran Siv",
                 presented_documents={"passport": "An id.", "work permit": "Unsealed."},
                 region=Region.LOCAL,

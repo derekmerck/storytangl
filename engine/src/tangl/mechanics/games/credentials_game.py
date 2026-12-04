@@ -79,7 +79,6 @@ from tangl.mechanics.transaction import (
     ComponentSlotAssetHolder,
     TransactionOffer,
 )
-from tangl.mechanics.presence.look import HasSimpleLook
 from tangl.prose import TextRenderSession
 from tangl.story.presentation import render_text_as
 from tangl.vm.ctx import VmPhaseCtx
@@ -278,7 +277,7 @@ class CredentialCaseResult(BaseModelPlus):
 CredentialCase.model_rebuild(_types_namespace={"CredentialCaseResult": CredentialCaseResult})
 
 
-def _default_roster() -> list[CredentialCase]:
+def _default_roster(owner: object | None) -> list[CredentialCase]:
     """A two-candidate shift so a bare game is playable and demonstrable."""
 
     return [
@@ -288,7 +287,7 @@ def _default_roster() -> list[CredentialCase]:
                 "travel permit": "A permit stamped for this week.",
             },
             packet_manager=materialize_packet(
-                owner=object(),
+                owner=owner,
                 region=Region.LOCAL,
                 purpose=Indication.TRAVEL,
                 id_card=CredentialToken(
@@ -310,7 +309,7 @@ def _default_roster() -> list[CredentialCase]:
             hidden_facts={},
             packet_hidden_facts={},
             packet_manager=materialize_packet(
-                owner=object(),
+                owner=owner,
                 region=Region.LOCAL,
                 purpose=Indication.TRAVEL,
                 id_card=CredentialToken(indication=Indication.TRAVEL),
@@ -1011,13 +1010,6 @@ class CredentialsGame(PickingGame):
     )
     _component_manager_owner: object | None = PrivateAttr(default=None)
 
-    @model_validator(mode="after")
-    def _initialize_default_roster(self) -> Self:
-        """Supply the standalone roster only when no authored offers exist."""
-        if not self.roster and not self.offers:
-            self.roster = _default_roster()
-        return self
-
     def bind_component_managers(self, owner: object) -> None:
         """Bind assembly packet managers in already materialized cases to ``owner``."""
 
@@ -1064,7 +1056,7 @@ class CredentialsGame(PickingGame):
                 materialize(
                     offer,
                     self.restriction_map,
-                    owner=self._component_manager_owner or object(),
+                    owner=self._component_manager_owner,
                     catalog=(
                         self._credential_catalog(self._component_manager_owner)
                         if self._component_manager_owner is not None
@@ -1279,17 +1271,10 @@ class CredentialsGameHandler(PickingGameHandler[CredentialsGame]):
     def on_setup(self, game: CredentialsGame) -> None:
         """Prepare graph-owned offers, without sampling an unresolved lazy roster."""
 
-        if game.has_component_manager_owner:
-            game.bind_component_managers(game._component_manager_owner)
-            for case in game.roster:
-                packet = case.packet_manager
-                graph = packet._owner_registry()
-                if graph is not None:
-                    subject = graph.get(packet.bearer_id)
-                    if subject is None:
-                        graph.add(HasSimpleLook(uid=packet.bearer_id, label=case.candidate_name))
-                    elif not isinstance(subject, HasSimpleLook):
-                        raise ValueError("Credential bearer UID belongs to another graph item")
+        if not game.roster and not game.offers:
+            # A bare game gets the demonstration shift, built where it will
+            # live: on its owner's graph when it has one.
+            game.roster = _default_roster(game._component_manager_owner)
         if game.has_component_manager_owner and game.offers:
             case = game.prepare_case(game.case_index)
             if not case.presented_documents:

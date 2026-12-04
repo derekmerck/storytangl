@@ -44,11 +44,12 @@ from tangl.vm import Frame, Ledger, TraversableEdge as ChoiceEdge
 from tangl.vm.runtime.frame import PhaseCtx
 
 
-def _two_case_roster() -> list[CredentialCase]:
+def _two_case_roster(owner: object | None = None) -> list[CredentialCase]:
     """A deny-then-pass shift, with case 0 carrying an extra 'baggage' document."""
 
     return [
         CredentialCase(
+            owner=owner,
             candidate_name="Edda Marrow",
             presented_documents={
                 "passport": "A worn passport with a blurred seal.",
@@ -62,6 +63,7 @@ def _two_case_roster() -> list[CredentialCase]:
             correct_disposition=CredentialDisposition.DENY,
         ),
         CredentialCase(
+            owner=owner,
             candidate_name="Tomas Vey",
             presented_documents={
                 "passport": "A crisp passport, seal sharp and current.",
@@ -90,9 +92,8 @@ class CredentialsBlock(HasGame, Block):
 
 def test_document_selector_restores_and_resolves_json_piece_input_before_update() -> None:
     graph = Graph()
-    host = graph.add_node(
-        kind=CredentialsBlock, game_state=CredentialsGame(roster=_two_case_roster()),
-    )
+    host = graph.add_node(kind=CredentialsBlock)
+    host.game_state = CredentialsGame(roster=_two_case_roster(host))
     host.game_handler.setup(host.game)
     moves = project_game_moves(host, ctx=PhaseCtx(graph=graph, cursor_id=host.uid))
     edge = next(edge for edge in moves if edge.accepts.kind == "pieces")
@@ -449,9 +450,6 @@ class TestCredentialsIntegration:
         restrictions = Restrictions.from_map(
             {Region.LOCAL: {Indication.TRAVEL: RestrictionLevel.WITH_ID}}
         )
-        case = build_valid(Region.LOCAL, Indication.TRAVEL, restrictions)
-        degrade(case, [FailureMode.MISSING_ID])
-
         graph = Graph(label="credential_id_response")
         intro = graph.add_node(kind=Block, label="intro")
         victory = graph.add_node(kind=Block, label="victory")
@@ -464,6 +462,8 @@ class TestCredentialsIntegration:
             defeat_dest=defeat,
             label="checkpoint",
         )
+        case = build_valid(Region.LOCAL, Indication.TRAVEL, restrictions, owner=block)
+        degrade(case, [FailureMode.MISSING_ID])
         block.game.roster = [case]
         block.game.restriction_map = restrictions
         block.game_handler.setup(block.game)
@@ -496,7 +496,7 @@ class TestCredentialsIntegration:
             defeat_dest=defeat,
             label="checkpoint",
         )
-        block.game.roster = _two_case_roster()
+        block.game.roster = _two_case_roster(block)
         block.game_handler.setup(block.game)
 
         intro_to_checkpoint = ChoiceEdge(
@@ -534,7 +534,7 @@ class TestCredentialsIntegration:
     def test_context_exports_discovered_findings(self) -> None:
         graph = Graph(label="credential_context")
         block = graph.add_node(kind=CredentialsBlock, label="checkpoint")
-        block.game.roster = _two_case_roster()
+        block.game.roster = _two_case_roster(block)
         block.game_handler.setup(block.game)
         block.game_handler.receive_move(block.game, ("inspect", "passport"))
 

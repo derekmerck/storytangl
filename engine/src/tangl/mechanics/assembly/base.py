@@ -322,7 +322,14 @@ class SlottedContainer(BaseModel, Generic[CT]):
 
 
 class ComponentManager(Unstructurable, SlottedContainer[CT], Generic[CT]):
-    """Owner-bound slotted manager that persists graph-member assignments by UUID."""
+    """Owner-bound slotted manager that persists graph-member assignments by UUID.
+
+    A manager whose owner is on a graph keeps each slot as a graph-owned
+    :class:`DiscreteAssetWallet`. A manager with no graph owner is plain
+    slot policy over the components it holds, and is never adopted: a
+    graph-bound assembly is built on its owner's graph, at setup or an accepted
+    provisioning/materialization boundary, not off the graph and moved in.
+    """
 
     assignments: dict[str, list[CT]] = Field(
         default_factory=lambda: defaultdict(list),
@@ -332,32 +339,16 @@ class ComponentManager(Unstructurable, SlottedContainer[CT], Generic[CT]):
         default_factory=dict,
         json_schema_extra={"include": True},
     )
-    _component_cache: dict[UUID, CT] = PrivateAttr(default_factory=dict)
     _holder_labels: dict[str, dict[UUID, str]] = PrivateAttr(default_factory=dict)
 
     def bind_owner(self, owner: Any) -> "ComponentManager[CT]":
+        registry = getattr(owner, "registry", None) if owner is not None else None
+        if registry is not None and self.assignments:
+            raise ValueError(
+                "Cannot bind a manager holding unbound components to a graph owner; "
+                "build graph-bound assemblies on the owner's graph"
+            )
         self.owner = owner
-        if self._owner_registry() is not None and self.assignments:
-            pending = self.assignments
-            components_by_id: dict[UUID, CT] = {}
-            for components in pending.values():
-                for component in components:
-                    accepted, reason = self.can_accept_component_registry(component)
-                    if not accepted:
-                        raise ValueError(reason)
-                    existing = components_by_id.setdefault(component.uid, component)
-                    if existing is not component:
-                        raise ValueError("Assigned component UID belongs to another item")
-            for components in pending.values():
-                for component in components:
-                    self._validate_component_registry(component)
-            for slot_name, components in pending.items():
-                wallet = self.prepare_slot(slot_name)
-                for component in components:
-                    wallet.add_asset(component)
-            self.assignments = defaultdict(list)
-        if self._owner_registry() is not None:
-            self._component_cache.clear()
         return self
 
     def _slot_names(self) -> list[str]:
@@ -370,13 +361,10 @@ class ComponentManager(Unstructurable, SlottedContainer[CT], Generic[CT]):
 
     def _resolve_component(self, component_id: UUID) -> CT:
         registry = self._owner_registry()
-        if registry is not None:
-            component = registry.get(component_id)
-            if component is not None:
-                return cast(CT, component)
-        elif component_id in self._component_cache:
-            return self._component_cache[component_id]
-        raise KeyError(f"Component {component_id} is not available through the owner registry")
+        component = registry.get(component_id) if registry is not None else None
+        if component is None:
+            raise KeyError(f"Component {component_id} is not available through the owner registry")
+        return cast(CT, component)
 
     def slot_wallet(self, slot_name: str) -> DiscreteAssetWallet | None:
         wallet_id = self.slot_wallet_ids.get(slot_name)
@@ -472,7 +460,6 @@ class ComponentManager(Unstructurable, SlottedContainer[CT], Generic[CT]):
     def _add_to_slot(self, slot_name: str, component: CT) -> None:
         if self._owner_registry() is None:
             self.assignments[slot_name].append(component)
-            self._component_cache[component.uid] = component
         else:
             self._validate_component_registry(component)
             wallet = self.prepare_slot(slot_name)
@@ -489,8 +476,6 @@ class ComponentManager(Unstructurable, SlottedContainer[CT], Generic[CT]):
             components.remove(component)
             if not components:
                 self.assignments.pop(slot_name, None)
-            if not any(component in items for items in self.assignments.values()):
-                self._component_cache.pop(component.uid, None)
         else:
             wallet = self.slot_wallet(slot_name)
             if wallet is None or not wallet.has_asset(component):

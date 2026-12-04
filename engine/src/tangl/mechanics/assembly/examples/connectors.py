@@ -4,7 +4,7 @@ from typing import ClassVar
 
 from pydantic import Field, model_validator
 
-from tangl.core import Node, Registry
+from tangl.core import Graph, Node, Registry
 from tangl.mechanics.assembly import ConnectionGroupManager, Connector, ConnectorPolarity, Slot
 
 
@@ -53,10 +53,11 @@ def connector(label: str, shape: str, polarity: ConnectorPolarity) -> Connector:
     )
 
 
-def build_pc() -> ConnectedDevice:
-    """Return a PC-like device that requires power, video, and USB connections."""
+def build_pc(graph: Graph) -> ConnectedDevice:
+    """Build a PC-like device on ``graph`` that requires power, video, and USB connections."""
 
-    device = ConnectedDevice(
+    device = graph.add_node(
+        kind=ConnectedDevice,
         label="pc",
         connections=DeviceConnectionGroup(
             required_connection_slots={"power", "video", "usb"},
@@ -68,10 +69,10 @@ def build_pc() -> ConnectedDevice:
     return device
 
 
-def build_pc_cable_bundle() -> ConnectedDevice:
-    """Return a cable bundle with plugs matching the PC example."""
+def build_pc_cable_bundle(graph: Graph) -> ConnectedDevice:
+    """Build a cable bundle on ``graph`` with plugs matching the PC example."""
 
-    device = ConnectedDevice(label="pc-cable-bundle")
+    device = graph.add_node(kind=ConnectedDevice, label="pc-cable-bundle")
     device.add_connector("power", connector("cable-power-plug", "power", "plug"))
     device.add_connector("video", connector("cable-video-plug", "video", "plug"))
     device.add_connector("usb", connector("cable-usb-plug", "usb", "plug"))

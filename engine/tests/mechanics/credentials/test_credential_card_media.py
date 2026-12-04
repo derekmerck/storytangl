@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -72,6 +74,7 @@ def _story_media_root(tmp_path: Path):
 
 
 def _case(
+    owner: object | None = None,
     *,
     status: CredentialStatus = CredentialStatus.VALID,
     candidate_name: str = "Ada Venn",
@@ -89,7 +92,7 @@ def _case(
         candidate_name=candidate_name,
         presented_documents={"passport": "An identity document."},
         packet_manager=materialize_packet(
-            owner=object(),
+            owner=owner,
             region=Region.LOCAL,
             purpose=Indication.TRAVEL,
             id_card=CredentialToken(indication=Indication.TRAVEL, status=status),
@@ -110,7 +113,7 @@ def _live_card_case(
     tmp_path: Path,
     *,
     status: CredentialStatus = CredentialStatus.VALID,
-    roster: list[CredentialCase] | None = None,
+    roster: list[Callable[..., CredentialCase]] | None = None,
     setup: bool = True,
 ):
     monkeypatch.setattr(
@@ -124,11 +127,9 @@ def _live_card_case(
         }
     )
     story = world.create_story("credential-card-story").graph
-    block = story.add_node(
-        kind=_CredentialsBlock,
-        label="checkpoint",
-        game_state=CredentialsGame(roster=roster or [_case(status=status)]),
-    )
+    block = story.add_node(kind=_CredentialsBlock, label="checkpoint")
+    builders = roster or [partial(_case, status=status)]
+    block.game_state = CredentialsGame(roster=[build(owner=block) for build in builders])
     handler = block.game_handler
     projection = None
     if setup:
@@ -475,13 +476,15 @@ def test_lifecycle_provisions_the_next_candidate_during_update(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    first_case = _case(candidate_name="Ada Venn", definition_label="card-id-one")
-    second_case = _case(candidate_name="Bea Moss", definition_label="card-id-two")
     story, block, _, _ = _live_card_case(
         monkeypatch,
         tmp_path,
-        roster=[first_case, second_case],
+        roster=[
+            partial(_case, candidate_name="Ada Venn", definition_label="card-id-one"),
+            partial(_case, candidate_name="Bea Moss", definition_label="card-id-two"),
+        ],
     )
+    first_case, second_case = block.game.roster
     frame = Frame(graph=story, cursor=block)
     block.game_handler.receive_move(block.game, CredentialsMove(kind="inspect", target="passport"))
     action = Action(

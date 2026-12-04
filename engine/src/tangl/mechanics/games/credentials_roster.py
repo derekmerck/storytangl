@@ -339,7 +339,7 @@ def materialize(
         rules,
         candidate_name=offer.candidate_name,
         contraband=list(offer.contraband),
-        owner=owner or object(),
+        owner=owner,
         catalog=catalog,
         bearer_id=offer.bearer_id,
     )

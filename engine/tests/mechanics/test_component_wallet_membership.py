@@ -67,16 +67,17 @@ def test_slot_groups_roundtrip_and_preflight_are_pure() -> None:
     assert restored.value_hash() == graph.value_hash()
 
 
-def test_detached_adoption_discards_pending_objects() -> None:
+def test_a_graph_owner_does_not_adopt_parts_assigned_off_the_graph() -> None:
     owner = Machine()
     part = Component(label="part")
     owner.parts.assign("left", part)
     graph = Graph()
     graph.add(owner)
-    owner.parts.bind_owner(owner)
-    assert owner.parts.get_slot("left") == [part]
-    assert graph.get(part.uid) is part
-    assert not owner.parts.assignments and not owner.parts._component_cache
+    before = graph.value_hash(), len(graph.members)
+    with pytest.raises(ValueError, match="build graph-bound assemblies"):
+        owner.parts.bind_owner(owner)
+    assert part.registry is None
+    assert (graph.value_hash(), len(graph.members)) == before
 
 
 def test_missing_assigned_component_fails_visibly() -> None:
@@ -87,21 +88,6 @@ def test_missing_assigned_component_fails_visibly() -> None:
     graph.remove(part.uid)
     with pytest.raises(KeyError, match="missing"):
         owner.parts.get_slot("left")
-
-
-def test_detached_adoption_rejects_foreign_part_without_partial_registration() -> None:
-    owner = Machine()
-    fresh = Component(label="fresh")
-    foreign = Component(label="foreign", registry=Graph())
-    owner.parts.assign("left", fresh)
-    owner.parts.assign("right", foreign)
-    graph = Graph()
-    graph.add(owner)
-    before = graph.value_hash(), len(graph.members)
-    with pytest.raises(ValueError, match="owner's registry"):
-        owner.parts.bind_owner(owner)
-    assert fresh.registry is None
-    assert (graph.value_hash(), len(graph.members)) == before
 
 
 def test_vehicle_token_state_and_wallet_identity_survive_json() -> None:

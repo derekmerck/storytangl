@@ -23,16 +23,17 @@ def make_credential_case(
     id_card: CredentialToken | None = None,
     packet: Sequence[CredentialToken] = (),
     possessions: Sequence[ContrabandItem] = (),
+    owner: object | None = None,
     **case_fields: object,
 ) -> CredentialCase:
-    """Construct a test case with one unhosted assembly packet manager."""
+    """Construct a test case whose packet is built on ``owner``'s graph, if any."""
 
     candidate_name = str(case_fields.get("candidate_name", "Traveler"))
     packet_manager = case_fields.pop("packet_manager", None)
     return CredentialCase(
         packet_manager=packet_manager
         or materialize_packet(
-            owner=object(),
+            owner=owner,
             region=region,
             purpose=purpose,
             id_card=id_card,

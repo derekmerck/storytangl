@@ -6,7 +6,7 @@ from typing import ClassVar
 
 import pytest
 
-from tangl.core import Graph, Selector
+from tangl.core import Graph, Node, Selector
 from tangl.mechanics.assembly import ConnectionGroupManager, Connector, ConnectorPolarity, Slot
 from tangl.mechanics.assembly.examples.connectors import (
     ConnectedDevice,
@@ -25,6 +25,12 @@ class ConnectionGroup(ConnectionGroupManager):
     }
 
 
+def _group() -> ConnectionGroup:
+    """A connection group whose owner is on a graph, where its pairings resolve."""
+    owner = Graph().add_node(kind=Node, label="hub")
+    return ConnectionGroup().bind_owner(owner)
+
+
 def endpoint(label: str, shape: str, polarity: ConnectorPolarity) -> Connector:
     return Connector(
         label=label,
@@ -34,7 +40,7 @@ def endpoint(label: str, shape: str, polarity: ConnectorPolarity) -> Connector:
 
 
 def test_connector_group_connects_matching_shape_and_opposite_polarity() -> None:
-    group = ConnectionGroup()
+    group = _group()
     plug = endpoint("power-plug", "power", "plug")
     socket = endpoint("power-socket", "power", "socket")
 
@@ -56,7 +62,7 @@ def test_connector_group_connects_matching_shape_and_opposite_polarity() -> None
 
 
 def test_connector_group_rejects_incompatible_or_busy_endpoints() -> None:
-    group = ConnectionGroup()
+    group = _group()
     plug = endpoint("power-plug", "power", "plug")
     second_plug = endpoint("second-power-plug", "power", "plug")
     video_socket = endpoint("video-socket", "video", "socket")
@@ -79,7 +85,7 @@ def test_connector_group_rejects_incompatible_or_busy_endpoints() -> None:
 
 
 def test_connector_group_requires_disconnect_before_unassign() -> None:
-    group = ConnectionGroup()
+    group = _group()
     plug = endpoint("power-plug", "power", "plug")
     socket = endpoint("power-socket", "power", "socket")
 
@@ -107,11 +113,11 @@ def test_connector_group_registers_assigned_connectors_with_owner_graph() -> Non
     assert owner.connections.get_slot("usb") == [plug]
 
 
-def test_prebuilt_connection_group_registers_connectors_when_owner_enters_graph() -> None:
+def test_a_device_built_on_a_graph_restores_its_connectors() -> None:
     graph = Graph()
-    pc = build_pc()
+    pc = build_pc(graph)
 
-    graph.add(pc)
+    assert graph.get(pc.connections.get_slot("power")[0].uid) is not None
     restored = Graph.structure(graph.unstructure())
     restored_pc = restored.find_one(Selector(label="pc"))
     restored_power = restored.find_one(Selector(label="pc-power-socket"))
@@ -182,7 +188,7 @@ def test_connector_group_roundtrip_preserves_pair_ids() -> None:
 
 
 def test_connection_ids_are_json_safe_constructor_form() -> None:
-    group = ConnectionGroup()
+    group = _group()
     plug = endpoint("power-plug", "power", "plug")
     socket = endpoint("power-socket", "power", "socket")
 
@@ -204,28 +210,38 @@ def test_connection_ids_are_json_safe_constructor_form() -> None:
     }
 
 
-def test_disconnect_drops_remote_cache_entries() -> None:
-    pc = ConnectedDevice(label="pc")
-    cable = ConnectedDevice(label="cable")
+def test_peers_resolve_through_the_shared_graph_across_managers() -> None:
+    graph = Graph()
+    pc = graph.add_node(kind=ConnectedDevice, label="pc")
+    cable = graph.add_node(kind=ConnectedDevice, label="cable")
     pc_power = pc.add_connector("power", endpoint("pc-power-socket", "power", "socket"))
     cable_power = cable.add_connector("power", endpoint("cable-power-plug", "power", "plug"))
 
     pc.connections.connect(pc_power, cable_power, other_manager=cable.connections)
 
-    assert cable_power.uid in pc.connections._component_cache
-    assert pc_power.uid in cable.connections._component_cache
+    assert pc.connections.connected_to(pc_power) is cable_power
+    assert cable.connections.connected_to(cable_power) is pc_power
 
     pc.connections.disconnect(pc_power, cable_power, other_manager=cable.connections)
 
-    assert pc_power.uid in pc.connections._component_cache
-    assert cable_power.uid not in pc.connections._component_cache
-    assert cable_power.uid in cable.connections._component_cache
-    assert pc_power.uid not in cable.connections._component_cache
+    assert pc.connections.connected_to(pc_power) is None
+    assert graph.get(cable_power.uid) is cable_power
+
+
+def test_connections_need_an_owner_graph() -> None:
+    group = ConnectionGroup()
+    plug = endpoint("power-plug", "power", "plug")
+    socket = endpoint("power-socket", "power", "socket")
+
+    assert not group.can_connect(plug, socket)
+    with pytest.raises(ValueError):
+        group.connect(plug, socket)
 
 
 def test_pc_like_connection_group_completes_against_matching_cable_bundle() -> None:
-    pc = build_pc()
-    cable_bundle = build_pc_cable_bundle()
+    graph = Graph()
+    pc = build_pc(graph)
+    cable_bundle = build_pc_cable_bundle(graph)
 
     assert not pc.connections.is_complete
     assert pc.connections.can_connect_group(cable_bundle.connections)
@@ -237,8 +253,9 @@ def test_pc_like_connection_group_completes_against_matching_cable_bundle() -> N
 
 
 def test_pc_like_connection_group_rejects_incomplete_cable_bundle() -> None:
-    pc = build_pc()
-    cable_bundle = ConnectedDevice(label="incomplete-cable-bundle")
+    graph = Graph()
+    pc = build_pc(graph)
+    cable_bundle = graph.add_node(kind=ConnectedDevice, label="incomplete-cable-bundle")
     cable_bundle.add_connector("power", connector("cable-power-plug", "power", "plug"))
 
     assert not pc.connections.can_connect_group(cable_bundle.connections)
@@ -248,11 +265,13 @@ def test_pc_like_connection_group_rejects_incomplete_cable_bundle() -> None:
 
 
 def test_required_connection_slots_must_have_connectors() -> None:
-    pc = ConnectedDevice(
+    graph = Graph()
+    pc = graph.add_node(
+        kind=ConnectedDevice,
         label="pc",
         connections=DeviceConnectionGroup(required_connection_slots={"power"}),
     )
-    cable_bundle = build_pc_cable_bundle()
+    cable_bundle = build_pc_cable_bundle(graph)
 
     assert not pc.connections.is_complete
     assert not pc.connections.can_connect_group(cable_bundle.connections)
