@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import pytest
 
+from pydantic import ValidationError
+
 from tangl.core import Selector
+from tangl.ir.story_ir.scene_script_models import BlockScript
 from tangl.journal.fragments import ContentFragment
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.story import Action, Block, Draw, InitMode, World
@@ -37,7 +40,12 @@ def _script(sides: int = 3) -> dict:
                         "draws": {"lane": sides},
                         "actions": [*ways, {"text": "Ask", "successor": "aside", "return": True}],
                     },
-                    {"label": "aside", "content": "An aside."},
+                    {
+                        "label": "aside",
+                        "content": "An aside.",
+                        # Never open, but planning aside still plans fork as frontier.
+                        "actions": [{"text": "Back", "successor": "fork", "conditions": ["False"]}],
+                    },
                     *(
                         {
                             "label": f"way{face}",
@@ -155,19 +163,35 @@ def test_each_visit_has_its_own_draw():
 
 @pytest.mark.parametrize("return_phase", [ResolutionPhase.PLANNING, ResolutionPhase.UPDATE])
 def test_a_call_resumes_its_visit_and_keeps_its_draw(return_phase: ResolutionPhase):
-    """Returning re-enters fork, which history counts as a visit; nothing re-rolls."""
+    """Returning re-enters fork, which history counts as a visit; nothing re-rolls.
+
+    Planning aside plans fork as its frontier through a closed edge, which takes
+    a speculative draw at the address the return will use. The resumed visit
+    claims that address with its own draw.
+    """
     ledger = _ledger()
     ask = ledger.cursor.graph.find_one(Selector(has_kind=Action, text="Ask"))
     ask.return_phase = return_phase
     _choose(ledger, "Go")
     _choose(ledger, "On")
     (way,) = _offered(ledger)
+    face = int(way.removeprefix("Way "))
 
     _choose(ledger, "Ask")
 
     assert ledger.cursor.label == "fork"
     assert _offered(ledger) == [way]
-    values = {draw.value for draw in ledger.cursor.graph.find_all(Selector(has_kind=Draw))}
-    assert values == {int(way.removeprefix("Way "))}
+    told = [f.content for f in ledger.get_journal() if isinstance(f, ContentFragment)]
+    assert told[-1] == f"You rolled {face}."
+    resumed = ledger.cursor.graph.get(draw_uid(_fork(ledger), "lane", ctx=ledger.get_frame()._make_ctx()))
+    assert resumed.value == face
     _choose(ledger, way)
-    assert ledger.cursor.label == f"way{way.removeprefix('Way ')}"
+    assert ledger.cursor.label == f"way{face}"
+
+
+@pytest.mark.parametrize("sides", [0, -1])
+def test_a_die_needs_at_least_one_side(sides: int):
+    with pytest.raises(ValidationError):
+        BlockScript(label="fork", draws={"lane": sides})
+    with pytest.raises(ValidationError):
+        Block(label="fork", draws={"lane": sides})

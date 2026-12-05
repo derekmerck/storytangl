@@ -66,14 +66,19 @@ def resume_draws(block: Block, *, ctx: VmPhaseCtx) -> None:
 
     Called while the call completes, from inside it: the visit that made the
     call is the last one completed, and the return will be addressed as the
-    next.
+    next. Planning inside the call may have planned the block as frontier and
+    taken a draw at that address for a visit that never began; the resumed
+    visit claims the address, so that draw is replaced.
     """
     resumed = _completed_visits(block, ctx=ctx)
     for name in block.draws:
         draw = block.graph.get(instance_uid(block.uid, f"{name}#{resumed - 1}"))
         uid = instance_uid(block.uid, f"{name}#{resumed}")
-        if draw is not None and block.graph.get(uid) is None:
-            Draw(uid=uid, label=name, value=draw.value, registry=block.graph)
+        if draw is None:
+            continue
+        if block.graph.get(uid) is not None:
+            block.graph.remove(uid, _ctx=ctx)
+        Draw(uid=uid, label=name, value=draw.value, registry=block.graph)
 
 
 def settled_draws(block: Block, *, ctx: VmPhaseCtx) -> dict[str, Draw]:

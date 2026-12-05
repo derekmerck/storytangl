@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import Field
+from pydantic import Field, PositiveInt
 
 from tangl.presentation.hints import PresentationHints
 from tangl.vm import TraversableNode
@@ -43,7 +43,7 @@ class Block(TraversableNode):
     media: list[dict[str, Any]] = Field(default_factory=list)
     action_name: str = ""
     is_anonymous: bool = False
-    draws: dict[str, int] = Field(default_factory=dict)
+    draws: dict[str, PositiveInt] = Field(default_factory=dict)
 
     @property
     def _is_anonymous(self) -> bool:

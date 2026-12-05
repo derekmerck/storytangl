@@ -353,7 +353,10 @@ the second finds the draw and rolls nothing. A later visit addresses a new draw;
 earlier draws stay as the record of what was rolled. A call does not end a
 visit: history counts the return as a visit of its own, so when the call
 completes, the resumed visit carries its draws to that address and nothing is
-rolled again, whatever phase the return enters at.
+rolled again, whatever phase the return enters at. Planning inside the call
+may already have taken a speculative draw there (the caller planned as
+frontier, even through a closed edge); the resumed visit replaces it. A die
+has at least one side, checked where it is authored.
 
 The namespace publishes a visit's settled draws by name, and reading rolls
 nothing. Choice availability, choice text and journal content all read that one

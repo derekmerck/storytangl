@@ -5,7 +5,7 @@ from typing import Any, Optional, Literal, ClassVar, Type
 from uuid import UUID
 
 import pydantic
-from pydantic import Field, model_validator, ConfigDict, field_validator
+from pydantic import Field, PositiveInt, model_validator, ConfigDict, field_validator
 
 from tangl.core import Entity
 from tangl.ir.core_ir import BaseScriptItem
@@ -300,7 +300,7 @@ class BlockScript(BaseScriptItem):
         description="Effects applied during FINALIZE after this block is journaled.",
     )
 
-    draws: dict[UniqueLabel, int] | None = Field(
+    draws: dict[UniqueLabel, PositiveInt] | None = Field(
         None,
         description="Dice this block settles once per visit while it is planned: name -> sides.",
     )
