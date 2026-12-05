@@ -208,6 +208,26 @@ class TestGraphFactoryMaterialize:
         assert wired_edge.successor is finish_node
         assert wired_edge.predecessor.templ_hash == start.content_hash()
 
+    def test_rematerializing_reuses_and_wires_nodes_already_at_their_address(self) -> None:
+        template_registry = TemplateRegistry(label="extended_templates")
+        root = _template_group(registry=template_registry, label="root")
+        start = _node_template(registry=template_registry, label="root.start")
+        root.add_child(start)
+        factory = GraphFactoryTestDouble(label="extended_factory", templates=template_registry)
+        graph = factory.materialize_graph()
+        start_node = graph.find_node(Selector(label="start"))
+
+        finish = _node_template(registry=template_registry, label="root.finish")
+        edge = _edge_template(
+            registry=template_registry, label="root.go", predecessor_templ=start, successor_ref="finish",
+        )
+        root.add_child(finish)
+        root.add_child(edge)
+        factory.materialize_graph(graph=graph)
+
+        assert list(graph.find_nodes(Selector(label="start"))) == [start_node]
+        assert graph.find_edge(Selector(label="go")).predecessor is start_node
+
     def test_successor_resolution_prefers_nearest_connected_candidate(self) -> None:
         template_registry = TemplateRegistry(label="nearest_templates")
         shared = _template_group(registry=template_registry, label="shared")

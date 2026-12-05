@@ -395,6 +395,7 @@ class GraphFactory(Singleton):
                 for parent in template_index.parent_instances(templ, graph=graph):
                     uid = instance_uid((parent or graph).uid, templ.uid)
                     if uid in graph:
+                        template_index.remember_materialized(templ, graph.get(uid))
                         continue
                     group: GraphItem = templ.materialize(uid=uid)
                     graph.add(group)
@@ -407,6 +408,7 @@ class GraphFactory(Singleton):
                 for parent in template_index.parent_instances(templ, graph=graph):
                     uid = instance_uid((parent or graph).uid, templ.uid)
                     if uid in graph:
+                        template_index.remember_materialized(templ, graph.get(uid))
                         continue
                     node: Node = templ.materialize(uid=uid)
                     graph.add(node)
