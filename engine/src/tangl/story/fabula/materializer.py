@@ -855,7 +855,7 @@ class StoryMaterializer:
                 if not isinstance(source, BlockTemplate):
                     continue
                 for declaration_template in source.action_templates.get("offered_actions", []):
-                    add_local_action_offer(node, declaration_template, ctx=state.ctx)
+                    add_local_action_offer(node, declaration_template)
                 self._wire_actions_for_block(
                     node=node, source=source, state=state, field="redirects"
                 )

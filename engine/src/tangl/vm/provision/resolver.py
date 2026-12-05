@@ -583,10 +583,12 @@ class Resolver:
     ) -> None:
         """Hold ``fanout``'s affordances to its providers, one per binding address.
 
-        A binding lives at ``instance_uid(fanout, provider)``. A provider that
-        stays keeps its affordance and id, with the requirement terms refreshed;
-        a new provider gets an affordance at its address; one no longer
-        eligible has its affordance retired.
+        A binding lives at ``instance_uid(fanout, provider)``, so its provider is
+        fixed by its address. A provider that stays keeps its affordance untouched
+        unless the fan-out's terms changed, in which case only the terms are
+        refreshed; a new provider gets an affordance at its address; one no
+        longer eligible has its affordance retired. The provider itself is not
+        touched: it may be shared with other receivers' bindings.
         """
         graph = fanout.registry
         wanted = {instance_uid(fanout.uid, provider.uid): provider for provider in fanout.providers}
@@ -594,19 +596,21 @@ class Resolver:
         for affordance in list(held):
             if affordance.uid not in wanted:
                 graph.remove(affordance.uid, _ctx=_ctx)
+        terms = self._clone_requirement(fanout.requirement)
         for uid, provider in wanted.items():
-            requirement = self._clone_requirement(fanout.requirement)
             affordance = graph.get(uid)
             if affordance is None:
                 affordance = Affordance(
                     uid=uid,
                     registry=graph,
                     predecessor_id=source.uid,
-                    requirement=requirement,
+                    requirement=terms.model_copy(deep=True),
                     tags=self._fanout_affordance_tags(fanout),
                 )
+            elif self._clone_requirement(affordance.requirement) != terms:
+                affordance.requirement = terms.model_copy(deep=True)
             else:
-                affordance.requirement = requirement
+                continue
             affordance.set_provider(provider, _ctx=_ctx)
 
     def gather_fanout_offers(
@@ -987,10 +991,16 @@ class Resolver:
 
     @staticmethod
     def _creates_at_site(offer: ProvisionOffer) -> bool:
-        """Whether ``offer`` makes a declared child at a site, where it has an address."""
+        """Whether ``offer`` makes a declared child at a site, where it has an address.
+
+        An empty ``target_ctx`` is the root site: a template offered with no
+        request context is a top-level declaration and lives at
+        ``instance_uid(graph, template)``. Only ``None`` (an inline fallback,
+        say) means the offer names no site.
+        """
         return (
             bool(offer.policy & ProvisionPolicy.CREATE)
-            and bool(offer.target_ctx)
+            and offer.target_ctx is not None
             and isinstance(offer.candidate, EntityTemplate)
         )
 

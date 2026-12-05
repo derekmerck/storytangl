@@ -21,6 +21,7 @@ from tangl.core import (
     EntityTemplate,
     Edge,
     Graph,
+    Node,
     Priority,
     Registry,
     RegistryAware,
@@ -1065,6 +1066,111 @@ class TestResolverFanout:
         assert fanout.providers == [beta]
         assert len(affordances) == 1
         assert affordances[0].successor is beta
+
+    def test_resolve_fanout_finds_a_siteless_template_provider_at_its_top_level_address(
+        self, monkeypatch,
+    ) -> None:
+        """Context-free: the offer has no request site, so the declaration is top level."""
+        from tangl.core import instance_uid
+        from tangl.vm.provision import resolver as resolver_module
+
+        graph = Graph()
+        hub = _node(graph, label="hub")
+        template = EntityTemplate(payload=Node(label="activity", tags={"activity"}))
+        fanout = Fanout(
+            registry=graph,
+            predecessor_id=hub.uid,
+            requirement=Requirement(has_kind=Node, has_tags={"activity"}),
+        )
+        resolver = Resolver(
+            location_entity_groups=[graph.values()],
+            template_scope_groups=[_template_registry(template)],
+        )
+        [provider] = resolver.resolve_fanout(fanout)
+        assert provider.uid == instance_uid(graph.uid, template.uid)
+
+        work: list[str] = []
+        monkeypatch.setattr(
+            resolver_module, "materialize_template_entity",
+            lambda *a, **k: work.append("construct"),
+        )
+        monkeypatch.setattr(
+            Resolver, "_post_materialize_entity", lambda self, **k: work.append("post"),
+        )
+        for _ in range(2):
+            assert resolver.resolve_fanout(fanout) == [provider]
+
+        assert work == []
+        assert [node for node in graph.values() if "activity" in node.tags] == [provider]
+
+    @staticmethod
+    def _two_hubs_over_shared_activities():
+        graph = Graph()
+        hubs = [_node(graph, label=label) for label in ("hub_a", "hub_b")]
+        aria = _node(graph, label="aria", tags={"menu"})
+        brew = _node(graph, label="brew", tags={"menu"})
+        fanouts = [
+            Fanout(
+                registry=graph,
+                predecessor_id=hub.uid,
+                requirement=Requirement(has_kind=TraversableNode, has_tags={"menu"}),
+            )
+            for hub in hubs
+        ]
+        resolver = Resolver(location_entity_groups=[[aria, brew]], template_scope_groups=[])
+        for fanout in fanouts:
+            resolver.resolve_fanout(fanout)
+        return graph, hubs, aria, brew, fanouts, resolver
+
+    @staticmethod
+    def _bindings(hub) -> dict:
+        return {
+            affordance.uid: affordance.unstructure()
+            for affordance in hub.edges_out(Selector(has_kind=Affordance, has_tags={"fanout"}))
+        }
+
+    def test_unchanged_fanout_replan_leaves_its_bindings_untouched(self, monkeypatch) -> None:
+        """Same providers, same terms: no relink, and the bindings' state is unchanged."""
+        graph, hubs, _, _, fanouts, resolver = self._two_hubs_over_shared_activities()
+        before = {hub.uid: self._bindings(hub) for hub in hubs}
+        relinks: list[object] = []
+        monkeypatch.setattr(Affordance, "set_provider", lambda self, *a, **k: relinks.append(self))
+
+        for fanout in fanouts:
+            resolver.resolve_fanout(fanout)
+
+        assert relinks == []
+        assert {hub.uid: self._bindings(hub) for hub in hubs} == before
+
+    def test_changed_fanout_terms_refresh_staying_bindings_in_place(self) -> None:
+        graph, hubs, aria, brew, fanouts, resolver = self._two_hubs_over_shared_activities()
+        ids = set(self._bindings(hubs[0]))
+
+        fanouts[0].requirement.has_kind = Node
+        resolver.resolve_fanout(fanouts[0])
+
+        bindings = list(hubs[0].edges_out(Selector(has_kind=Affordance, has_tags={"fanout"})))
+        assert {binding.uid for binding in bindings} == ids
+        assert {binding.requirement.has_kind for binding in bindings} == {Node}
+        assert {binding.successor_id for binding in bindings} == {aria.uid, brew.uid}
+
+    def test_retiring_one_hubs_binding_keeps_the_shared_provider_and_other_binding(self) -> None:
+        """Provider identity is not binding identity: two hubs bind one Aria at two addresses."""
+        from tangl.core import instance_uid
+
+        graph, hubs, aria, brew, fanouts, resolver = self._two_hubs_over_shared_activities()
+        aria.locals["tuned"] = True
+        kept = self._bindings(hubs[1])
+        aria_at_a = instance_uid(fanouts[0].uid, aria.uid)
+        assert aria_at_a != instance_uid(fanouts[1].uid, aria.uid)
+
+        aria.tags.discard("menu")
+        resolver.resolve_fanout(fanouts[0])
+
+        assert aria_at_a not in graph
+        assert [b.successor for b in hubs[0].edges_out(Selector(has_kind=Affordance))] == [brew]
+        assert graph.get(aria.uid) is aria and aria.locals["tuned"] is True
+        assert self._bindings(hubs[1]) == kept
 
 
 class TestResolverRequirementResolution:

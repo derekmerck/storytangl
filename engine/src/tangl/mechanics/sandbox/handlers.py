@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol, cast, runtime_checkable
 from uuid import UUID
 
-from tangl.core import DispatchLayer, EntityTemplate, Graph, Selector, Token, instance_uid
+from tangl.core import DispatchLayer, EntityTemplate, Graph, Selector, Token
 from tangl.core.behavior import Priority
 from tangl.core.runtime_op import Effect, Predicate
 from tangl.journal.compose import replace_first
@@ -18,7 +18,9 @@ from tangl.journal.fragments import ChoiceFragment, ContentFragment
 from tangl.story import Action, Block, InitMode, Scene, StoryGraph
 from tangl.story.dispatch import on_story_materialized, on_story_ready
 from tangl.story.concepts.asset import AssetTransactionManager, HasAssets
-from tangl.story.scoped_offers import ScopedActionOffer, add_local_action_offer, withdraw_offer
+from tangl.story.scoped_offers import (
+    ScopedActionOffer, add_local_action_offer, local_offer_uid, withdraw_offer,
+)
 from tangl.vm import (
     Dependency,
     ProvisionPolicy,
@@ -1539,7 +1541,7 @@ def reconcile_local_offers(
 ) -> None:
     """Hold ``location``'s ``family`` offers to ``wanted`` (offer label -> Action fields).
 
-    Each declaration lives at ``instance_uid(location, label)``. One whose content
+    Each declaration lives at ``local_offer_uid(location, family, label)``. One whose content
     is unchanged keeps its offer, and so ordinary scoped reconciliation keeps its
     Action; a changed one has its whole template replaced, so a field the new one
     omits does not survive; one no longer wanted is withdrawn. Live state belongs
@@ -1547,7 +1549,7 @@ def reconcile_local_offers(
     reconstructs.
     """
     graph = location.graph
-    addresses = {instance_uid(location.uid, label): label for label in wanted}
+    addresses = {local_offer_uid(location, family, label): label for label in wanted}
     for offer in list(location.edges_out(Selector(has_kind=ScopedActionOffer, has_tags={family}))):
         if offer.uid not in addresses:
             withdraw_offer(offer, ctx=ctx)
@@ -1555,8 +1557,7 @@ def reconcile_local_offers(
         template = EntityTemplate[Action](payload=Action(label=label, **wanted[label]))
         offer = graph.get(uid)
         if offer is None:
-            offer = add_local_action_offer(location, template, ctx=ctx, label=label)
-            offer.tags = {family}
+            add_local_action_offer(location, template, family=family, label=label)
         elif offer.action_template.content_hash() != template.content_hash():
             offer.action_template = template
 

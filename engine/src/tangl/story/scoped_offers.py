@@ -27,21 +27,35 @@ class ScopedActionOffer(Affordance):
     )
 
 
+def local_offer_uid(owner: Block, family: str, label: str) -> UUID:
+    """The address of ``family``'s occurrence ``label`` under ``owner``.
+
+    An occurrence label is scoped by the family that generates it, so two
+    families may reuse a label at one receiver without sharing a declaration.
+    """
+    return instance_uid(owner.uid, f"{family}:{label}")
+
+
 def add_local_action_offer(
-    owner: Block, template: EntityTemplate[Action], *, ctx: VmPhaseCtx | None = None,
-    label: str | None = None,
+    owner: Block, template: EntityTemplate[Action], *,
+    family: str | None = None, label: str | None = None,
 ) -> ScopedActionOffer:
     """Attach a receiver-local declaration at its address under ``owner``.
 
-    The offer lives at ``instance_uid(owner, key)``. The key is ``label`` for a
-    generated occurrence whose content may change while its identity stays;
-    otherwise it is the template, whose uid is its content. Callers retain the
-    offer and its template while construction inputs match, and replace the
-    template or remove the offer when those inputs change. Ordinary scoped
-    reconciliation owns the executable Action lifecycle.
+    A generated occurrence, whose content may change while its identity stays,
+    names its ``family`` and ``label`` and lives at :func:`local_offer_uid`,
+    tagged with its family. An authored declaration is keyed by its template,
+    whose uid is its content. Callers retain the offer and its template while
+    construction inputs match, and replace the template or remove the offer when
+    those inputs change. Ordinary scoped reconciliation owns the executable
+    Action lifecycle.
     """
+    if family is None:
+        uid = instance_uid(owner.uid, template.uid)
+    else:
+        uid = local_offer_uid(owner, family, label)
     return ScopedActionOffer(
-        uid=instance_uid(owner.uid, label or template.uid), label=label,
+        uid=uid, label=label, tags={family} if family else set(),
         registry=owner.graph, predecessor_id=owner.uid, requirement=Requirement(),
         source_requirement=Requirement(uid=owner.uid), action_template=template,
     )

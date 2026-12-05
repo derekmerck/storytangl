@@ -1085,10 +1085,30 @@ Everything an instance generates lives at `instance_uid(owner, key)`, the same
 arithmetic as declared children. The key is whatever defines the element: the
 declaration for a declared child, the provider for a fan-out binding
 (`instance_uid(fanout, provider)`), the binding for a menu choice
-(`instance_uid(menu, affordance)`), the serialized move for a game move, and
-the occurrence label for a receiver-local offer (`reconcile_local_offers`,
-`add_local_action_offer`; an unlabeled offer is keyed by its template, whose
-uid is its content).
+(`instance_uid(menu, affordance)`), the serialized move for a game move
+(`game_move:<move>`), and the family-scoped occurrence label for a
+receiver-local offer (`local_offer_uid(owner, family, label)` =
+`instance_uid(owner, "<family>:<label>")`, so two families reusing a label at
+one receiver never alias a declaration; an authored offer is keyed by its
+template, whose uid is its content). A template offered with no request
+context has the root site, `target_ctx == ""`, so it is a top-level
+declaration at `instance_uid(graph, template)`; only `target_ctx is None`
+(an inline fallback) names no site.
+
+**Provider identity is not binding identity.** A binding's address says which
+receiver relates to which provider; it says nothing about how many providers
+exist. Two hubs fanning out over one shared Aria hold two bindings,
+`instance_uid(fanout_a, aria)` and `instance_uid(fanout_b, aria)`, to the one
+Aria, and retiring hub A's binding leaves Aria, her state, and hub B's binding
+as they were. A per-receiver *application* (a lair near each town) is the
+other case: two provider instances, each at its own declared address, each
+bound once. Fan-out never instantiates a provider per receiver to get distinct
+bindings; the binding address already distinguishes them.
+
+**Re-planning is a no-op when nothing changed.** A staying binding's provider
+is fixed by its address, so it is not relinked. Its terms are refreshed only
+when the fan-out's requirement (less its resolution record) differs, and then
+in place.
 
 Compared on key, live terms, replacement, retirement and frozen policy, the
 families differ only in what they enumerate and construct. With the key
@@ -1103,9 +1123,10 @@ reuses providers by `templ_hash` or path: an at-site CREATE finds its child at
 its address (`_provide_at_site`), and an EXISTING offer is the provider.
 
 Not converged: `project_scoped_action_offers` still keys executable Actions by
-the `offer_id` field and allocates their uids. Deriving them needs a key that
-lets a pinned, retired Action coexist with its replacement at one receiver,
-which is #255's to settle.
+the `offer_id` field and allocates their uids. Declaration addressing is
+settled above; what remains is narrower: a key under which a pinned, retired
+Action can coexist with its replacement at one receiver. That residual is
+tracked under #788/#741, not as a reopening of #255's invocation contract.
 
 **Deferred to step 4 (authored applications):**
 
