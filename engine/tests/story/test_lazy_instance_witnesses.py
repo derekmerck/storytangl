@@ -22,7 +22,7 @@ import pytest
 
 import copy
 
-from tangl.core import Selector, instance_uid
+from tangl.core import Selector, in_scope, instance_uid
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.story import Action, Block, InitMode, World
 from tangl.story.episode import Scene
@@ -266,3 +266,95 @@ def test_the_nearest_receiver_gets_its_own_instance() -> None:
 
     assert scene_lair.receiver_id == south.parent.uid
     assert ledger.cursor.parent.uid == instance_uid(south.uid, world.find_template("lair").uid)
+
+
+# The converse: one lair for the whole story, reached from many towns. The
+# declaration has no receiver, so it lives at instance_uid(graph, lair).
+# Access is separate from existence: south may seek it only once heard of.
+SHARED_LAIR_WORLD = copy.deepcopy(DECLARED_LAIR_WORLD)
+SHARED_LAIR_WORLD["scenes"]["towns"]["blocks"]["south"]["actions"][1]["conditions"] = [
+    "graph.locals.get('heard_of_lair', False)",
+]
+SHARED_LAIR_WORLD["scenes"]["lair"]["blocks"]["den"]["effects"] = [
+    "graph.locals['heard_of_lair'] = True",
+]
+
+
+def test_one_lair_for_the_story_is_shared_by_every_town() -> None:
+    world = World.from_script_data(script_data=SHARED_LAIR_WORLD)
+    graph = world.create_story("shared", init_mode=InitMode.LAZY).graph
+    ledger = Ledger.from_graph(graph, entry_id=graph.initial_cursor_id)
+
+    def choose(text: str) -> None:
+        edges = ledger.cursor.edges_out(Selector(has_kind=Action))
+        ledger.resolve_choice(next(edge for edge in edges if edge.text == text).uid)
+
+    def dens() -> list[Block]:
+        return list(ledger.graph.find_all(Selector(has_kind=Block, label="den")))
+
+    lair_id = instance_uid(graph.uid, world.find_template("lair").uid)
+    den_id = instance_uid(lair_id, world.find_template("lair.den").uid)
+
+    # South may not seek a lair it has not heard of, though the lair exists
+    # for the whole story.
+    choose("Walk south")
+    with pytest.raises(ValueError):
+        choose("Seek the lair")
+    before_hearing = ledger.step
+    choose("Walk north")
+
+    choose("Seek the lair")
+    choose("Go deeper")
+    assert ledger.cursor.uid == den_id
+    ledger.cursor.locals["hoard"] = "taken"
+    choose("Leave")
+
+    # From south, now that it has heard, the same den, with north's change.
+    ledger = Ledger.structure(Json.deserialize(Json.serialize(ledger.unstructure())))
+    choose("Seek the lair")
+    choose("Go deeper")
+    assert ledger.cursor.uid == den_id and ledger.cursor.locals["hoard"] == "taken"
+    assert [den.uid for den in dens()] == [den_id]
+    assert ledger.cursor.parent.receiver_id is None
+
+    # Rolling back to before anyone heard of it removes the den; replaying
+    # through north rebuilds it at the same address.
+    ledger.rollback_to_step(before_hearing, reason="replay")
+    assert ledger.graph.get(den_id) is None
+    choose("Walk north")
+    choose("Seek the lair")
+    choose("Go deeper")
+    assert ledger.cursor.uid == den_id
+
+
+def test_visibility_of_a_received_instance_needs_its_template() -> None:
+    walk = _Walk()
+    north = walk.cursor
+    lair = walk.enter_den().parent
+    walk.graph.bind_factory(None)
+
+    with pytest.raises(LookupError, match="no template"):
+        in_scope(lair, north)
+
+
+@pytest.mark.parametrize("receiver, message", [
+    ({"has_tagz": ["town"]}, "do not have"),
+    ({}, "nonempty mapping"),
+    (["town"], "nonempty mapping"),
+    ({"has_kind": "Block"}, "do not evaluate"),  # kinds are not resolved here
+])
+def test_malformed_receiver_criteria_are_compile_errors(receiver, message) -> None:
+    script = copy.deepcopy(LAIR_WORLD)
+    script["scenes"]["lair"]["receiver"] = receiver
+    with pytest.raises(ValueError, match=message):
+        World.from_script_data(script_data=script)
+
+
+def test_a_receiver_is_part_of_a_template_definition_and_absent_ones_change_nothing() -> None:
+    received = World.from_script_data(script_data=LAIR_WORLD).find_template("lair")
+    declared = World.from_script_data(
+        script_data={**DECLARED_LAIR_WORLD, "label": "one_old_lair"},
+    ).find_template("lair")
+    assert received.content_hash() != declared.content_hash()
+    assert "receiver" not in declared.get_hashable_content()
+    assert received.get_hashable_content()["receiver"] == {"has_tags": ["town"]}

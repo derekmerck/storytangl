@@ -70,6 +70,25 @@ def find_receiver(receiver: Mapping[str, Any], requester: GraphItem) -> GraphIte
     return next((node for node in around(requester) if selector.matches(node)), None)
 
 
+def _receiver_criteria(instance: GraphItem) -> Mapping[str, Any]:
+    """Return the receiver criteria of the template ``instance`` was made from.
+
+    The criteria are live policy, read from the graph factory's templates on
+    each lookup: changing a town's tags changes which lair it sees. Only the
+    receiver an instance was made for is committed (``receiver_id``). An
+    instance whose template the factory does not hold is an error, not a
+    silent match.
+    """
+    factory = instance.registry.factory
+    template = factory.templates.get(instance.templ_id) if factory is not None else None
+    if template is None or template.receiver is None:
+        raise LookupError(
+            f"{instance!r} has a receiver, but its graph's factory holds no template "
+            f"{instance.templ_id} that names one"
+        )
+    return template.receiver
+
+
 def in_scope(item: GraphItem, scope: GraphItem | None) -> bool:
     """Whether ``item`` is the instance of its declaration seen from ``scope``.
 
@@ -97,8 +116,7 @@ def in_scope(item: GraphItem, scope: GraphItem | None) -> bool:
             return nearest[own.templ_id] is own
         if own.receiver_id is None:
             return True
-        template = own.registry.factory.templates.get(own.templ_id)
-        receiver = find_receiver(template.receiver, scope)
+        receiver = find_receiver(_receiver_criteria(own), scope)
         return receiver is not None and receiver.uid == own.receiver_id
 
     return all(visible(own) for own in (item, *_ancestor_list(item)) if own.templ_id is not None)

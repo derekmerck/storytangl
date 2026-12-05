@@ -1095,7 +1095,36 @@ listed at the end of this section.
   stories from before this change carry allocator ids and are not migrated. Run
   the Cedar and CWGB fresh-story suites before advancing their pins.
 
+**Four axes, kept apart.** *Admission*: can this template satisfy the
+request (declaration space)? *Receiver and address*: how many instances, and
+which identity? *Committed binding*: what facts were settled when it was
+realized? *Access*: who can discover or use it now (ordinary availability on
+the offering Action)? Physical containment, invocation context, identity
+owner and current holder are not automatically the same.
+
+| Case | Authored as | State |
+| --- | --- | --- |
+| One lair per town | `receiver: {has_tags: [town]}` | witnessed: independent dens, reuse, JSON, rollback and replay |
+| One lair for the story, reached from many towns | no receiver; access by each town's guarded Action | witnessed: one den, shared state, guarded access, JSON, rollback |
+| One per enclosing kingdom | receiver matching the enclosing scene; the nearest match wins | witnessed in small: a town nested in a receiving scene gets its own |
+| One global lair, bound to the town that first discovers it | graph address; discovery is a settled binding, not identity | future: construction-input/binding case; a later request must not relocate it |
+| Jane's red outfit | receiver supplied by the requirement | future (below) |
+
+Receiver criteria are live policy: they are read from the graph factory's
+templates on each lookup, so retagging a town changes which lair it sees.
+Only `receiver_id` is committed, and a received instance whose template the
+factory does not hold fails loudly. Preview and construction use the same
+requester (`_scope`: the cursor, or an edge's source), so an offer is not
+advertised that construction would refuse. Malformed `receiver` criteria are
+compile errors.
+
 **Deferred (authored applications beyond a receiver):**
+
+- *Receiver is not containment.* `find_receiver` walks containment, and a
+  received lair is not inside its town. From inside north's lair, a reference
+  to a town-local provider is not resolved through the receiver. Whether
+  receiver provenance should contribute to lookup, beyond addressing and
+  admission, waits for a witness that needs it.
 
 - *Recursive applications.* A template applied inside its own instance (a
   lair within a lair) puts one declaration twice in a candidate's ancestry.
@@ -1116,7 +1145,8 @@ listed at the end of this section.
   No world needs it yet.
 - *EAGER prelink is one pass.* Prelink makes each town's lair and mouth, but
   dependencies of nodes it creates are not prelinked in the same pass, so the
-  den is still made in play. Its address is the same either way.
+  den is still made in play. The claim is address equivalence, not full
+  eager expansion.
 
 **Residual single-instance sites, with no witness yet:**
 
