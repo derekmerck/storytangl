@@ -342,6 +342,29 @@ into the VM's one `effects` list as `TraversableEffect` values with explicit
 trigger phases, and decompilation restores the author-facing pair. Actions
 remain edges and retain their ordinary UPDATE `effects` behavior.
 
+### Settled Draws
+
+A block may declare `draws`, names for dice its visit rolls, each with its
+number of sides. PLANNING rolls each one once, from the frame RNG, and keeps the
+result as a `Draw` at `instance_uid(block, "name#n")`, where `n` counts the
+visits to the block already completed. The block is planned while it is still on
+the frontier and again on arrival; both plannings compute the same address, so
+the second finds the draw and rolls nothing. A later visit addresses a new draw;
+earlier draws stay as the record of what was rolled.
+
+The namespace publishes a visit's settled draws by name, and reading rolls
+nothing. Choice availability, choice text and journal content all read that one
+value, so a draw that decides shape (which way on is offered) is single-
+assignment: re-planning, rollback and replay, and a reopened save cannot change
+it. A draw placed at its address before the block is planned is not rolled,
+which is how an author or a test puts a thumb on the scale.
+
+This is the one sanctioned graph addition during PLANNING outside provisioning:
+it keeps PLANNING repeatable because it is idempotent per visit. CarWars cw6.85
+("roll 1 die, multiply by 19") is the first consumer (`carwars-gamebooks` #21,
+storytangl #788). The draw is a uniform die; anything richer (dice sums, tables,
+weights) waits for a consumer.
+
 `StoryCompiler` validates authored script data and produces:
 
 - a `TemplateRegistry`

@@ -63,7 +63,7 @@ from .concepts import (
     Setting,
     get_narrator_key,
 )
-from .episode import Action, Block, MenuBlock, Scene
+from .episode import Action, Block, Draw, MenuBlock, Scene
 from .fabula import (
     AuthoredRef,
     CompileIssue,
@@ -130,6 +130,7 @@ __all__ = [
     "Actor",
     "AuthoredRef",
     "Block",
+    "Draw",
     "ProjectedEdge",
     "ProjectedGraph",
     "ProjectedGroup",

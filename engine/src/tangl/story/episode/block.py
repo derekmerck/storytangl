@@ -32,6 +32,8 @@ class Block(TraversableNode):
       how a client is meant to read it, carried on its content fragment.
     - :attr:`roles`, :attr:`settings`, and :attr:`media` hold local provider and
       presentation declarations.
+    - :attr:`draws` names the dice a visit settles while it is planned, each
+      with its number of sides; see :mod:`tangl.story.episode.draw`.
     """
 
     content: str = ""
@@ -41,6 +43,7 @@ class Block(TraversableNode):
     media: list[dict[str, Any]] = Field(default_factory=list)
     action_name: str = ""
     is_anonymous: bool = False
+    draws: dict[str, int] = Field(default_factory=dict)
 
     @property
     def _is_anonymous(self) -> bool:

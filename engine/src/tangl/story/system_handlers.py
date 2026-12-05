@@ -47,6 +47,7 @@ from .dispatch import (
     do_render_text, on_compose_journal, on_find_edges, on_gather_ns, on_journal,
 )
 from .episode import Action, Block, MenuBlock
+from .episode.draw import settle_draws, settled_draws
 from .presentation import choice_text_source, render_text_as
 from . import scoped_offers  # noqa: F401 -- register scoped offer provisioning
 
@@ -189,6 +190,21 @@ def project_menu_affordances(*, caller, ctx, **_kw):
         return None
     caller.project_menu_actions(_ctx=ctx)
     return None
+
+
+@on_provision(wants_caller_kind=Block, wants_exact_kind=False, priority=Priority.EARLY)
+def settle_block_draws(*, caller: Block, ctx: PhaseCtx, **_kw):
+    """Roll the dice this visit declares, once: planning that finds them settled rolls nothing.
+
+    Early, so the visit's chance is a fact before anything else plans from it.
+    """
+    settle_draws(caller, ctx=ctx)
+
+
+@on_gather_ns(wants_caller_kind=Block, wants_exact_kind=False)
+def gather_block_draws(*, caller: Block, ctx: PhaseCtx, **_kw):
+    """Publish this visit's settled draws by name. Reading rolls nothing."""
+    return {name: draw.value for name, draw in settled_draws(caller, ctx=ctx).items()} or None
 
 
 class _SafeFormatDict(dict):

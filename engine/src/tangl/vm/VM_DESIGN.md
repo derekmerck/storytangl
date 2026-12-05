@@ -571,6 +571,12 @@ choices produces the same random outcomes. `ctx.get_random()` exposes the shared
 `rand: Random | None`. Passing `rand=None` preserves backward-compatible behavior
 (expression has no `rand` available).
 
+A seeded draw repeats only while everything before it in the frame draws the
+same way. A draw that decides the frontier must be a fact instead: Story's
+settled draws (`Block.draws`, see `story/STORY_DESIGN.md`) roll once per visit
+during PLANNING and keep the value at a derived address, so later planning reads
+it and the RNG is not consulted again.
+
 
 ### Frame (`runtime/frame.py`)
 
