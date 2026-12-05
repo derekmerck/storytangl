@@ -1,11 +1,14 @@
 """A block's draws are settled once per visit and every reader shares the value."""
 from __future__ import annotations
 
+import pytest
+
 from tangl.core import Selector
+from tangl.journal.fragments import ContentFragment
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.story import Action, Block, Draw, InitMode, World
 from tangl.story.episode.draw import draw_uid
-from tangl.vm import Ledger
+from tangl.vm import Ledger, ResolutionPhase
 from tangl.vm.dispatch import do_provision
 
 
@@ -28,7 +31,13 @@ def _script(sides: int = 3) -> dict:
                 "blocks": [
                     {"label": "start", "content": "Start", "actions": [{"text": "Go", "successor": "gate"}]},
                     {"label": "gate", "content": "Gate", "actions": [{"text": "On", "successor": "fork"}]},
-                    {"label": "fork", "content": "You rolled {lane}.", "draws": {"lane": sides}, "actions": ways},
+                    {
+                        "label": "fork",
+                        "content": "You rolled {lane}.",
+                        "draws": {"lane": sides},
+                        "actions": [*ways, {"text": "Ask", "successor": "aside", "return": True}],
+                    },
+                    {"label": "aside", "content": "An aside."},
                     *(
                         {
                             "label": f"way{face}",
@@ -56,11 +65,12 @@ def _choose(ledger: Ledger, text: str) -> None:
 
 
 def _offered(ledger: Ledger) -> list[str]:
+    """The ways on the draw leaves open."""
     ctx = ledger.get_frame()._make_ctx()
     return [
         action.text
         for action in ledger.cursor.edges_out(Selector(has_kind=Action))
-        if action.available(ctx=ctx)
+        if action.text.startswith("Way") and action.available(ctx=ctx)
     ]
 
 
@@ -80,7 +90,8 @@ def test_frontier_planning_settles_the_draw_arrival_reads():
     _choose(ledger, "On")
     assert list(ledger.cursor.graph.find_all(Selector(has_kind=Draw))) == [draw]
     assert _offered(ledger) == [f"Way {draw.value}"]
-    assert ledger.get_journal()[-2].content == f"You rolled {draw.value}."
+    told = [f.content for f in ledger.get_current_update() if isinstance(f, ContentFragment)]
+    assert told == [f"You rolled {draw.value}."]
 
 
 def test_planning_again_rolls_nothing():
@@ -140,3 +151,23 @@ def test_each_visit_has_its_own_draw():
     draws = {draw.uid for draw in ledger.cursor.graph.find_all(Selector(has_kind=Draw))}
     assert len(set(seen)) == 4
     assert draws == set(seen), "each finished visit keeps its own draw as the record of what was rolled"
+
+
+@pytest.mark.parametrize("return_phase", [ResolutionPhase.PLANNING, ResolutionPhase.UPDATE])
+def test_a_call_resumes_its_visit_and_keeps_its_draw(return_phase: ResolutionPhase):
+    """Returning re-enters fork, which history counts as a visit; nothing re-rolls."""
+    ledger = _ledger()
+    ask = ledger.cursor.graph.find_one(Selector(has_kind=Action, text="Ask"))
+    ask.return_phase = return_phase
+    _choose(ledger, "Go")
+    _choose(ledger, "On")
+    (way,) = _offered(ledger)
+
+    _choose(ledger, "Ask")
+
+    assert ledger.cursor.label == "fork"
+    assert _offered(ledger) == [way]
+    values = {draw.value for draw in ledger.cursor.graph.find_all(Selector(has_kind=Draw))}
+    assert values == {int(way.removeprefix("Way "))}
+    _choose(ledger, way)
+    assert ledger.cursor.label == f"way{way.removeprefix('Way ')}"

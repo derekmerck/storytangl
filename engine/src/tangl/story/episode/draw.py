@@ -14,6 +14,11 @@ already completed. A block is planned while it is still on the frontier and
 again when the cursor arrives, and both plannings address the same draw. A
 later visit has its own address and rolls afresh; an earlier visit's draw stays
 in the graph as the record of what was rolled.
+
+A call does not end a visit. The cursor history counts the return into the
+block as a visit of its own, so when a call completes, the visit it resumes
+carries its draws to that address (:func:`resume_draws`) and nothing is rolled
+again, whichever phase the return enters at.
 """
 from __future__ import annotations
 
@@ -38,11 +43,14 @@ class Draw(GraphItem):
     value: int
 
 
+def _completed_visits(block: Block, *, ctx: VmPhaseCtx) -> int:
+    history = cursor_history_from(ctx)
+    return history.count(block.uid) - int(bool(history) and history[-1] == block.uid)
+
+
 def draw_uid(block: Block, name: str, *, ctx: VmPhaseCtx) -> UUID:
     """Address of ``name``'s draw for the block's current or next visit."""
-    history = cursor_history_from(ctx)
-    completed = history.count(block.uid) - int(bool(history) and history[-1] == block.uid)
-    return instance_uid(block.uid, f"{name}#{completed}")
+    return instance_uid(block.uid, f"{name}#{_completed_visits(block, ctx=ctx)}")
 
 
 def settle_draws(block: Block, *, ctx: VmPhaseCtx) -> None:
@@ -53,10 +61,25 @@ def settle_draws(block: Block, *, ctx: VmPhaseCtx) -> None:
             Draw(uid=uid, label=name, value=ctx.get_random().randint(1, sides), registry=block.graph)
 
 
+def resume_draws(block: Block, *, ctx: VmPhaseCtx) -> None:
+    """Carry the suspended visit's draws to the visit a completing call returns to.
+
+    Called while the call completes, from inside it: the visit that made the
+    call is the last one completed, and the return will be addressed as the
+    next.
+    """
+    resumed = _completed_visits(block, ctx=ctx)
+    for name in block.draws:
+        draw = block.graph.get(instance_uid(block.uid, f"{name}#{resumed - 1}"))
+        uid = instance_uid(block.uid, f"{name}#{resumed}")
+        if draw is not None and block.graph.get(uid) is None:
+            Draw(uid=uid, label=name, value=draw.value, registry=block.graph)
+
+
 def settled_draws(block: Block, *, ctx: VmPhaseCtx) -> dict[str, Draw]:
     """The draws this visit has settled, by name."""
     draws = {name: block.graph.get(draw_uid(block, name, ctx=ctx)) for name in block.draws}
     return {name: draw for name, draw in draws.items() if draw is not None}
 
 
-__all__ = ["Draw", "draw_uid", "settle_draws", "settled_draws"]
+__all__ = ["Draw", "draw_uid", "resume_draws", "settle_draws", "settled_draws"]

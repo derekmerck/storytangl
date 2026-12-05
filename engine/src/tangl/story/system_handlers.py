@@ -29,9 +29,11 @@ from tangl.vm import (
     Dependency,
     Resolver,
     ResolutionPhase,
+    TraversableEdge,
     TraversableNode,
     ViabilityResult,
     in_subroutine,
+    on_complete_call,
     on_provision,
 )
 
@@ -47,7 +49,7 @@ from .dispatch import (
     do_render_text, on_compose_journal, on_find_edges, on_gather_ns, on_journal,
 )
 from .episode import Action, Block, MenuBlock
-from .episode.draw import settle_draws, settled_draws
+from .episode.draw import resume_draws, settle_draws, settled_draws
 from .presentation import choice_text_source, render_text_as
 from . import scoped_offers  # noqa: F401 -- register scoped offer provisioning
 
@@ -199,6 +201,13 @@ def settle_block_draws(*, caller: Block, ctx: PhaseCtx, **_kw):
     Early, so the visit's chance is a fact before anything else plans from it.
     """
     settle_draws(caller, ctx=ctx)
+
+
+@on_complete_call
+def resume_block_draws(*, caller: TraversableEdge, ctx: PhaseCtx, **_kw):
+    """A call does not end the visit that made it: the return keeps its draws."""
+    if isinstance(caller.predecessor, Block):
+        resume_draws(caller.predecessor, ctx=ctx)
 
 
 @on_gather_ns(wants_caller_kind=Block, wants_exact_kind=False)

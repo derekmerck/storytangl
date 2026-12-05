@@ -350,7 +350,10 @@ result as a `Draw` at `instance_uid(block, "name#n")`, where `n` counts the
 visits to the block already completed. The block is planned while it is still on
 the frontier and again on arrival; both plannings compute the same address, so
 the second finds the draw and rolls nothing. A later visit addresses a new draw;
-earlier draws stay as the record of what was rolled.
+earlier draws stay as the record of what was rolled. A call does not end a
+visit: history counts the return as a visit of its own, so when the call
+completes, the resumed visit carries its draws to that address and nothing is
+rolled again, whatever phase the return enters at.
 
 The namespace publishes a visit's settled draws by name, and reading rolls
 nothing. Choice availability, choice text and journal content all read that one
