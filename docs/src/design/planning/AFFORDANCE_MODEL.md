@@ -1058,10 +1058,13 @@ listed at the end of this section.
   do not exist yet, such as other templates, concepts, and anything off the
   episodic process. Today it is a path glob derived from the declaration, a
   bootstrap. An authored `receiver` works in the live graph, as an affordance
-  does. It is a `Selector` over the requester and its ancestors
+  does. It is `Selector` criteria over the requester and its ancestors
   (`receiver: {has_tags: [town]}`, one lair per town). The nearest match
   receives the instance, which lives at `instance_uid(receiver, D)` and
-  records `receiver_id`. A template with a receiver has no instance at its
+  records `receiver_id`. A template, or a member of one, is offered only
+  where its instance already encloses the requester or a receiver is found,
+  so an authored reference from elsewhere is a dangling destination at story
+  start. A template with a receiver has no instance at its
   declared site, so the eager factory skips it, and EAGER prelink makes one
   for each receiver it reaches. Provisioning makes the instance inside the
   step that asks for it, so that step's delta holds it: rollback removes it
@@ -1084,8 +1087,9 @@ listed at the end of this section.
   reader. `in_scope` only filters. Among candidates visible from outside both
   instances it ranks nothing, so a bare `lair` seen from a town is still
   ambiguous between applications. An instance with a receiver, seen from
-  outside every instance of its declaration, is visible only at or under its
-  receiver, so the north town never sees the south town's lair.
+  outside every instance of its declaration, is visible only where its
+  receiver is the nearest one around the scope. The north town never sees the
+  south town's lair, and a town nested in a receiving scene gets its own.
 - **Persistence.** Nothing new is persisted. `templ_id`, uid and membership are
   enough, and a reopened story finds children by the same arithmetic. Saved
   stories from before this change carry allocator ids and are not migrated. Run

@@ -962,7 +962,7 @@ class StoryCompiler:
             )
             scene_templ = root.declare(
                 TemplateGroup, label=scene_label, payload=scene_payload,
-                receiver=Selector(**receiver) if receiver is not None else None,
+                receiver=receiver,
             )
             self._collect_provider_ref_issues(
                 collector=collector,

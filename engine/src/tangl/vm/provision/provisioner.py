@@ -10,6 +10,8 @@ from tangl.core import (
     Entity,
     Record,
     EntityTemplate,
+    around,
+    find_receiver,
     Node,
     Selector,
     Priority,
@@ -236,6 +238,21 @@ class TemplateProvisioner:
             uid=uid,
         )
 
+    def _received(self, template: EntityTemplate) -> bool:
+        """Whether ``template`` and its received groups can exist around the requester.
+
+        Each group that names a receiver must already enclose the requester
+        (the mouth's den, inside its lair) or find a receiver around it.
+        Otherwise the offer would be advertised and then fail to provision.
+        """
+        if self.scope is None:
+            return not template.received_by()
+        enclosing = {node.templ_id for node in around(self.scope)}
+        return all(
+            group.uid in enclosing or find_receiver(group.receiver, self.scope) is not None
+            for group in template.received_by()
+        )
+
     def get_dependency_offers(self, requirement: Requirement) -> Iterator[ProvisionOffer]:
         identifier = self._selector_identifier(requirement)
         is_episode_requirement = self._is_episode_requirement(requirement)
@@ -267,6 +284,8 @@ class TemplateProvisioner:
                 if not self._matches_template_identity(requirement, candidate):
                     continue
                 if not self._matches_scope(candidate, target_ctx):
+                    continue
+                if not self._received(candidate):
                     continue
 
                 distance = scope_distance(candidate.admission_scope, target_ctx)

@@ -54,14 +54,20 @@ def instance_uid(scope: UUID, declaration: UUID) -> UUID:
     return uuid5(scope, declaration.hex)
 
 
-def find_receiver(receiver: Selector, requester: GraphItem) -> GraphItem | None:
+def around(item: GraphItem) -> tuple[GraphItem, ...]:
+    """Return ``item`` and its containment ancestors, nearest first."""
+    return (item, *_ancestor_list(item))
+
+
+def find_receiver(receiver: Mapping[str, Any], requester: GraphItem) -> GraphItem | None:
     """Return the live node that receives an instance, seen from ``requester``.
 
     It is the nearest node at or around the requester that matches
-    ``receiver``, so a lair received by towns, requested from the south town,
-    is the south town's.
+    the ``receiver`` criteria, so a lair received by towns, requested from
+    the south town, is the south town's.
     """
-    return next((node for node in (requester, *_ancestor_list(requester)) if receiver.matches(node)), None)
+    selector = Selector(**receiver)
+    return next((node for node in around(requester) if selector.matches(node)), None)
 
 
 def in_scope(item: GraphItem, scope: GraphItem | None) -> bool:
@@ -70,8 +76,10 @@ def in_scope(item: GraphItem, scope: GraphItem | None) -> bool:
     Lookup goes inside the nearest enclosing instance first, then outwards:
     wherever ``scope`` sits inside an instance of some declaration, only that
     instance's copy of it, and of anything under it, is visible. Outside every
-    instance of a declaration, an instance with a ``receiver_id`` is visible only at or under its receiver. Any other item none
-    of whose declarations encloses ``scope`` is shared by every scope.
+    instance of a declaration, an instance with a ``receiver_id`` is visible
+    only where its receiver is the nearest one around ``scope``, so nested
+    receivers never share an instance. Any other item none of whose
+    declarations encloses ``scope`` is shared by every scope.
 
     This filters and does not rank. Recursive applications (one declaration
     twice in an ancestry) are not settled here; see "Eager-world inheritances"
@@ -79,16 +87,19 @@ def in_scope(item: GraphItem, scope: GraphItem | None) -> bool:
     """
     if scope is None:
         return True
-    around = (scope, *_ancestor_list(scope))
     nearest: dict[UUID, GraphItem] = {}
-    for enclosing in around:
+    for enclosing in around(scope):
         if enclosing.templ_id is not None:
             nearest.setdefault(enclosing.templ_id, enclosing)
 
     def visible(own: GraphItem) -> bool:
         if own.templ_id in nearest:
             return nearest[own.templ_id] is own
-        return own.receiver_id is None or any(node.uid == own.receiver_id for node in around)
+        if own.receiver_id is None:
+            return True
+        template = own.registry.factory.templates.get(own.templ_id)
+        receiver = find_receiver(template.receiver, scope)
+        return receiver is not None and receiver.uid == own.receiver_id
 
     return all(visible(own) for own in (item, *_ancestor_list(item)) if own.templ_id is not None)
 

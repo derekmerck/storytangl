@@ -81,7 +81,7 @@ from .runtime_op import RuntimeOp
 from .singleton import InstanceInheritance, Singleton
 from .record import Record, OrderedRegistry
 from .base_fragment import BaseFragment
-from .graph import GraphItem, Graph, Subgraph, Edge, Node, HierarchicalNode, instance_uid, in_scope, find_receiver
+from .graph import GraphItem, Graph, Subgraph, Edge, Node, HierarchicalNode, instance_uid, in_scope, find_receiver, around
 from .behavior import Priority, DispatchLayer, Behavior, CallReceipt, BehaviorRegistry, AggregationMode
 from .namespace import HasNamespace, contribute_ns
 from .bases import HasContent

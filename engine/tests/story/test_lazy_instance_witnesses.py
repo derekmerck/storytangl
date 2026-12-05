@@ -26,6 +26,7 @@ from tangl.core import Selector, instance_uid
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.story import Action, Block, InitMode, World
 from tangl.story.episode import Scene
+from tangl.story.fabula.types import ResolutionError
 from tangl.story.fabula.materializer import StoryMaterializer, action_destination_requirement
 from tangl.vm import Dependency, Ledger, ProvisionPolicy
 from tangl.vm.provision import Resolver
@@ -225,3 +226,43 @@ def test_eager_and_lazy_place_the_declared_den_at_the_same_address(mode: InitMod
     lair = graph.get(instance_uid(graph.uid, world.find_template("lair").uid))
     assert ledger.cursor.uid == instance_uid(lair.uid, world.find_template("lair.den").uid)
     assert ledger.cursor.parent is lair
+
+
+def _world_without_town_tag_on(label: str, *, scene_tag: bool = False) -> World:
+    script = copy.deepcopy(LAIR_WORLD)
+    del script["scenes"]["towns"]["blocks"][label]["tags"]
+    if scene_tag:
+        script["scenes"]["towns"]["tags"] = ["town"]
+    return World.from_script_data(script_data=script)
+
+
+def test_a_template_is_not_offered_where_nothing_receives_it() -> None:
+    """No template is offered for "Seek the lair" from an untagged town.
+
+    The choice is then a dangling destination, reported when the story starts
+    rather than advertised and refused when taken.
+    """
+    world = _world_without_town_tag_on("north")
+    with pytest.raises(ResolutionError, match="no_template.*lair.mouth"):
+        world.create_story("unreceived", init_mode=InitMode.LAZY)
+
+
+def test_the_nearest_receiver_gets_its_own_instance() -> None:
+    """North is received by the towns scene; south, a nearer town, by itself."""
+    world = _world_without_town_tag_on("north", scene_tag=True)
+    graph = world.create_story("nested", init_mode=InitMode.LAZY).graph
+    ledger = Ledger.from_graph(graph, entry_id=graph.initial_cursor_id)
+
+    def choose(text: str) -> None:
+        edges = ledger.cursor.edges_out(Selector(has_kind=Action))
+        ledger.resolve_choice(next(edge for edge in edges if edge.text == text).uid)
+
+    choose("Seek the lair")
+    scene_lair = ledger.cursor.parent
+    choose("Go deeper")
+    choose("Leave")
+    south = ledger.cursor
+    choose("Seek the lair")
+
+    assert scene_lair.receiver_id == south.parent.uid
+    assert ledger.cursor.parent.uid == instance_uid(south.uid, world.find_template("lair").uid)
