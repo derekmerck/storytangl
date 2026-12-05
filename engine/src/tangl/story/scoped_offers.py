@@ -106,7 +106,8 @@ def _target(offer: ScopedActionOffer, receiver: Block) -> TraversableNode | None
         from .fabula.materializer import StoryMaterializer
 
         return StoryMaterializer()._find_runtime_entity(
-            graph=receiver.graph, reference=declaration.successor_ref, kind=TraversableNode,
+            graph=receiver.graph, reference=declaration.successor_ref, scope=receiver,
+            kind=TraversableNode,
         )
     return None
 

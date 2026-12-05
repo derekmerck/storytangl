@@ -1031,17 +1031,49 @@ site, at setup. That collapses the four identity relations of
 [philosophy thesis 8](../story/philosophy.md) (definition, declaration,
 instance, instance child) onto the declaration tree, and the code took
 shortcuts that hold only there. The rows below name each shortcut once, so it
-can be retired on its own. Each has a strict-xfail witness that applies one
-template twice in one lazy world (one lair template, a lair near each town) and
-fails wherever the shortcut holds. A witness that XPASSes means its row is paid:
-delete the row and the marker in the same PR.
+can be retired on its own. Each has a witness that applies one template twice
+in one lazy world (one lair template, a lair near each town). A witness is a
+strict xfail until its row is paid. Delete the row and the marker in the same
+PR.
 
 | Assumption | Sites | Witness | Replaced by |
 | --- | --- | --- | --- |
-| 1. Declaration parent = runtime parent | `Resolver._parent_for_chain_plan` and `_execute_build_chain` find the parent with `_find_existing_path_node` (`vm/provision/resolver.py`); `build_plan` (`vm/provision/scope.py`); `_TemplateIndex.parent_graph_item` (`core/factory.py`) | `story/test_lazy_instance_witnesses.py::test_child_lands_in_the_instance_it_was_reached_from` | **Instance child**: a child is placed in the instance that reached it, with id `uuid5(instance root, child declaration)`. It is not placed under whatever node sits at its declaration's parent path. |
-| 2. A template label is its path | `place_action` / `qualify_successor_ref` qualify a bare successor with the receiver's scene label, and `StoryMaterializer._find_runtime_entity` binds it by `has_path` (`story/fabula/materializer.py`); `FindProvisioner.get_dependency_offers` matches existing nodes by that path (`vm/provision/provisioner.py`); `Resolver._existing_target_provider` and the path reuse in `_accept_fanout_offer` (`resolver.py`); the request context is the cursor's `path` (`_request_ctx_path`, `target_context_candidates`); `start_at` and `_resolve_entry_templates` / `_find_template_for_path` | `story/test_lazy_instance_witnesses.py::test_each_instance_reaches_its_own_child` | **Declaration** answers admissibility; runtime scope walks instances. A successor names a declaration and is resolved against the receiver's instance, so `lair.den` names one runtime node per lair. |
-| 3. One runtime node per template | `_TemplateIndex.parent_graph_item` and `resolve_materialized_node` require a single match (`core/factory.py`); the `templ_id` fallback in `_find_runtime_entity`; `_existing_instance_for_template` reuses by `templ_hash` (`resolver.py`); `World._entry_nodes_for_templates` (`story/fabula/world.py`); EAGER scene-owner resolution requires exactly one owner (`_run_topology_passes`) | `core/factory/test_graph_factory.py::TestGraphFactoryMaterialize::test_child_declaration_is_applied_in_each_parent_instance` | **Instance**: `uuid5(template, receiver or anchor, existence inputs)`. Template to instance is one-to-many, and "does it exist?" is `graph.get(uid)`. |
 | 4. Clear and recreate, not find and reuse | `Resolver._clear_fanout_affordances`; `_clear_dynamic_menu_actions` (`story/system_handlers.py`); `_clear_dynamic_sandbox_actions` for asset, lock, fixture and mob; ~~movement and map travel~~ (retained offers since #236's map slice) (`mechanics/sandbox/handlers.py`); `_clear_incremental_actions` (`mechanics/sandbox/incremental.py`); ~~game moves~~ (find and reuse since the #741 game-move slice: `project_game_moves`, uid `uuid5(host, move)`); underneath, `_next_provision_uid` mints sequence ids, not derived ones | `mechanics/test_projection_characterization.py::test_replanning_unchanged_inputs_keeps_instance_ids` (one case per family) | **Instance**: the retain key above (declaration occurrence, receiving site, construction inputs) becomes the uid, so re-planning unchanged inputs finds and keeps its edges. Flip the family's reprojection characterization test, which pins fresh uids today, in the same PR. |
+
+#### Instance-relative identity (rows 1–3, paid)
+
+Rows 1–3 were one assumption seen from three sites. They retired together
+under one rule, and their witnesses now pass:
+
+- **Address.** A runtime node made from declaration `D` at its declared site
+  has id `instance_uid(A, D)` = `uuid5(A, D)`. `A` is the instance it lives in:
+  the live instance of `D`'s declared parent, or the graph itself for a
+  top-level declaration. An *application*, meaning a template applied away
+  from its site (a lair near each town), is the one node whose id is not
+  derived this way. Its id will be `uuid5(template, anchor, existence inputs)`
+  once authors can name those (step 4 of #741). Until then, applications are
+  made by hand and take the allocator's id.
+- **Scope.** `in_scope(item, scope)` (`core/graph.py`) is the single lookup
+  rule. Seen from `scope`, an item is visible unless it or one of its
+  ancestors was made from the same declaration as a nearer instance around
+  `scope`. So lookup resolves inside the nearest enclosing instance first, then
+  outwards, and a node that no enclosing declaration covers (Aria's
+  conversation) is shared by every site.
+- **Placement.** `place_provider` (`vm/provision/materialization.py`) gives a
+  freshly made declared child its address under its parent, or returns what
+  already lives there. It replaced `_existing_target_provider` and
+  `_find_existing_child_for_template`. The eager factory places by the same
+  address, so `_TemplateIndex.parent_instances` applies a child declaration once
+  in each parent instance.
+- **Persistence.** Nothing new is persisted. `templ_id`, uid and membership are
+  enough, and a reopened story finds children by the same arithmetic. Saved
+  stories from before this change carry allocator ids and are not migrated.
+
+Sites that still assume one node per declaration, and that no witness reaches
+yet: `_TemplateIndex.resolve_materialized_node` (an edge declared inside a
+template applied twice), `_existing_instance_for_template` in fan-out (reuse by
+`templ_hash`, which #788 owns), `World._entry_nodes_for_templates`, and EAGER
+scene-owner resolution.
 
 Notes from the audit:
 

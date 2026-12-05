@@ -156,11 +156,6 @@ class TestGraphFactoryMaterialize:
         assert list(root_group.members()) == [start_node]
         assert start_node.has_path("root.start")
 
-    @pytest.mark.xfail(strict=True, raises=ValueError, reason=(
-        "Assumption 3, one runtime node per template: _TemplateIndex.parent_graph_item "
-        "expects exactly one node made from the parent template, so two lairs are "
-        "'ambiguous' instead of each getting its own den."
-    ))
     def test_child_declaration_is_applied_in_each_parent_instance(self) -> None:
         """One lair template, a lair near each town; each lair gets its own den.
 

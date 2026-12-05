@@ -10,6 +10,7 @@ from tangl.core import (
     EntityTemplate,
     Priority,
     RegistryAware,
+    in_scope,
     TemplateRegistry,
     Node,
     Selector,
@@ -23,6 +24,7 @@ from .materialization import (
     MaterializeRole,
     attach_child,
     materialize_template_entity,
+    place_provider,
     resolve_story_materialize_hook,
     resolve_story_post_materialize_hook,
     resolve_story_preview_requirement_hook,
@@ -77,6 +79,11 @@ class _StructuralChainPlan:
         if not parent_parts:
             return None
         return ".".join(parent_parts)
+
+
+def _scope(_ctx: VmPhaseCtx | None) -> Any | None:
+    """The node a request is made from: lookups see its instances first."""
+    return _ctx.cursor if _ctx is not None else None
 
 
 @dataclass
@@ -311,13 +318,18 @@ class Resolver:
     def _existing_offers_for_requirement(
         self,
         requirement: Requirement[PT],
+        scope: Any | None = None,
     ) -> list[ProvisionOffer]:
         offers: list[ProvisionOffer] = []
         # If there are more than 20 groups, the distance-based priorities will slip
         # from the NORMAL tier to LATE, maybe just collapse everything after a few scopes
         # out but not global into "far away" tier and then include globals as the last group.
         for i, entity_group in enumerate(self.location_entity_groups):
-            offers.extend(FindProvisioner(values=entity_group, distance=i).get_dependency_offers(requirement))
+            offers.extend(
+                offer
+                for offer in FindProvisioner(values=entity_group, distance=i).get_dependency_offers(requirement)
+                if in_scope(offer.candidate, scope)
+            )
         return offers
 
     def _inline_template_offers_for_requirement(
@@ -342,7 +354,7 @@ class Resolver:
     ) -> list[ProvisionOffer]:
         offers: list[ProvisionOffer] = list(preferred_offers or [])
         offers.extend(self._media_spec_offers_for_requirement(requirement, _ctx=_ctx))
-        offers.extend(self._existing_offers_for_requirement(requirement))
+        offers.extend(self._existing_offers_for_requirement(requirement, _scope(_ctx)))
         offers.extend(self._template_offers_for_requirement(requirement, _ctx=_ctx))
         offers.extend(self._token_offers_for_requirement(requirement, _ctx=_ctx))
         offers.extend(self._media_inventory_offers_for_requirement(requirement, _ctx=_ctx))
@@ -356,7 +368,7 @@ class Resolver:
         *,
         _ctx: VmPhaseCtx | None = None,
     ) -> list[ProvisionOffer]:
-        offers = self._existing_offers_for_requirement(requirement)
+        offers = self._existing_offers_for_requirement(requirement, _scope(_ctx))
         offers.extend(self._template_offers_for_requirement(requirement, _ctx=_ctx))
         return offers
 
@@ -633,7 +645,7 @@ class Resolver:
 
         target_ctx = offer.target_ctx
         if isinstance(target_ctx, str) and target_ctx:
-            existing = self._find_existing_path_node(graph, target_ctx)
+            existing = self._find_existing_path_node(graph, target_ctx, _scope(_ctx))
             if isinstance(existing, RegistryAware):
                 try:
                     if requirement.satisfied_by(existing):
@@ -834,50 +846,29 @@ class Resolver:
                 return False
         return getattr(candidate, "label", None) == identifier
 
-    def _find_existing_path_node(self, graph: Any, path: str) -> Any | None:
-        segments = split_path(path)
+    def _find_existing_path_node(self, graph: Any, path: str, scope: Any | None = None) -> Any | None:
+        """Return the node at ``path`` as seen from ``scope`` (see :func:`in_scope`)."""
+        return next(
+            (node for node in self._iter_path_nodes(graph, split_path(path)) if in_scope(node, scope)),
+            None,
+        )
+
+    def _iter_path_nodes(self, graph: Any, segments: list[str], current: Any | None = None) -> Iterator[Any]:
         if not segments:
-            return None
-
-        current = None
-        for index, segment in enumerate(segments):
-            if index == 0:
-                current = self._find_top_level_node(graph, segment)
+            return
+        head, rest = segments[0], segments[1:]
+        for candidate in self._iter_segment_nodes(graph, current, head):
+            if rest:
+                yield from self._iter_path_nodes(graph, rest, candidate)
             else:
-                current = self._find_child_node(current, segment)
-            if current is None:
-                return None
-        return current
+                yield candidate
 
-    def _find_top_level_node(self, graph: Any, segment: str) -> Any | None:
-        values = getattr(graph, "values", None)
-        if not callable(values):
-            return None
-        for candidate in values():
-            if getattr(candidate, "parent", None) is not None:
-                continue
-            if self._matches_identifier(candidate, segment):
-                return candidate
-        return None
-
-    def _find_child_node(self, parent: Any, segment: str) -> Any | None:
-        if parent is None:
-            return None
-
-        children = getattr(parent, "children", None)
-        if callable(children):
-            for candidate in children():
-                if self._matches_identifier(candidate, segment):
-                    return candidate
-            return None
-
-        members = getattr(parent, "members", None)
-        if callable(members):
-            for candidate in members():
-                if self._matches_identifier(candidate, segment):
-                    return candidate
-            return None
-        return None
+    def _iter_segment_nodes(self, graph: Any, current: Any | None, segment: str) -> Iterator[Any]:
+        if current is None:
+            candidates = (node for node in graph.values() if node.parent is None)
+        else:
+            candidates = current.children() if callable(getattr(current, "children", None)) else current.members()
+        return (node for node in candidates if self._matches_identifier(node, segment))
 
     def _find_structural_template(self, *, identifier: str, target_ctx: str) -> EntityTemplate | None:
         best: tuple[int, int, EntityTemplate] | None = None
@@ -977,10 +968,11 @@ class Resolver:
         plan: _StructuralChainPlan,
         *,
         graph: Any,
+        scope: Any | None = None,
     ) -> Any | None:
         if not plan.parent_path:
             return None
-        return self._find_existing_path_node(graph, plan.parent_path)
+        return self._find_existing_path_node(graph, plan.parent_path, scope)
 
     def _find_chain_segment_node(
         self,
@@ -988,10 +980,12 @@ class Resolver:
         graph: Any,
         current: Any | None,
         segment: str,
+        scope: Any | None = None,
     ) -> Any | None:
-        if current is None:
-            return self._find_top_level_node(graph, segment)
-        return self._find_child_node(current, segment)
+        return next(
+            (node for node in self._iter_segment_nodes(graph, current, segment) if in_scope(node, scope)),
+            None,
+        )
 
     def _materialize_structural_segment(
         self,
@@ -999,6 +993,7 @@ class Resolver:
         segment_path: str,
         target_ctx: str,
         graph: Any,
+        parent: Any | None,
         _ctx: VmPhaseCtx | None = None,
     ) -> tuple[RegistryAware, EntityTemplate]:
         template = self._find_structural_template(
@@ -1015,6 +1010,7 @@ class Resolver:
         )
         if not isinstance(created, RegistryAware):
             raise TypeError("Structural template materialization must yield RegistryAware nodes")
+        created = place_provider(created, parent=parent, graph=graph)
         if created.registry is not graph:
             graph.add(created, _ctx=_ctx)
         return created, template
@@ -1115,32 +1111,6 @@ class Resolver:
             _ctx=node_ctx,
         )
 
-    def _existing_target_provider(
-        self,
-        *,
-        requirement: Requirement,
-        offer: ProvisionOffer,
-        graph: Any,
-    ) -> PT | None:
-        target_ctx = offer.target_ctx
-        if not isinstance(target_ctx, str) or not target_ctx:
-            return None
-
-        existing = self._find_existing_path_node(graph, target_ctx)
-        if not isinstance(existing, RegistryAware):
-            return None
-        try:
-            if requirement.satisfied_by(existing):
-                return existing
-        except Exception as exc:
-            logger.debug(
-                "existing target reuse failed for requirement=%s target_ctx=%s",
-                requirement,
-                target_ctx,
-                exc_info=exc,
-            )
-        return None
-
     def _attach_and_finalize_provider(
         self,
         *,
@@ -1152,13 +1122,10 @@ class Resolver:
         _ctx: VmPhaseCtx | None = None,
         admission_required: bool = True,
     ) -> PT:
-        reused = self._existing_target_provider(
-            requirement=requirement,
-            offer=offer,
-            graph=graph,
-        )
-        if reused is not None:
-            provider = reused
+        if offer.target_ctx and provider.registry is None:
+            # A declared child placed at its site takes its address there,
+            # and finds what is already there instead of duplicating it.
+            provider = place_provider(provider, parent=parent, graph=graph)
 
         if not isinstance(provider, RegistryAware):
             raise TypeError("Provisioned providers must be RegistryAware")
@@ -1198,7 +1165,7 @@ class Resolver:
     ) -> Any | None:
         plan = self._chain_plan_for_offer(requirement, offer=offer, _ctx=_ctx)
         if not plan.requires_chain:
-            return self._parent_for_chain_plan(plan, graph=graph)
+            return self._parent_for_chain_plan(plan, graph=graph, scope=_scope(_ctx))
         if plan.target_ctx is None:
             raise ValueError("Cannot execute structural chain without a target path")
         if not self._chain_plan_is_resolvable(plan, graph=graph):
@@ -1215,6 +1182,7 @@ class Resolver:
                 graph=graph,
                 current=current,
                 segment=segment,
+                scope=_scope(_ctx),
             )
             if existing is not None:
                 current = existing
@@ -1224,6 +1192,7 @@ class Resolver:
                 segment_path=".".join(segments[: index + 1]),
                 target_ctx=plan.target_ctx,
                 graph=graph,
+                parent=current,
                 _ctx=_ctx,
             )
             attach_child(current, created)

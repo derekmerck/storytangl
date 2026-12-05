@@ -3,7 +3,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Any, Callable
 
-from tangl.core import Entity, EntityTemplate
+from tangl.core import Entity, EntityTemplate, RegistryAware, instance_uid
 
 from ..ctx import VmPhaseCtx
 from .provisioner import _next_provision_uid, _template_hash_value
@@ -98,6 +98,17 @@ def materialize_template_entity(
     provider.templ_id = template.uid
     provider.templ_hash = _template_hash_value(template)
     return provider
+
+
+def place_provider(provider: RegistryAware, *, parent: Any | None, graph: Any) -> RegistryAware:
+    """Address a freshly made declared ``provider`` at its site under ``parent``.
+
+    Its id is :func:`~tangl.core.instance_uid` of the instance it lives in (the
+    graph at top level) and its declaration, so whatever already lives at that
+    address is returned instead of a duplicate.
+    """
+    uid = instance_uid((parent or graph).uid, provider.templ_id)
+    return graph.get(uid) or provider.evolve(uid=uid)
 
 
 def attach_child(parent: Any, child: Any) -> None:
