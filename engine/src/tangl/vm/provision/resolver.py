@@ -10,6 +10,7 @@ from tangl.core import (
     EntityTemplate,
     Priority,
     RegistryAware,
+    around,
     find_receiver,
     in_scope,
     instance_uid,
@@ -833,7 +834,12 @@ class Resolver:
 
             if defer_site_creation and self._creates_at_site(selected_offer):
                 return None, selected_offer, offers
-            provider = selected_offer.callback(_ctx=_ctx)
+            if self._received(selected_offer):
+                # Its address and receiver are part of what it is; never an
+                # allocator id, and found again rather than made twice.
+                provider, _ = self._provide_at_site(selected_offer, parent=None, graph=_ctx.graph, _ctx=_ctx)
+            else:
+                provider = selected_offer.callback(_ctx=_ctx)
             if provider is not None:
                 return provider, selected_offer, offers
 
@@ -1046,9 +1052,21 @@ class Resolver:
         ) or isinstance(offer.candidate, EntityTemplate)
 
     @staticmethod
-    def _creates_at_site(offer: ProvisionOffer) -> bool:
-        """Whether ``offer`` makes a declared child at a site, where it has an address."""
+    def _received(offer: ProvisionOffer) -> bool:
+        """Whether ``offer`` creates an instance of a template that names a receiver."""
         return (
+            bool(offer.policy & ProvisionPolicy.CREATE)
+            and isinstance(offer.candidate, EntityTemplate)
+            and offer.candidate.receiver is not None
+        )
+
+    @classmethod
+    def _creates_at_site(cls, offer: ProvisionOffer) -> bool:
+        """Whether ``offer`` makes a child at a site, where it has an address.
+
+        That is a declared child at its path, or any received instance.
+        """
+        return cls._received(offer) or (
             bool(offer.policy & ProvisionPolicy.CREATE)
             and bool(offer.target_ctx)
             and isinstance(offer.candidate, EntityTemplate)
@@ -1073,6 +1091,13 @@ class Resolver:
         if template.receiver is None:
             return instance_uid((parent or graph).uid, template.uid), None
         requester = _scope(_ctx)
+        # From inside an instance, it is that instance (a lair asked for from
+        # its own mouth), whatever surrounds it.
+        enclosing = next(
+            (node for node in around(requester) if node.templ_id == template.uid), None,
+        ) if requester is not None else None
+        if enclosing is not None:
+            return enclosing.uid, enclosing.receiver_id
         receiver = find_receiver(template.receiver, requester) if requester is not None else None
         if receiver is None:
             raise ValueError(

@@ -1090,8 +1090,11 @@ listed at the end of this section.
   outside every instance of its declaration, is visible only where its
   receiver is the nearest one around the scope. The north town never sees the
   south town's lair, and a town nested in a receiving scene gets its own.
-- **Persistence.** Nothing new is persisted. `templ_id`, uid and membership are
-  enough, and a reopened story finds children by the same arithmetic. Saved
+- **Persistence.** A declared child needs nothing new: `templ_id`, uid and
+  membership are enough, and a reopened story finds children by the same
+  arithmetic. A received instance also persists `receiver_id` (#798). Its
+  visibility after reopening needs that committed id and the receiver
+  criteria read from the graph factory's templates. Saved
   stories from before this change carry allocator ids and are not migrated. Run
   the Cedar and CWGB fresh-story suites before advancing their pins.
 

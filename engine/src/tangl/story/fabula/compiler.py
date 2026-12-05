@@ -1293,6 +1293,8 @@ class StoryCompiler:
 
     def _decompile_template(self, template: EntityTemplate) -> dict[str, Any]:
         data = _decompile_source_value(EntityTemplate.decompile(template))
+        if template.receiver is not None:
+            data["receiver"] = _decompile_source_value(template.receiver)
         if isinstance(template.payload, Block):
             if isinstance(template, BlockTemplate):
                 data.update({key: _decompile_source_value(value)
@@ -1380,13 +1382,16 @@ class StoryCompiler:
             return None
         if not isinstance(value, dict) or not value or not all(isinstance(key, str) for key in value):
             raise ValueError(f"{authored_path} must be a nonempty mapping of selector criteria")
-        unknown = [key for key in value if not hasattr(TraversableNode, key)]
+        fields = TraversableNode.model_fields
+        unknown = [key for key in value if key not in fields and not hasattr(TraversableNode, key)]
         if unknown:
             raise ValueError(f"{authored_path} names criteria story nodes do not have: {unknown}")
-        try:
-            Selector(**value).matches(TraversableNode(label="receiver_probe"))
-        except Exception as exc:
-            raise ValueError(f"{authored_path} criteria do not evaluate: {exc}") from exc
+        probe = TraversableNode(label="receiver_probe")
+        for key, criterion in value.items():  # one at a time: a miss must not hide the rest
+            try:
+                Selector(**{key: criterion}).matches(probe)
+            except Exception as exc:
+                raise ValueError(f"{authored_path}.{key} does not evaluate: {exc}") from exc
         return dict(value)
 
     @staticmethod

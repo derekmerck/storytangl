@@ -26,9 +26,10 @@ from tangl.core import Selector, in_scope, instance_uid
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.story import Action, Block, InitMode, World
 from tangl.story.episode import Scene
+from tangl.story.fabula import StoryCompiler
 from tangl.story.fabula.types import ResolutionError
 from tangl.story.fabula.materializer import StoryMaterializer, action_destination_requirement
-from tangl.vm import Dependency, Ledger, ProvisionPolicy
+from tangl.vm import Dependency, Ledger, ProvisionPolicy, Requirement
 from tangl.vm.provision import Resolver
 
 import tangl.story  # noqa: F401 - ensure story handlers are registered
@@ -341,7 +342,7 @@ def test_visibility_of_a_received_instance_needs_its_template() -> None:
     ({"has_tagz": ["town"]}, "do not have"),
     ({}, "nonempty mapping"),
     (["town"], "nonempty mapping"),
-    ({"has_kind": "Block"}, "do not evaluate"),  # kinds are not resolved here
+    ({"has_kind": "Block"}, "does not evaluate"),  # kinds are not resolved here
 ])
 def test_malformed_receiver_criteria_are_compile_errors(receiver, message) -> None:
     script = copy.deepcopy(LAIR_WORLD)
@@ -358,3 +359,48 @@ def test_a_receiver_is_part_of_a_template_definition_and_absent_ones_change_noth
     assert received.content_hash() != declared.content_hash()
     assert "receiver" not in declared.get_hashable_content()
     assert received.get_hashable_content()["receiver"] == {"has_tags": ["town"]}
+
+
+def test_a_receiver_survives_decompiling_and_recompiling() -> None:
+    compiler = StoryCompiler()
+    first = compiler.decompile(compiler.compile(LAIR_WORLD))
+    assert first["scenes"]["lair"]["receiver"] == {"has_tags": ["town"]}
+    assert "receiver" not in compiler.decompile(compiler.compile(DECLARED_LAIR_WORLD))["scenes"]["lair"]
+    assert compiler.decompile(compiler.compile(first)) == first
+
+
+def test_receiver_criteria_accept_fields_and_check_each_criterion() -> None:
+    by_label = copy.deepcopy(LAIR_WORLD)
+    by_label["label"] = "lair_by_label"
+    by_label["scenes"]["lair"]["receiver"] = {"label": "north"}
+    assert World.from_script_data(script_data=by_label).find_template("lair").receiver == {"label": "north"}
+
+    # The tag misses the probe, but the bad kind is still found.
+    mixed = copy.deepcopy(LAIR_WORLD)
+    mixed["scenes"]["lair"]["receiver"] = {"has_tags": ["town"], "has_kind": "Block"}
+    with pytest.raises(ValueError, match="has_kind does not evaluate"):
+        World.from_script_data(script_data=mixed)
+
+
+def test_a_received_template_asked_for_from_inside_its_instance_is_that_instance() -> None:
+    walk = _Walk()
+    north = walk.cursor
+    walk.choose("Seek the lair")
+    lair = walk.lair_of(north)
+    requirement = Requirement(has_kind=Scene, has_identifier="lair", provision_policy=ProvisionPolicy.CREATE)
+    ctx = walk.ledger.get_frame()._make_ctx().derive(cursor_id=walk.cursor.uid)
+
+    assert Resolver.from_ctx(ctx).resolve_requirement(requirement, _ctx=ctx) is lair
+
+
+def test_resolving_a_received_template_without_a_dependency_still_addresses_it() -> None:
+    walk = _Walk()
+    walk.choose("Walk south")
+    south = walk.cursor
+    requirement = Requirement(has_kind=Scene, has_identifier="lair", provision_policy=ProvisionPolicy.CREATE)
+    ctx = walk.ledger.get_frame()._make_ctx().derive(cursor_id=south.uid)
+
+    lair = Resolver.from_ctx(ctx).resolve_requirement(requirement, _ctx=ctx)
+
+    assert lair.uid == instance_uid(south.uid, walk.lair_template.uid)
+    assert lair.receiver_id == south.uid
