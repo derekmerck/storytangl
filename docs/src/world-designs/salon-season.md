@@ -657,11 +657,11 @@ consumer's first ask on #702).
 - Character arcs need no hierarchical owners. Owned episodes already reference
   their owner without making it a namespace ancestor.
 
-**Sequencing.** The first slice (#669) can hand-wire its two cases: that is the
-receiver-first baseline. Moving them to character-owned episodes with a proxy-Role
-power at the session, then adding a third case, is this world's extension
-experiment. It needs nothing beyond what has landed, as long as the case reads
-world state rather than the session's Roles (point 2). Thermidor waits for points 1, 3 and 4. It is
+**Sequencing.** The first slice (#669) hand-wired its two cases as the
+receiver-first baseline. Since Dec 5 they are character-owned episodes, and the
+session is read through `call.venue`. The proxy is not yet a Role: script role
+criteria don't reach casting (see the world's translation note). Adding a third
+case is the next step of this extension experiment. Thermidor waits for points 1, 3 and 4. It is
 the natural sponsor-owned consumer, and the reason not to build it as a table.
 
 Illustrative, in the landed syntax where it exists:

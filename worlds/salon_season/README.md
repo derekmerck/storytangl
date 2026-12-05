@@ -17,6 +17,9 @@ does the player remember what happened, and feel differently about using it now?
   boundary writes nothing.
 - **Evidence with holders.** Season facts are credential tokens held in discrete
   wallets. The landlord and the player hold the same invoice.
+- **Character-owned cases.** Each accused owns her case as an episode, offered
+  once at the committee session that names her in a Role. Inside it, the session
+  is `call.venue`: its reading and examiner judge the packet.
 - **Assembly over the credentials kernel.** Each case is a
   `CredentialPacketManager`, and `derive_disposition` rules on what the player
   presents. The truth is a separately derived `ScenarioOffer`.

@@ -15,9 +15,9 @@ to be replaced once the slice has been played. Design source:
 | Choosing a proxy | `season.suitor` | Lucien (rev +2) or the prince (crown +2) |
 | Rent | `season.rent` | Pay 30 livres, or owe Garnier |
 | Four years pass | `boundary.four_years` | Nothing. It prints the same wallet under two readings |
-| Madeleine's case | `committee.madeleine` | Declared charge: present the invoice (release, exposes you) or don't (surveillance). Prince route: he won't present it, so forge or sandbag |
-| Hélène's case | `committee.helene` | Concealed charge: present her letter and the examiner decides (Lucien: release; prince: surveillance), or don't (referral) |
-| Coda | `committee.end` | Rulings, committed influence, suspicion |
+| Madeleine's case | `madeleine.case` (her episode) | Declared charge: present the invoice (release, exposes you) or don't (surveillance). Prince route: he won't present it, so forge or sandbag |
+| Hélène's case | `helene.case` (her episode) | Concealed charge: present her letter and the examiner decides (Lucien: release; prince: surveillance), or don't (referral) |
+| Coda | `committee.end` (once the session's docket is ruled) | Rulings, committed influence, suspicion |
 
 **Proxy limits.** The proxy is also the examiner, whose discretion decides
 excuses (and, next, whether a bad seal reads as forgery). Lucien won't forge. The prince won't present a paper that
@@ -43,9 +43,9 @@ her letter can't be presented and she is referred. "Excess" does the reverse
 4. **The gossip remark as evidence.** The necklace answer becomes a
    witnessed remark that Victoire holds. It is unused in this slice; it
    should first appear as a prosecution piece in a third case.
-5. **Character-owned cases.** Move both cases to the accused's own
-   episodes offered at a `committee_session` receiver (§5 sequencing). Then
-   add a third case as one actor plus one docket line.
+5. **Character-owned cases.** Done (Dec 5): both cases are the accused's own
+   episodes, offered at a `committee_session` receiver. Next, add a third case
+   as one actor plus one docket line.
 6. **Challenge.** Prosecution witnesses hold their pieces, and the player
    spends committed influence to strike one. This needs custody scope.
 7. **Spring 1794.** A second committee session under a new reading, run on

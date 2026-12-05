@@ -20,13 +20,14 @@ from tangl.vm import Ledger
 
 WORLDS = Path(__file__).resolve().parents[3] / "worlds"
 
+MADELEINE, HELENE = "Take up Madeleine's case", "Take up Hélène's case"
 SEASON = ["Call on the modiste", "Order the white gown à la reine, on credit",
           "Go to Mme d'Arcy's salon", "Pocket the letter",
           "\"Excess. A kingdom cannot eat diamonds.\""]
 LUCIEN = [*SEASON, "Bind yourself to Lucien", "Pay him (30 livres)",
-          "Attend the Section committee with your proxy"]
+          "Attend the Section committee with your proxy", MADELEINE]
 PRINCE = [*SEASON, "Bind yourself to the prince", "Promise him next month",
-          "Attend the Section committee with your proxy"]
+          "Attend the Section committee with your proxy", MADELEINE]
 
 
 class Game:
@@ -75,7 +76,12 @@ def _player(ledger: Ledger):
 
 
 def _case(ledger: Ledger, accused: str):
-    return ledger.graph.find_one(Selector(has_kind=_domain().CaseBlock, accused=accused))
+    return next(case for case in ledger.graph.find_all(Selector(has_kind=_domain().CaseBlock))
+                if case.accused == accused)
+
+
+def _session(ledger: Ledger):
+    return ledger.graph.find_one(Selector(has_kind=_domain().SessionBlock))
 
 
 @pytest.fixture
@@ -117,12 +123,12 @@ def test_offers_derive_deny_and_arrest_from_state_and_materialize(game):
                     "Go to Mme d'Arcy's salon", "Return it to her, and say nothing",
                     "Smile and say nothing", "Bind yourself to Lucien",
                     "Promise him next month", "Attend the Section committee with your proxy",
-                    "Let the committee rule", "Next case")
+                    MADELEINE, "Let the committee rule", HELENE)
     ledger = g.restored()
     # open() derives the target from state, then materialize() checks it
     assert _case(ledger, "madeleine").truth is D.DENY
     assert _case(ledger, "helene").truth is D.ARREST
-    kept = game().play(*LUCIEN, "Let the committee rule", "Next case").restored()
+    kept = game().play(*LUCIEN, "Let the committee rule", HELENE).restored()
     assert _case(kept, "madeleine").truth is D.PASS
 
 
@@ -134,12 +140,12 @@ def test_offers_derive_deny_and_arrest_from_state_and_materialize(game):
      "madeleine", "release"),
     (LUCIEN, ["Let the committee rule"], "madeleine", "surveillance"),
     # A concealed charge: Lucien accepts the documented excuse, so the letter frees her
-    (LUCIEN, ["Let the committee rule", "Next case", "Present her steward's letter",
+    (LUCIEN, ["Let the committee rule", HELENE, "Present her steward's letter",
               "Let the committee rule"], "helene", "release"),
-    (LUCIEN, ["Let the committee rule", "Next case", "Let the committee rule"],
+    (LUCIEN, ["Let the committee rule", HELENE, "Let the committee rule"],
      "helene", "referral"),
     # ...the prince's word carries no discretion there: answered, but still concealed
-    (PRINCE, ["Let the committee rule", "Next case", "Present her steward's letter",
+    (PRINCE, ["Let the committee rule", HELENE, "Present her steward's letter",
               "Let the committee rule"], "helene", "surveillance"),
 ])
 def test_assembly_presenting_and_sandbagging(game, route, moves, accused, ruling):
@@ -166,8 +172,9 @@ def test_uncaught_forgery_wins(game):
     g = game().play(*FORGE)
     ledger = g.restored()
     case = _case(ledger, "madeleine")
-    case.force_catch = False
-    assert case.commit() is D.PASS
+    session = _session(ledger)
+    session.force_catch = False
+    assert session.rule(case) is D.PASS
     assert _player(ledger).ledger("suspicion") == 0
 
 
@@ -175,13 +182,13 @@ def test_caught_forgery_is_struck_withheld_stays_withheld_and_suspicion_rises(ga
     ledger = game().play(*FORGE).restored()
     case, player = _case(ledger, "madeleine"), _player(ledger)
     genuine = player.get_asset("account_royalist_clientele")
-    case.force_catch = True
-    assert case.commit() is D.DENY          # sabotage: restoring the invoice would PASS
+    session = _session(ledger)
+    session.force_catch = True
+    assert session.rule(case) is D.DENY          # sabotage: restoring the invoice would PASS
     assert genuine not in case.packet.get_slot(CREDENTIAL_PACKET_SLOT)
     assert [p.label for p in case.presented()] == []
     assert len(case.struck) == 1
     assert player.ledger("suspicion") == 1
-    assert "forgery_caught:madeleine" in player.flags
 
 
 # --- Committed influence ---------------------------------------------------------
@@ -194,10 +201,10 @@ def test_committed_influence_outlives_the_case_and_withdrawal_refunds_within_it(
     assert _case(ledger, "madeleine").preview_cost() == 0
     assert _player(ledger).ledger("committed_influence") == 0
 
-    g.play("Present the invoice for the white gown", "Let the committee rule", "Next case")
+    g.play("Present the invoice for the white gown", "Let the committee rule", HELENE)
     player = _player(g.restored())
     assert player.ledger("committed_influence") == 2
-    assert player.available_influence("late_1793") == 2.0  # case two's capacity shrank
+    assert _session(g.restored()).available_influence() == 2.0  # case two's capacity shrank
 
 
 # --- Season reuse ----------------------------------------------------------------
@@ -205,7 +212,7 @@ def test_committed_influence_outlives_the_case_and_withdrawal_refunds_within_it(
 
 def test_each_case_presents_a_piece_traced_to_a_season_event(game):
     g = game().play(*LUCIEN, "Present the invoice for the white gown",
-                    "Let the committee rule", "Next case", "Present her steward's letter")
+                    "Let the committee rule", HELENE, "Present her steward's letter")
     ledger = g.restored()
     landlord = ledger.graph.find_one(Selector(label="landlord"))
     (invoice,) = _case(ledger, "madeleine").presented()
@@ -248,7 +255,7 @@ def test_forgery_roll_replays_from_before_the_forgery_exists(game):
         assert not _player(ledger).has_asset("account_royalist_clientele:forged")
         _choose(ledger, *COMMISSION)
         case = _case(ledger, "madeleine")
-        assert case.force_catch is None
+        assert _session(ledger).force_catch is None
         forged = _player(ledger).get_asset("account_royalist_clientele:forged")
         outcomes.append((forged.uid, case.verdict, list(case.struck)))
     live = g.play(*COMMISSION).restored()
@@ -258,9 +265,9 @@ def test_forgery_roll_replays_from_before_the_forgery_exists(game):
 
 
 @pytest.mark.parametrize("route, moves, onward", [
-    (PRINCE, COMMISSION, "Next case"),
-    (LUCIEN, ["Present the invoice for the white gown", "Let the committee rule"], "Next case"),
-    (LUCIEN, ["Let the committee rule", "Next case", "Present her steward's letter",
+    (PRINCE, COMMISSION, HELENE),
+    (LUCIEN, ["Present the invoice for the white gown", "Let the committee rule"], HELENE),
+    (LUCIEN, ["Let the committee rule", HELENE, "Present her steward's letter",
               "Let the committee rule"], "Leave the Section house"),
 ])
 def test_the_ruling_closes_the_record(game, route, moves, onward):
@@ -269,13 +276,28 @@ def test_the_ruling_closes_the_record(game, route, moves, onward):
     assert offered == {onward}
 
 
+def test_the_docket_is_heard_in_any_order_from_one_purse(game):
+    """Each accused brings her own case; the session decides only who is on the docket.
+
+    Hélène first: the letter's cost is charged at her ruling, so Madeleine's case
+    opens with less to spend, and the session adjourns once both are ruled.
+    """
+    route = [*LUCIEN[:-1], HELENE, "Present her steward's letter", "Let the committee rule"]
+    g = game().play(*route)
+    assert {text for text, choice in g.choices().items() if choice.available} == {MADELEINE}
+    g.play(MADELEINE)
+    assert "Influence available: 2.0." in g.text()
+    g.play("Let the committee rule", "Leave the Section house")
+    assert "Madeleine: surveillance. Hélène: release." in g.text()
+
+
 def test_a_ruled_case_cannot_be_charged_twice(game):
     ledger = game().play(*LUCIEN, "Present the invoice for the white gown",
                          "Let the committee rule").restored()
     case, player = _case(ledger, "madeleine"), _player(ledger)
     assert player.ledger("committed_influence") == 2
     with pytest.raises(ValueError, match="closed"):
-        case.commit()
+        _session(ledger).rule(case)
     assert player.ledger("committed_influence") == 2
     assert case.ruling == "release"
 
@@ -286,7 +308,8 @@ POWER = ["Call on the modiste", "Order the white gown à la reine, on credit",
          "Go to Mme d'Arcy's salon", "Pocket the letter",
          "\"Power. A queen who looks poor is a queen who is.\"",
          "Bind yourself to the prince", "Promise him next month",
-         "Attend the Section committee with your proxy", "Let the committee rule", "Next case"]
+         "Attend the Section committee with your proxy", MADELEINE, "Let the committee rule",
+         HELENE]
 
 
 def test_the_winning_salon_answer_costs_helene_her_life(game):

@@ -8,7 +8,102 @@ metadata:
 
 # First slice (#669). Rough content: beats are placeholders that carry the
 # mechanics; prose is to be rewritten once the flip is shown to land.
-# Season facts are minted by effects; the committee reads them back.
+# Season beats provision papers; effects move them into someone's hands; the
+# accused bring their own cases to the committee, which reads those hands back.
+
+actors:
+  landlord:
+    kind: "salon_season.domain.Holder"
+    name: "M. Garnier"
+  victoire:
+    kind: "salon_season.domain.Holder"
+    name: "Victoire"
+
+  madeleine:
+    name: "Madeleine"
+    episodes:
+      case:
+        action_name: "Take up Madeleine's case"
+        offer:
+          source_requirement: {has_tags: [committee_session]}
+          once: true
+        blocks:
+          hearing:
+            kind: "salon_season.domain.CaseBlock"
+            estate: third_estate
+            forgeable:
+              "account_royalist_clientele:forged":
+                {about: madeleine, provenance: victoire, definition: account_royalist_clientele, forged: true}
+            charges:
+              - {indication: royalist_clientele, concealed: false}
+            effects: ["case.open(call.venue)"]
+            content: |
+              Citizen Madeleine, modiste, is charged with dressing enemies of the
+              Republic. The file says she supplies army uniforms now, and has two
+              apprentices. Her best defence is an account book entry that names
+              her customer. The customer was you.
+
+              {% if case.verdict %}The committee orders {{ case.ruling }}.{% else %}Influence available: {{ call.venue.available_influence(case) }}.{% endif %}
+            actions:
+              - text: "Present the invoice for the white gown"
+                successor: hearing
+                conditions: ["case.can_present('account_royalist_clientele', call.venue)", "call.venue.examiner != 'prince'"]
+                effects: ["case.present('account_royalist_clientele')"]
+              - text: "Withdraw the invoice"
+                successor: hearing
+                conditions: ["case.verdict is None", "'account_royalist_clientele' in [p.label for p in case.presented()]"]
+                effects: ["case.withdraw('account_royalist_clientele')"]
+              - text: "Commission Victoire to forge an account book that names someone else (20 livres)"
+                successor: hearing
+                conditions:
+                  - "case.verdict is None"
+                  - "call.venue.examiner != 'lucien'"
+                  - "player.ledger('livres') >= 20"
+                  - "not player.has_asset('account_royalist_clientele:forged')"
+                effects: ["case.forge('account_royalist_clientele:forged')"]
+              - text: "Present the forged account book"
+                successor: hearing
+                conditions: ["case.can_present('account_royalist_clientele:forged', call.venue)"]
+                effects: ["case.present('account_royalist_clientele:forged')"]
+              - text: "Let the committee rule"
+                successor: hearing
+                conditions: ["case.verdict is None"]
+                effects: ["call.venue.rule(case)"]
+
+  helene:
+    name: "Hélène de Brissac"
+    episodes:
+      case:
+        action_name: "Take up Hélène's case"
+        offer:
+          source_requirement: {has_tags: [committee_session]}
+          once: true
+        blocks:
+          hearing:
+            kind: "salon_season.domain.CaseBlock"
+            estate: second_estate
+            charges:
+              - {indication: emigre_remittances, concealed: true}
+            effects: ["case.open(call.venue)"]
+            content: |
+              The ci-devant Hélène de Brissac is charged with sending money to
+              émigrés in secret. She tells the committee its clerk writes like a
+              pig. The file does not mention her servants.
+
+              {% if case.verdict %}The committee orders {{ case.ruling }}.{% else %}Influence available: {{ call.venue.available_influence(case) }}.{% endif %}
+            actions:
+              - text: "Present her steward's letter"
+                successor: hearing
+                conditions: ["case.can_present('letter_emigre_remittances', call.venue)"]
+                effects: ["case.present('letter_emigre_remittances')"]
+              - text: "Withdraw the letter"
+                successor: hearing
+                conditions: ["case.verdict is None", "'letter_emigre_remittances' in [p.label for p in case.presented()]"]
+                effects: ["case.withdraw('letter_emigre_remittances')"]
+              - text: "Let the committee rule"
+                successor: hearing
+                conditions: ["case.verdict is None"]
+                effects: ["call.venue.rule(case)"]
 
 scenes:
   season:
@@ -19,14 +114,6 @@ scenes:
         kind: "salon_season.domain.Debutante"
         label: player
         full_name: "Mlle de Saint-Aubin"
-      landlord:
-        kind: "salon_season.domain.Holder"
-        label: landlord
-        name: "M. Garnier"
-      victoire:
-        kind: "salon_season.domain.Holder"
-        label: victoire
-        name: "Victoire"
 
     blocks:
       arrival:
@@ -55,7 +142,6 @@ scenes:
             effects:
               - "player.favor('crown', 2)"
               - "player.keep('account_royalist_clientele', also='landlord')"
-              - "player.flags.add('royalist_gown')"
           - text: "Order the striped patriote gown, on credit"
             successor: fitting_done
             effects:
@@ -89,7 +175,6 @@ scenes:
             successor: salon_two
             effects:
               - "player.keep('letter_emigre_remittances')"
-              - "player.flags.add('kept_helenes_letter')"
           - text: "Return it to her, and say nothing"
             successor: salon_two
             effects:
@@ -151,86 +236,27 @@ scenes:
           {{ player.taint('late_1793') }} taint.
         actions:
           - text: "Attend the Section committee with your proxy"
-            successor: committee.madeleine
+            successor: committee.session
 
   committee:
     title: "The Section surveillance committee"
+    # The docket: the session names who comes before it, and each accused
+    # brings her own case (an episode she owns, offered here once).
+    tags: [committee_session]
+    roles:
+      madeleine: {actor_ref: madeleine}
+      helene: {actor_ref: helene}
     blocks:
-      madeleine:
-        kind: "salon_season.domain.CaseBlock"
-        accused: madeleine
-        estate: third_estate
-        forgeable:
-          "account_royalist_clientele:forged":
-            {about: madeleine, provenance: victoire, definition: account_royalist_clientele, forged: true}
-        charges:
-          - {indication: royalist_clientele, concealed: false}
-        effects: ["case.open()"]
+      session:
+        kind: "salon_season.domain.SessionBlock"
+        reading: late_1793
         content: |
-          Citizen Madeleine, modiste, is charged with dressing enemies of the
-          Republic. The file says she supplies army uniforms now, and has two
-          apprentices. Her best defence is an account book entry that names
-          her customer. The customer was you.
-
-          {% if case.verdict %}The committee orders {{ case.ruling }}.{% else %}Influence available: {{ player.available_influence('late_1793') - case.preview_cost() }}.{% endif %}
+          {% if session.adjourned() %}The committee has heard its docket.{% else %}The Section committee sits in what was a chapel. Your proxy takes
+          the examiner's chair. Influence available: {{ session.available_influence() }}.{% endif %}
         actions:
-          - text: "Present the invoice for the white gown"
-            successor: madeleine
-            conditions: ["case.can_present('account_royalist_clientele')", "player.proxy != 'prince'"]
-            effects: ["case.present('account_royalist_clientele')"]
-          - text: "Withdraw the invoice"
-            successor: madeleine
-            conditions: ["case.verdict is None", "'account_royalist_clientele' in [p.label for p in case.presented()]"]
-            effects: ["case.withdraw('account_royalist_clientele')"]
-          - text: "Commission Victoire to forge an account book that names someone else (20 livres)"
-            successor: madeleine
-            conditions:
-              - "case.verdict is None"
-              - "player.proxy != 'lucien'"
-              - "player.ledger('livres') >= 20"
-              - "not player.has_asset('account_royalist_clientele:forged')"
-            effects: ["case.forge('account_royalist_clientele:forged')"]
-          - text: "Present the forged account book"
-            successor: madeleine
-            conditions: ["case.can_present('account_royalist_clientele:forged')"]
-            effects: ["case.present('account_royalist_clientele:forged')"]
-          - text: "Let the committee rule"
-            successor: madeleine
-            conditions: ["case.verdict is None"]
-            effects: ["case.commit()"]
-          - text: "Next case"
-            successor: helene
-            conditions: ["case.verdict is not None"]
-
-      helene:
-        kind: "salon_season.domain.CaseBlock"
-        accused: helene
-        estate: second_estate
-        charges:
-          - {indication: emigre_remittances, concealed: true}
-        effects: ["case.open()"]
-        content: |
-          The ci-devant Hélène de Brissac is charged with sending money to
-          émigrés in secret. She tells the committee its clerk writes like a
-          pig. The file does not mention her servants.
-
-          {% if case.verdict %}The committee orders {{ case.ruling }}.{% else %}Influence available: {{ player.available_influence('late_1793') - case.preview_cost() }}.{% endif %}
-        actions:
-          - text: "Present her steward's letter"
-            successor: helene
-            conditions: ["case.can_present('letter_emigre_remittances')"]
-            effects: ["case.present('letter_emigre_remittances')"]
-          - text: "Withdraw the letter"
-            successor: helene
-            conditions: ["case.verdict is None", "'letter_emigre_remittances' in [p.label for p in case.presented()]"]
-            effects: ["case.withdraw('letter_emigre_remittances')"]
-          - text: "Let the committee rule"
-            successor: helene
-            conditions: ["case.verdict is None"]
-            effects: ["case.commit()"]
           - text: "Leave the Section house"
             successor: end
-            conditions: ["case.verdict is not None"]
+            conditions: ["session.adjourned()"]
 
       end:
         content: |

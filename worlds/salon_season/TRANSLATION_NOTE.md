@@ -53,7 +53,7 @@ Without discretion, an answer moves a case one rung:
 
 Discretion is the axis that lets one piece swing a concealed charge all the
 way from referral to release. In committee, the **examiner is the proxy**.
-`CaseBlock.findings()` passes `DISCLOSURE: declared` to `derive_disposition`
+`SessionBlock.findings(case)` passes `DISCLOSURE: declared` to `derive_disposition`
 when a presented piece answers a concealed charge and the proxy accepts
 documented excuses. Lucien does (due process); the prince has no pull in a
 Section committee *(guess)*. So Hélène's letter frees her under Lucien and only
@@ -70,14 +70,14 @@ criminal, and `derive_disposition` agrees: a component the committee sees as
 `FORGED` reads as a crime. "An uncaught forgery wins" is about what the
 examiner *sees*. A commissioned forgery is minted looking valid, tagged
 `forged`, with `provenance:victoire`. A seeded catch roll
-(`Random(f"{case.uid}:{piece.uid}")` against `catch_chance`) stands in for the
+(`Random(f"{session.uid}:{piece.uid}")` against `catch_chance`) stands in for the
 examiner noticing. A caught piece gets status `FORGED`, is struck, and raises
 *your* suspicion, since the intent to deceive was yours.
 
 The roll is a **stable fact of the pair (this committee, this paper), not a fresh
 draw**. The same forgery before the same committee is noticed or not however
 often it is examined, and from whichever checkpoint it is replayed. A second
-committee (Spring 1794, Thermidor) is a new case, so it gets its own reading of
+sitting (Spring 1794, Thermidor) is a new session, so it gets its own reading of
 the same paper. Replay evidence:
 `test_forgery_roll_replays_from_before_the_forgery_exists`.
 
@@ -187,8 +187,9 @@ one action with a `piece_ids` payload.
   `uuid5` per cast name, which `bind_owner` turns into a look. Fine for the
   slice, but wrong once dossiers are about people the player met.
 - **Action effects run in the successor's namespace.** A "commit, then go to a
-  ruling block" action can't see `case`. The verdict stays on the case block
-  (commit is a self-loop), which reads fine.
+  ruling block" action can't see `case`, so ruling is a self-loop on the case.
+  Likewise the suitor choice stays inside the Season scene, where the suitors
+  are in scope.
 - **Start-block `effects` don't run at story creation.** The opening livres are
   granted on the first action. This may be intended.
 - **Refusals don't show.** Proxy convictions are plain `conditions`:
@@ -198,12 +199,57 @@ one action with a `piece_ids` payload.
   The reason doesn't reach disclosure yet (§5, point 3). That is #450's job
   (refusal reasons on the failing predicate); the world will adopt it there.
 
-- **Engine features: adopt when needed, not as prerequisites.**
-  - #781 (history Selector) is the right tool once a case needs *when* or
-    *where* something was said. Current-node properties are not historical
-    snapshots, so remarks should move to it then.
-  - #782 (invocation context) matters once cases become character-owned
-    episodes that need the session's proxy. Neither blocks this draft.
+- **Engine features: adopt when needed, not as prerequisites.** #781
+  (history Selector) is the right tool once a case needs *when* or *where*
+  something was said. The Dec 5 rebuild dropped the three flags that restated
+  history (`royalist_gown`, `kept_helenes_letter`, `forgery_caught:*`): custody,
+  a case's `struck` list and destination-history `once` already record them, so
+  nothing needed `history()` yet.
+
+## Character-owned cases (Dec 5, on #782 and #797)
+
+Each case is now an episode its accused owns (`actors.madeleine.episodes.case`),
+offered once at any receiver tagged `committee_session`. The session names its
+docket as Roles, so a third case costs one actor and one Role line. The session
+is a `SessionBlock`: it holds the reading and the examiner, and it rules. Inside
+a case it is `call.venue`, read explicitly at each use:
+`case.can_present(label, call.venue)`, `call.venue.rule(case)`. A case returns
+to the session by exhaustion once ruled, and the docket can be heard in either
+order from one purse (`test_the_docket_is_heard_in_any_order_from_one_purse`).
+
+Season papers and case papers now live at derived addresses,
+`uuid5(declaring_block.uid, "paper:<label>")`, as game moves do. That replaced
+the startup/runtime allocator branch.
+
+Findings for #255 (this world is its second consumer):
+
+1. **The accused is structure, not invocation.** The case needs its accused at
+   provisioning, before any call, so it reads its scene's `owner`. `call.owner`
+   is the same actor at runtime and goes unused. Invocation context is for what
+   only the call knows: the venue.
+2. **Domain code can't see `call`.** Block methods and properties get no
+   context, so every read of the session is threaded through an authored
+   expression (seven sites). It reads honestly and needs no engine change. It is
+   a usage rule: pass `call.venue` to the domain, don't stash it.
+3. **One episode, one state.** A case's verdict, packet and struck list live on
+   its block. Another sitting that calls the same episode (Spring 1794,
+   Thermidor) would find the first verdict. Per-cause `args` make a new Action
+   but not new episode state. If a call were an instance scope, #797's
+   `instance_uid(scope, decl)` would address per-hearing state.
+4. **The proxy can't be a Role yet.** The design reads the examiner as the
+   session's proxy Role, cast from whichever suitor you bound. Role criteria in
+   script (`actor_criteria`, or a bare `has_tags`) are dropped at compile: the
+   Requirement keeps only `has_kind`. EAGER then casts the Role at step 0 to any
+   Actor (it picked Madeleine). The examiner stays `player.proxy`, a string set
+   by the suitor choice.
+5. **A spent `once` offer stays on the menu, disabled.** After Hélène's case,
+   "Take up Hélène's case" is still listed at the session, greyed. That may be
+   the intended disclosure, but it reads like an unfinished case.
+
+Finding for #792: **the budget's owner is the examiner, not the packet.** Capacity
+is the session's reading of the presenter's wallet, net of committed influence.
+Cost is per piece on the case packet. Owner-bound capacity on the packet (or its
+owner block) would be the wrong owner. Here it is `SessionBlock.available_influence(case)`.
 
 ## Open question settled for the slice
 

@@ -11,9 +11,11 @@ doc §6, Appendix A). Three ideas, one per section:
    credential component token held in someone's discrete wallet. The player's
    pool *is* the player's holdings; presenting a piece co-assigns it to the
    case packet without taking it out of the holder's hands.
-3. **The committee judges the presented record.** A case's packet is an
-   ordinary ``CredentialPacketManager``; ``derive_disposition`` rules on it.
-   The truth is a separately derived ``ScenarioOffer`` for the world's use.
+3. **The committee judges the presented record.** A case is the accused's own
+   episode, called at a committee session. Its packet is an ordinary
+   ``CredentialPacketManager``; the session, read as ``call.venue``, rules on it
+   with ``derive_disposition`` under its reading and examiner. The truth is a
+   separately derived ``ScenarioOffer`` for the world's use.
 
 Known residue and gaps are listed in ``TRANSLATION_NOTE.md``.
 """
@@ -23,7 +25,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from random import Random
 from typing import Literal
-from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import BaseModel, Field, model_validator
 from tangl.core import Selector, TokenCatalog, contribute_ns
@@ -49,10 +51,9 @@ from tangl.mechanics.games.credentials_game import (
 )
 from tangl.mechanics.games.credentials_roster import ScenarioOffer
 from tangl.mechanics.progression.measures import Quality
-from tangl.story import Actor, Block, Player, StoryGraph
+from tangl.story import Actor, Block, Player, Role, StoryGraph
 from tangl.story.concepts.asset import AssetWallet, CountableAsset, HasAssets
 from tangl.story.dispatch import on_story_materialized, on_story_ready
-from tangl.vm.ctx import VmPhaseCtx
 
 WORLD = "salon_season"
 
@@ -171,7 +172,8 @@ class Debutante(Player, HasAssets):
         self.wallet.spend({_ledger(name): amount})
 
     def ruling(self, accused: str) -> str | None:
-        return self.graph.find_one(Selector(has_kind=CaseBlock, accused=accused)).ruling
+        return next(c.ruling for c in self.graph.find_all(Selector(has_kind=CaseBlock))
+                    if c.accused == accused)
 
     def influence(self, reading: str) -> float:
         return weighted(favor_mass(self.wallet), _reading(reading).influence)
@@ -200,21 +202,23 @@ class PaperSpec(BaseModel):
     forged: bool = False
 
 
-def _provision_paper(label: str, spec: PaperSpec, *, graph: StoryGraph, ctx: VmPhaseCtx) -> None:
+def _provision_paper(label: str, spec: PaperSpec, *, at: Block) -> CredentialComponent:
     """Mint one unheld paper as shape. Effects later move custody only.
 
-    At runtime the ledger's deterministic allocator names it; at startup there is
-    no allocator, and the paper is part of the initial snapshot.
+    A paper is a declared child of the block that declares it, so it lives at a
+    derived address (as game moves do), the same at startup, at runtime and on
+    replay.
     """
 
     paper = CredentialComponent(
-        uid=ctx.allocate_uid() if ctx.allocate_uid is not None else uuid4(),
+        uid=uuid5(at.uid, f"paper:{label}"),
         label=label,
         token_from=_definition(spec.definition or label).label,
         subject_id=subject_id(spec.about),
         tags={f"provenance:{spec.provenance}", *(["forged"] if spec.forged else [])},
     )
-    graph.add(paper)
+    at.graph.add(paper)
+    return paper
 
 
 class PaperBlock(Block):
@@ -240,19 +244,106 @@ PIECE_COST = 2  # influence per piece the player puts in front of the committee
 FORGERY_FEE = 20  # livres to Victoire
 
 
-class CaseBlock(Block):
-    """One accused before the Section committee (hand-wired, receiver-first).
+class SessionBlock(Block):
+    """A sitting of the Section committee: the institution that reads cases.
 
-    Authored fields are the accusation as the prosecution charges it. The
-    packet is opened on arrival under the session's reading.
+    The accused bring their own cases (episodes they own, offered where a session
+    names them in a Role). Inside a case this block is ``call.venue``, so the
+    session's reading and examiner are read through it, explicitly, at each use.
     """
 
-    accused: str
+    reading: str
+    catch_chance: float = 0.35
+    force_catch: bool | None = None  # test seam: pin the catch roll
+
+    @property
+    def player(self) -> Debutante:
+        return self.graph.find_one(Selector(has_kind=Debutante))
+
+    @property
+    def examiner(self) -> str | None:
+        """The proxy you bound in 1789 (see TRANSLATION_NOTE: not yet a Role)."""
+
+        return self.player.proxy
+
+    @property
+    def rules(self) -> Restrictions:
+        return _reading(self.reading).restrictions()
+
+    def docket(self) -> list[CaseBlock]:
+        """Cases owned by the people this session names in its Roles."""
+
+        named = {role.provider.uid for role in self.parent.edges_out(Selector(has_kind=Role))}
+        return [case for case in self.graph.find_all(Selector(has_kind=CaseBlock))
+                if case.parent.owner_id in named]
+
+    def adjourned(self) -> bool:
+        return all(case.verdict is not None for case in self.docket())
+
+    def available_influence(self, case: CaseBlock | None = None) -> float:
+        """What you can still spend here, net of what ``case`` has on the table."""
+
+        spent = self.player.ledger("committed_influence")
+        pending = case.preview_cost() if case is not None else 0
+        return self.player.influence(self.reading) - spent - pending
+
+    def notices(self, piece: CredentialComponent) -> bool:
+        """Whether this committee notices this paper: a fact of the pair, not a fresh draw.
+
+        Seeded by session and document, so the same forgery before the same
+        committee is noticed or not however often, or from whichever checkpoint,
+        it is examined. Another sitting (Spring 1794, Thermidor) gets its own
+        reading of the same paper.
+        """
+
+        if self.force_catch is not None:
+            return self.force_catch
+        return Random(f"{self.uid}:{piece.uid}").random() < self.catch_chance
+
+    def findings(self, case: CaseBlock) -> dict[str, str]:
+        """The examiner's discretion, as the kernel's mediation findings.
+
+        A concealed charge answered by a presented piece may be read as declared
+        after all. Whether it is depends on who examines the record.
+        """
+
+        answered = {piece.indication for piece in case.presented()}
+        excused = ACCEPTS_DOCUMENTED_EXCUSE.get(self.examiner, False) and any(
+            charge.concealed and charge.indication in answered for charge in case.charges
+        )
+        return {FindingKey.DISCLOSURE: Finding.DECLARED} if excused else {}
+
+    def rule(self, case: CaseBlock) -> CredentialDisposition:
+        """Charge what was presented, strike what is caught, and rule on the rest."""
+
+        case.require_open()
+        player = self.player
+        player.tally("committed_influence", case.preview_cost())
+        for piece in [p for p in case.presented() if "forged" in p.tags]:
+            if self.notices(piece):
+                piece.status = CredentialStatus.FORGED  # now a known forgery
+                case.packet.unassign(CREDENTIAL_PACKET_SLOT, piece)
+                case.struck.append(piece.uid)
+                player.tally("suspicion", 1)
+        case.verdict = derive_disposition(case.packet, self.rules, self.findings(case))
+        return case.verdict
+
+    @contribute_ns
+    def provide_session_symbols(self) -> dict:
+        return {"session": self}
+
+
+class CaseBlock(Block):
+    """One accused's case: the hearing block of an episode she owns.
+
+    Authored fields are the accusation as the prosecution charges it. Who is
+    accused is the episode's owner. The session it is heard at supplies the
+    reading and the examiner.
+    """
+
     estate: str
-    reading: str = "late_1793"
     charges: list[ContrabandItem] = Field(default_factory=list)
     forgeable: dict[str, PaperSpec] = Field(default_factory=dict)
-    catch_chance: float = 0.35
 
     packet: CredentialPacketManager = Field(
         default_factory=CredentialPacketManager,
@@ -262,12 +353,15 @@ class CaseBlock(Block):
     goal: Goal | None = None
     verdict: CredentialDisposition | None = None
     struck: list[UUID] = Field(default_factory=list, json_schema_extra={"include": True})
-    force_catch: bool | None = None  # test seam: pin the catch roll
 
     @model_validator(mode="after")
     def _bind_packet(self) -> CaseBlock:
         self.packet.bind_owner(self)
         return self
+
+    @property
+    def accused(self) -> str:
+        return self.parent.owner.get_label()
 
     @property
     def player(self) -> Debutante:
@@ -283,9 +377,9 @@ class CaseBlock(Block):
             if catalog.label == "suspects"
         )
 
-    @property
-    def rules(self) -> Restrictions:
-        return _reading(self.reading).restrictions()
+    def require_open(self) -> None:
+        if self.verdict is not None:
+            raise ValueError("The committee has ruled; the record is closed")
 
     # -- opening ----------------------------------------------------------
 
@@ -309,14 +403,14 @@ class CaseBlock(Block):
                 )
         return modes
 
-    def offer(self) -> ScenarioOffer:
+    def offer(self, rules: Restrictions) -> ScenarioOffer:
         """Derive the truth's disposition first, then set the target from it (A.2)."""
 
         indications = [charge.indication for charge in self.charges]
         probe = build_valid(
-            self.estate, "liberty", self.rules, contraband=indications, catalog=self.catalog
+            self.estate, "liberty", rules, contraband=indications, catalog=self.catalog
         )
-        target = derive_disposition(degrade(probe, self.truth_modes()).packet_manager, self.rules)
+        target = derive_disposition(degrade(probe, self.truth_modes()).packet_manager, rules)
         return ScenarioOffer(
             target_disposition=target,
             region=self.estate,
@@ -326,13 +420,13 @@ class CaseBlock(Block):
             failure_modes=self.truth_modes(),
         )
 
-    def open(self) -> None:
-        """Read the truth from Season state on arrival (node state only)."""
+    def open(self, session: SessionBlock) -> None:
+        """Read the truth from Season state on arrival, under the session's rules."""
 
         if self.truth is not None:
             return
-        offer = self.offer()
-        materialize(offer, self.rules, catalog=self.catalog)  # the builder's consistency check
+        offer = self.offer(session.rules)
+        materialize(offer, session.rules, catalog=self.catalog)  # the builder's consistency check
         self.truth = offer.target_disposition
 
     # -- assembly moves ---------------------------------------------------
@@ -354,22 +448,20 @@ class CaseBlock(Block):
     def preview_cost(self) -> int:
         return PIECE_COST * len(self.presented())
 
-    def can_present(self, label: str) -> bool:
+    def can_present(self, label: str, session: SessionBlock) -> bool:
         return (
             self.verdict is None
             and any(piece.label == label for piece in self.pool())
-            and self.preview_cost() + PIECE_COST <= self.player.available_influence(self.reading)
+            and PIECE_COST <= session.available_influence(self)
         )
 
     def present(self, label: str) -> None:
-        if self.verdict is not None:
-            raise ValueError("The committee has ruled; the record is closed")
+        self.require_open()
         piece = next(piece for piece in self.pool() if piece.label == label)
         self.packet.assign(CREDENTIAL_PACKET_SLOT, piece)
 
     def withdraw(self, label: str) -> None:
-        if self.verdict is not None:
-            raise ValueError("The committee has ruled; the record is closed")
+        self.require_open()
         piece = next(piece for piece in self.presented() if piece.label == label)
         self.packet.unassign(CREDENTIAL_PACKET_SLOT, piece)
 
@@ -379,53 +471,9 @@ class CaseBlock(Block):
         It looks valid; its maker is the fact.
         """
 
-        if self.verdict is not None:
-            raise ValueError("The committee has ruled; the record is closed")
+        self.require_open()
         self.player.pay("livres", FORGERY_FEE)
         self.player.keep(piece)
-
-    # -- commit -----------------------------------------------------------
-
-    def catch_roll(self, piece: CredentialComponent) -> bool:
-        """Whether this committee notices this paper: a fact of the pair, not a fresh draw.
-
-        Seeded by case and document, so the same forgery before the same committee
-        is noticed or not however often, or from whichever checkpoint, it is
-        examined. A second committee (Spring 1794, Thermidor) is a new case and
-        gets its own reading of the same paper.
-        """
-
-        if self.force_catch is not None:
-            return self.force_catch
-        return Random(f"{self.uid}:{piece.uid}").random() < self.catch_chance
-
-    def commit(self) -> CredentialDisposition:
-        if self.verdict is not None:
-            raise ValueError("The committee has ruled; the record is closed")
-        player = self.player
-        player.tally("committed_influence", self.preview_cost())
-        for piece in [p for p in self.presented() if "forged" in p.tags]:
-            if self.catch_roll(piece):
-                piece.status = CredentialStatus.FORGED  # now a known forgery
-                self.packet.unassign(CREDENTIAL_PACKET_SLOT, piece)
-                self.struck.append(piece.uid)
-                player.tally("suspicion", 1)
-                player.flags.add(f"forgery_caught:{self.accused}")
-        self.verdict = derive_disposition(self.packet, self.rules, self.findings())
-        return self.verdict
-
-    def findings(self) -> dict[str, str]:
-        """The examiner's discretion, as the kernel's mediation findings.
-
-        A concealed charge answered by a presented piece may be read as declared
-        after all. Whether it is depends on who examines the record.
-        """
-
-        answered = {piece.indication for piece in self.presented()}
-        excused = ACCEPTS_DOCUMENTED_EXCUSE.get(self.player.proxy, False) and any(
-            charge.concealed and charge.indication in answered for charge in self.charges
-        )
-        return {FindingKey.DISCLOSURE: Finding.DECLARED} if excused else {}
 
     @property
     def ruling(self) -> str | None:
@@ -437,15 +485,15 @@ class CaseBlock(Block):
 
 
 @on_story_materialized(wants_caller_kind=PaperBlock, wants_exact_kind=False)
-def provision_season_papers(*, caller: PaperBlock, ctx: VmPhaseCtx, **_kw) -> None:
+def provision_season_papers(*, caller: PaperBlock, **_kw) -> None:
     """A Season beat's papers exist, unheld, once the beat does."""
 
     for label, spec in caller.papers.items():
-        _provision_paper(label, spec, graph=caller.graph, ctx=ctx)
+        _provision_paper(label, spec, at=caller)
 
 
 @on_story_materialized(wants_caller_kind=CaseBlock, wants_exact_kind=False)
-def provision_case(*, caller: CaseBlock, ctx: VmPhaseCtx, **_kw) -> None:
+def provision_case(*, caller: CaseBlock, **_kw) -> None:
     """The case's shape: packet slots, Victoire's forgery, the accused's certificat."""
 
     packet = caller.packet
@@ -456,14 +504,9 @@ def provision_case(*, caller: CaseBlock, ctx: VmPhaseCtx, **_kw) -> None:
     for slot in (CREDENTIAL_ID_SLOT, CREDENTIAL_PACKET_SLOT):
         packet.prepare_slot(slot)
     for label, spec in caller.forgeable.items():
-        _provision_paper(label, spec, graph=caller.graph, ctx=ctx)
-    certificat = f"{caller.accused}:certificat"
+        _provision_paper(label, spec, at=caller)
     spec = PaperSpec(about=caller.accused, provenance="section", definition="certificat_liberty")
-    _provision_paper(certificat, spec, graph=caller.graph, ctx=ctx)
-    packet.assign(
-        CREDENTIAL_ID_SLOT,
-        caller.graph.find_one(Selector(has_kind=CredentialComponent, label=certificat)),
-    )
+    packet.assign(CREDENTIAL_ID_SLOT, _provision_paper(f"{caller.accused}:certificat", spec, at=caller))
 
 
 @on_story_ready(wants_caller_kind=StoryGraph, wants_exact_kind=False)
@@ -480,5 +523,5 @@ def prepare_holders(*, caller: StoryGraph, **_kw) -> None:
         holder.prepare_discrete_wallet()
 
 
-for _cls in (Debutante, Holder, PaperBlock, CaseBlock):
+for _cls in (Debutante, Holder, PaperBlock, SessionBlock, CaseBlock):
     _cls.model_rebuild(_types_namespace={"UUID": UUID})
