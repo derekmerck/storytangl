@@ -39,7 +39,7 @@ standing in 1793.
   `CredentialPacketManager`, and `derive_disposition` rules on what the player
   presents. The truth is a separately derived `ScenarioOffer`.
 - **Costs that outlive a case.** Committed influence carries over from one case
-  to the next. A caught forgery is struck and raises suspicion.
+  to the next. A caught forgery is struck and raises your suspicion. The crime is yours, so the accused is judged on what remains.
 - **Proxy limits and discretion, as data on the suitor.** Lucien won't forge.
   The prince won't present a paper that names your patron. As examiner, Lucien
   accepts a documented excuse for a concealed charge; the prince doesn't.

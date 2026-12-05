@@ -850,7 +850,9 @@ Inspection mode (`credential_gate`, `hall_monitor`) is untouched.
   - Concealing contraband is a crime. But "I forgot", or "I declared it, here is
     the paper", is left to the examiner's discretion: the kernel's `DISCLOSURE`
     finding.
-  - Any forgery is a crime, because it shows intent to deceive.
+  - Any forgery is a crime, because it shows intent to deceive. The intent is
+    the presenter's, not the accused's. A caught forgery is struck, the accused
+    is judged on the rest of the record, and the presenter's suspicion rises.
   - A wrong seal or signature is ambiguous, and the examiner decides.
 - **The proxy is the examiner.** His limits and his discretion are data on the
   suitor.
