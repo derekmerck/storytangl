@@ -931,8 +931,11 @@ class StoryCompiler:
             scene_kind_fields = getattr(scene_kind, "model_fields", {})
             scene_roles = self._normalize_list(scene_data.get("roles"))
             scene_settings = self._normalize_list(scene_data.get("settings"))
+            receiver = self._receiver_criteria(
+                scene_data.get("receiver"), authored_path=f"{scene_authored_path}.receiver",
+            )
             scene_payload_data: dict[str, Any] = {
-                **scene_data,
+                **{key: value for key, value in scene_data.items() if key != "receiver"},
                 "label": scene_data.get("label") or scene_label,
                 "roles": scene_roles,
                 "settings": scene_settings,
@@ -961,6 +964,7 @@ class StoryCompiler:
             )
             scene_templ = root.declare(
                 TemplateGroup, label=scene_label, payload=scene_payload,
+                receiver=receiver,
             )
             self._collect_provider_ref_issues(
                 collector=collector,
@@ -1289,6 +1293,8 @@ class StoryCompiler:
 
     def _decompile_template(self, template: EntityTemplate) -> dict[str, Any]:
         data = _decompile_source_value(EntityTemplate.decompile(template))
+        if template.receiver is not None:
+            data["receiver"] = _decompile_source_value(template.receiver)
         if isinstance(template.payload, Block):
             if isinstance(template, BlockTemplate):
                 data.update({key: _decompile_source_value(value)
@@ -1363,6 +1369,30 @@ class StoryCompiler:
                 collector=collector,
                 authored_path_prefix=f"{item_authored_path}.templates",
             )
+
+    @staticmethod
+    def _receiver_criteria(value: Any, *, authored_path: str) -> dict[str, Any] | None:
+        """Check authored receiver criteria now, not at the first runtime match.
+
+        Criteria are ``Selector`` criteria over a live node, so each must name
+        an attribute every story node has (``has_tags``, ``label``,
+        ``has_kind``...) and must evaluate against one.
+        """
+        if value is None:
+            return None
+        if not isinstance(value, dict) or not value or not all(isinstance(key, str) for key in value):
+            raise ValueError(f"{authored_path} must be a nonempty mapping of selector criteria")
+        fields = TraversableNode.model_fields
+        unknown = [key for key in value if key not in fields and not hasattr(TraversableNode, key)]
+        if unknown:
+            raise ValueError(f"{authored_path} names criteria story nodes do not have: {unknown}")
+        probe = TraversableNode(label="receiver_probe")
+        for key, criterion in value.items():  # one at a time: a miss must not hide the rest
+            try:
+                Selector(**{key: criterion}).matches(probe)
+            except Exception as exc:
+                raise ValueError(f"{authored_path}.{key} does not evaluate: {exc}") from exc
+        return dict(value)
 
     @staticmethod
     def _normalize_mapping(value: Any) -> list[tuple[int, str, dict[str, Any]]]:

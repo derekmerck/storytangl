@@ -69,6 +69,12 @@ class Entity(Unstructurable, HasIdentity, HasNamespace):
     """Id of the template this entity was materialized from, if any."""
     templ_hash: Hash | None = Field(default=None, json_schema_extra={"is_identifier": True})
     """Content hash of that template when it materialized this entity (its revision)."""
+    receiver_id: UUID | None = None
+    """The live node that received this instance, when its template names a receiver.
+
+    It lives at ``instance_uid(receiver_id, templ_id)`` and is seen from its
+    receiver and from inside itself (see :func:`~tangl.core.in_scope`).
+    """
 
     def is_instance(self, kind: type | tuple[type, ...]) -> bool:
         """Legacy alias for ``has_kind``."""

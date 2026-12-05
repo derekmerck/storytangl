@@ -128,7 +128,12 @@ class _TemplateIndex:
         self.materialized_by_uid[templ.uid].append(item)
 
     def parent_instances(self, templ: EntityTemplate, *, graph: Graph) -> list[GraphItem | None]:
-        """Return each runtime instance ``templ`` is applied in; ``[None]`` at top level."""
+        """Return each runtime instance ``templ`` is applied in; ``[None]`` at top level.
+
+        A template with a receiver has none here: its receivers get one in play.
+        """
+        if templ.receiver is not None:
+            return []
         parent = self.parent_template(templ)
         if parent is None or not parent.has_payload_kind(GraphItem):
             return [None]  # declared in the world: the graph is its instance

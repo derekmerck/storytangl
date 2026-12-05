@@ -496,7 +496,7 @@ its own owner and its own id:
 | --- | --- | --- | --- |
 | Definition (content) | what shape: content, roles, conditions? | world | its content, including its children's definitions |
 | Declaration (provenance) | where it was authored, and so where it is admissible? | world | its parent's declaration and its own label |
-| Instance (construction) | which realization of a template? | story | the template, the receiver or anchor, and the existence inputs |
+| Instance (construction) | which realization of a template? | story | the template, the live receiver it was requested at, and the existence inputs |
 | Instance child (construction) | which part of that realization? | story | the instance and the child's declaration |
 
 A template works like a function, and an instance is one application of it.

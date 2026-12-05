@@ -57,13 +57,51 @@ def instance_uid(scope: UUID, key: UUID | str) -> UUID:
     return uuid5(scope, key.hex if isinstance(key, UUID) else key)
 
 
+def around(item: GraphItem) -> tuple[GraphItem, ...]:
+    """Return ``item`` and its containment ancestors, nearest first."""
+    return (item, *_ancestor_list(item))
+
+
+def find_receiver(receiver: Mapping[str, Any], requester: GraphItem) -> GraphItem | None:
+    """Return the live node that receives an instance, seen from ``requester``.
+
+    It is the nearest node at or around the requester that matches
+    the ``receiver`` criteria, so a lair received by towns, requested from
+    the south town, is the south town's.
+    """
+    selector = Selector(**receiver)
+    return next((node for node in around(requester) if selector.matches(node)), None)
+
+
+def _receiver_criteria(instance: GraphItem) -> Mapping[str, Any]:
+    """Return the receiver criteria of the template ``instance`` was made from.
+
+    The criteria are live policy, read from the graph factory's templates on
+    each lookup: changing a town's tags changes which lair it sees. Only the
+    receiver an instance was made for is committed (``receiver_id``). An
+    instance whose template the factory does not hold is an error, not a
+    silent match.
+    """
+    factory = instance.registry.factory
+    template = factory.templates.get(instance.templ_id) if factory is not None else None
+    if template is None or template.receiver is None:
+        raise LookupError(
+            f"{instance!r} has a receiver, but its graph's factory holds no template "
+            f"{instance.templ_id} that names one"
+        )
+    return template.receiver
+
+
 def in_scope(item: GraphItem, scope: GraphItem | None) -> bool:
     """Whether ``item`` is the instance of its declaration seen from ``scope``.
 
     Lookup goes inside the nearest enclosing instance first, then outwards:
     wherever ``scope`` sits inside an instance of some declaration, only that
-    instance's copy of it, and of anything under it, is visible. An item none
-    of whose declarations encloses ``scope`` is shared by every scope.
+    instance's copy of it, and of anything under it, is visible. Outside every
+    instance of a declaration, an instance with a ``receiver_id`` is visible
+    only where its receiver is the nearest one around ``scope``, so nested
+    receivers never share an instance. Any other item none of whose
+    declarations encloses ``scope`` is shared by every scope.
 
     This filters and does not rank. Recursive applications (one declaration
     twice in an ancestry) are not settled here; see "Eager-world inheritances"
@@ -72,14 +110,19 @@ def in_scope(item: GraphItem, scope: GraphItem | None) -> bool:
     if scope is None:
         return True
     nearest: dict[UUID, GraphItem] = {}
-    for enclosing in (scope, *_ancestor_list(scope)):
+    for enclosing in around(scope):
         if enclosing.templ_id is not None:
             nearest.setdefault(enclosing.templ_id, enclosing)
-    return all(
-        nearest.get(own.templ_id, own) is own
-        for own in (item, *_ancestor_list(item))
-        if own.templ_id is not None
-    )
+
+    def visible(own: GraphItem) -> bool:
+        if own.templ_id in nearest:
+            return nearest[own.templ_id] is own
+        if own.receiver_id is None:
+            return True
+        receiver = find_receiver(_receiver_criteria(own), scope)
+        return receiver is not None and receiver.uid == own.receiver_id
+
+    return all(visible(own) for own in (item, *_ancestor_list(item)) if own.templ_id is not None)
 
 
 def _ancestor_list(item: GraphItem | RegistryAware) -> list[GraphItem | RegistryAware]:

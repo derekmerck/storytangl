@@ -10,6 +10,8 @@ from tangl.core import (
     Entity,
     Record,
     EntityTemplate,
+    around,
+    find_receiver,
     Node,
     Selector,
     Priority,
@@ -165,6 +167,7 @@ class TemplateProvisioner:
     registries: SkipValidation[Iterable[TemplateRegistry]] = ()
     request_ctx: str = ""
     graph: Any | None = None
+    scope: Any | None = None
     story_materialize: Callable[[EntityTemplate, Any], Entity] | None = None
     materialize_node: Callable[..., Entity] | None = None
 
@@ -235,6 +238,21 @@ class TemplateProvisioner:
             uid=uid,
         )
 
+    def _received(self, template: EntityTemplate) -> bool:
+        """Whether ``template`` and its received groups can exist around the requester.
+
+        Each group that names a receiver must already enclose the requester
+        (the mouth's den, inside its lair) or find a receiver around it.
+        Otherwise the offer would be advertised and then fail to provision.
+        """
+        if self.scope is None:
+            return not template.received_by()
+        enclosing = {node.templ_id for node in around(self.scope)}
+        return all(
+            group.uid in enclosing or find_receiver(group.receiver, self.scope) is not None
+            for group in template.received_by()
+        )
+
     def get_dependency_offers(self, requirement: Requirement) -> Iterator[ProvisionOffer]:
         identifier = self._selector_identifier(requirement)
         is_episode_requirement = self._is_episode_requirement(requirement)
@@ -267,6 +285,8 @@ class TemplateProvisioner:
                     continue
                 if not self._matches_scope(candidate, target_ctx):
                     continue
+                if not self._received(candidate):
+                    continue
 
                 distance = scope_distance(candidate.admission_scope, target_ctx)
                 if is_episode_requirement and (not requirement.is_qualified) and distance > 0:
@@ -279,7 +299,7 @@ class TemplateProvisioner:
 
                 chain = None
                 if is_episode_requirement and requirement.is_qualified:
-                    chain = build_plan(target_ctx, self.graph)
+                    chain = build_plan(target_ctx, self.graph, self.scope)
 
                 yield ProvisionOffer(
                     origin_id="TemplateProvisioner",
@@ -314,6 +334,7 @@ class InlineTemplateProvisioner:
                 callback=lambda *_, _t=requirement.fallback_templ, **kwargs: self._materialize_inline(
                     _t,
                     _ctx=kwargs.get("_ctx"),
+                    uid=kwargs.get("uid"),
                 ),
                 priority=Priority.LATE,
                 distance_from_caller=0,
@@ -321,7 +342,9 @@ class InlineTemplateProvisioner:
             )]
         return []
 
-    def _materialize_inline(self, template: EntityTemplate, *, _ctx: Any = None) -> Entity:
+    def _materialize_inline(
+        self, template: EntityTemplate, *, _ctx: Any = None, uid: UUID | None = None,
+    ) -> Entity:
         if not callable(self.materialize_node):
             raise RuntimeError(
                 "InlineTemplateProvisioner requires materialize_node for consistent "
@@ -333,6 +356,7 @@ class InlineTemplateProvisioner:
             _ctx=_ctx,
             role="provision_leaf",
             story_materialize=self.story_materialize,
+            uid=uid,
         )
 
     @classmethod

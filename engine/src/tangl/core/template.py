@@ -222,6 +222,13 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
     # Excluded from pydantic model_dump; generic unstructurable recursion handles payload.
     admission_scope: str | None = None
     # Optional target-context scope gate for provisioning admission.
+    receiver: dict[str, Any] | None = None
+    # Which live node receives an instance of this template: the nearest node
+    # at or around the requester that matches these ``Selector`` criteria. The instance belongs to it, at
+    # ``instance_uid(receiver, template)`` (one lair per town), and a template
+    # with a receiver has no instance at its declared site. This gate works in
+    # the live graph, as an affordance does; ``admission_scope`` works in
+    # declaration space, over templates and concepts that need not exist yet.
     declared_in: UUID | None = None
     # Where this template is declared: its group, or the namespace of the registry
     # it was registered in by name. ``None`` for a definition that is never
@@ -282,10 +289,10 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
         payload = self.payload.unstructure()
         for f in NONGENERIC_FIELDS:
             payload.pop(f, None)
-        return {
-            "payload": payload,
-            "admission_scope": self.admission_scope,
-        }
+        content = {"payload": payload, "admission_scope": self.admission_scope}
+        if self.receiver is not None:  # who may receive it is shape
+            content["receiver"] = self.receiver
+        return content
 
     @classmethod
     def from_entity(cls, entity: Entity):
@@ -327,6 +334,22 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
     def get_identifiers(self) -> set[Identifier]:
         """Return combined identifier set from template and payload."""
         return super().get_identifiers().union(self.payload.get_identifiers())
+
+    def received_by(self) -> list[EntityTemplate]:
+        """Return this template and the groups it is declared in that name a receiver.
+
+        A member of a received template (a lair's mouth) exists only inside an
+        instance of that template, so it needs that instance or a receiver for it.
+        """
+        found: list[EntityTemplate] = []
+        template: EntityTemplate | None = self
+        while template is not None:
+            if template.receiver is not None:
+                found.append(template)
+            registry = template.registry
+            declared_in = template.declared_in
+            template = registry.get(declared_in) if registry is not None and declared_in else None
+        return found
 
     def admitted_to(self, target_ctx: str | None) -> bool:
         """Return whether this template admits provisioning at ``target_ctx``."""

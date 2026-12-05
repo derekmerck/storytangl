@@ -4,6 +4,8 @@ from fnmatch import fnmatch
 import re
 from typing import Any
 
+from tangl.core import in_scope
+
 
 _BRACE_RE = re.compile(r"\{([^{}]+)\}")
 MAX_SCOPE_BRACE_EXPANSIONS = 256
@@ -219,7 +221,11 @@ def resolve_target_path(
     return candidates[0]
 
 
-def build_plan(target_ctx: str | None, graph: Any) -> list[str]:
+def build_plan(target_ctx: str | None, graph: Any, scope: Any | None = None) -> list[str]:
+    """Return the segments of ``target_ctx``'s parent path missing as seen from ``scope``.
+
+    A segment made elsewhere (another town's lair) is not this request's site.
+    """
     segments = split_path(target_ctx)
     if len(segments) <= 1:
         return []
@@ -233,11 +239,11 @@ def build_plan(target_ctx: str | None, graph: Any) -> list[str]:
 
     for index, segment in enumerate(prefix):
         if index == 0:
-            next_node = _find_top_level(graph, segment)
+            next_node = _find_top_level(graph, segment, scope)
         elif current is None:
             next_node = None
         else:
-            next_node = _find_child(current, segment)
+            next_node = _find_child(current, segment, scope)
 
         if next_node is None:
             plan.extend(prefix[index:])
@@ -254,7 +260,7 @@ def prefix_paths(path: str | None) -> list[str]:
     return [".".join(segments[: idx + 1]) for idx in range(len(segments))]
 
 
-def _find_top_level(graph: Any, segment: str) -> Any | None:
+def _find_top_level(graph: Any, segment: str, scope: Any | None = None) -> Any | None:
     values = getattr(graph, "values", None)
     if not callable(values):
         return None
@@ -262,23 +268,23 @@ def _find_top_level(graph: Any, segment: str) -> Any | None:
     for candidate in values():
         if getattr(candidate, "parent", None) is not None:
             continue
-        if _matches_segment(candidate, segment):
+        if _matches_segment(candidate, segment) and in_scope(candidate, scope):
             return candidate
     return None
 
 
-def _find_child(parent: Any, segment: str) -> Any | None:
+def _find_child(parent: Any, segment: str, scope: Any | None = None) -> Any | None:
     children = getattr(parent, "children", None)
     if callable(children):
         for candidate in children():
-            if _matches_segment(candidate, segment):
+            if _matches_segment(candidate, segment) and in_scope(candidate, scope):
                 return candidate
         return None
 
     members = getattr(parent, "members", None)
     if callable(members):
         for candidate in members():
-            if _matches_segment(candidate, segment):
+            if _matches_segment(candidate, segment) and in_scope(candidate, scope):
                 return candidate
         return None
     return None
