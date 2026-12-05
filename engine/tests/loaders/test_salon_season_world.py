@@ -179,6 +179,13 @@ FORGE = [*PRINCE, "Commission Victoire to forge an account book that names someo
          "Present the forged account book"]
 
 
+def test_a_presented_forgery_can_be_withdrawn_before_the_ruling(game):
+    g = game().play(*FORGE, "Withdraw the forged account book")
+    case = _case(g.restored(), "madeleine")
+    assert case.presented() == [] and case.preview_cost() == 0
+    assert g.offered("Present the forged account book")
+
+
 def test_uncaught_forgery_wins(game):
     g = game().play(*FORGE)
     ledger = g.restored()

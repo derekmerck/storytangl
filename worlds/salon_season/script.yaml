@@ -75,6 +75,11 @@ actors:
                 conditions: ["case.can_present('account_royalist_clientele:forged', call.venue)"]
                 unavailable_choice_disclosure: hide
                 effects: ["case.present('account_royalist_clientele:forged')"]
+              - text: "Withdraw the forged account book"
+                successor: hearing
+                conditions: ["case.verdict is None", "'account_royalist_clientele:forged' in [p.label for p in case.presented()]"]
+                unavailable_choice_disclosure: hide
+                effects: ["case.withdraw('account_royalist_clientele:forged')"]
               - text: "Let the committee rule"
                 successor: hearing
                 conditions: ["case.verdict is None"]
