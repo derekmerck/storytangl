@@ -1,0 +1,26 @@
+# World-authored evidence vocabulary over the credentials kernel, following
+# hall_monitor/credential_types.yaml. A charge ("deed") is a kernel
+# indication carried as a possession; a piece of evidence that answers it is
+# a document keyed to the same indication. The certificat de civisme is the
+# id every accused must show under the Law of Suspects (September 1793).
+
+certificat_liberty:
+  name: certificat de civisme
+  origin_ids: [third_estate, second_estate]
+  indication: liberty
+  document_kind: id
+  requires_id: false
+
+account_royalist_clientele:
+  name: client account
+  origin_ids: [third_estate, second_estate]
+  indication: royalist_clientele
+  document_kind: document
+  requires_id: true
+
+letter_emigre_remittances:
+  name: household letter
+  origin_ids: [third_estate, second_estate]
+  indication: emigre_remittances
+  document_kind: document
+  requires_id: true
