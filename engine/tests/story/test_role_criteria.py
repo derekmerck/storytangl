@@ -92,6 +92,9 @@ def test_setting_criteria_reach_the_requirement():
         ({"has_tags": ["proxy"]}, r"keys no roles spec honours: \['has_tags'\]"),
         ({"actor_conditions": ["ready"]}, r"keys no roles spec honours: \['actor_conditions'\]"),
         ({"actor_criteria": {"has_kind": "Suitor"}}, r"cannot set \['has_kind'\]"),
+        # Requirement bookkeeping would be taken as state, never matched.
+        ({"actor_criteria": {"resolution_reason": "proxy"}}, r"cannot set \['resolution_reason'\]"),
+        ({"actor_criteria": {"provider_id": None}}, r"cannot set \['provider_id'\]"),
         ({"actor_criteria": {}}, "nonempty mapping"),
     ],
 )

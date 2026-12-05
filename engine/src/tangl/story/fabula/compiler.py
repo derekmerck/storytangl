@@ -19,7 +19,7 @@ from tangl.ir.story_ir.scene_script_models import (
     with_default_activation,
 )
 from tangl.prose.dialog import DialogHandler
-from tangl.vm import ResolutionPhase, TraversableNode
+from tangl.vm import Requirement, ResolutionPhase, TraversableNode
 from tangl.vm.traversable import TraversableEffect
 
 from ..concepts import Actor, Location
@@ -529,9 +529,13 @@ _PROVIDER_SPECS: dict[str, tuple[tuple[str, str], str, frozenset[str]]] = {
     "roles": (("actor_ref", "actor_template_ref"), "actor_criteria", frozenset({"grants"})),
     "settings": (("location_ref", "location_template_ref"), "location_criteria", frozenset()),
 }
-# Criteria narrow a provider; they do not restate what the dependency kind and
-# the reference keys already own.
-_STRUCTURAL_CRITERIA = frozenset({"has_kind", "is_instance", "has_identifier", "identifier", "alias"})
+# Criteria narrow a provider. They may not restate what the dependency kind and
+# the reference keys own, and may not name a Requirement field: those are
+# bookkeeping (``provider_id``, ``resolution_reason``...), so the Requirement
+# would take the value as its own state rather than as a provider criterion.
+_RESERVED_CRITERIA = frozenset(
+    {"has_kind", "is_instance", "has_identifier", "identifier", "alias", *Requirement.model_fields}
+)
 
 
 def _is_empty_authored_value(value: Any) -> bool:
@@ -1450,10 +1454,11 @@ class StoryCompiler:
                 continue
             if not isinstance(criteria, dict) or not criteria or not all(isinstance(key, str) for key in criteria):
                 raise ValueError(f"{path}.{criteria_key} must be a nonempty mapping of selector criteria")
-            claimed = sorted(_STRUCTURAL_CRITERIA & set(criteria))
+            claimed = sorted(_RESERVED_CRITERIA & set(criteria))
             if claimed:
-                raise ValueError(f"{path}.{criteria_key} cannot set {claimed}: the dependency "
-                                 f"kind and {reference_keys[0]!r} own provider kind and identity")
+                raise ValueError(f"{path}.{criteria_key} cannot set {claimed}: provider kind and "
+                                 f"identity belong to the dependency kind and {reference_keys[0]!r}, "
+                                 f"and Requirement fields are not provider criteria")
         return specs
 
     @staticmethod
