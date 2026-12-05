@@ -5,7 +5,7 @@ requirements into the runtime graph.
 """
 
 from __future__ import annotations
-from typing import Any, Optional, Generic, Iterable, TypeVar
+from typing import Any, ClassVar, Optional, Generic, Iterable, TypeVar
 from uuid import UUID
 
 from pydantic import Field, field_validator
@@ -60,6 +60,12 @@ class Requirement(Selector, Generic[PT]):
     # Not an entity, a serializable collection of traits that can be
     # used as a component on an entity with a requirement.
 
+    # Extras that ride along with the selector but are not matched as
+    # provider attributes: identity has its own matcher, the rest is metadata.
+    NON_CRITERIA_KEYS: ClassVar[frozenset[str]] = frozenset(
+        {"has_identifier", "authored_path", "is_qualified", "is_absolute", "adapted_spec"}
+    )
+
     provision_policy: ProvisionPolicy = ProvisionPolicy.ANY
     provider_id: Optional[UUID] = None
     hard_requirement: bool = True
@@ -101,15 +107,10 @@ class Requirement(Selector, Generic[PT]):
         # Kind, then identifier, then the rest. Kind rules out most candidates
         # cheaply; the identifier match builds the candidate's whole identifier
         # set; and a predicate written for one kind must not run on another.
-        criteria = dict(self.__pydantic_extra__ or {})
-        for key in (
-            "has_identifier",
-            "authored_path",
-            "is_qualified",
-            "is_absolute",
-            "adapted_spec",
-        ):
-            criteria.pop(key, None)
+        criteria = {
+            key: value for key, value in (self.__pydantic_extra__ or {}).items()
+            if key not in self.NON_CRITERIA_KEYS
+        }
         kind = criteria.get("has_kind")
         if kind is not None and not Selector(has_kind=kind).matches(entity):
             return False

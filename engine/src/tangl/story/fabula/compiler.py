@@ -532,9 +532,11 @@ _PROVIDER_SPECS: dict[str, tuple[tuple[str, str], str, frozenset[str]]] = {
 # Criteria narrow a provider. They may not restate what the dependency kind and
 # the reference keys own, and may not name a Requirement field: those are
 # bookkeeping (``provider_id``, ``resolution_reason``...), so the Requirement
-# would take the value as its own state rather than as a provider criterion.
+# would take the value as its own state rather than as a provider criterion,
+# and neither may a key the matcher skips (``Requirement.NON_CRITERIA_KEYS``).
 _RESERVED_CRITERIA = frozenset(
-    {"has_kind", "is_instance", "has_identifier", "identifier", "alias", *Requirement.model_fields}
+    {"has_kind", "is_instance", "identifier", "alias",
+     *Requirement.NON_CRITERIA_KEYS, *Requirement.model_fields}
 )
 
 

@@ -95,6 +95,8 @@ def test_setting_criteria_reach_the_requirement():
         # Requirement bookkeeping would be taken as state, never matched.
         ({"actor_criteria": {"resolution_reason": "proxy"}}, r"cannot set \['resolution_reason'\]"),
         ({"actor_criteria": {"provider_id": None}}, r"cannot set \['provider_id'\]"),
+        # The matcher skips these, so they would constrain nothing.
+        ({"actor_criteria": {"adapted_spec": "proxy"}}, r"cannot set \['adapted_spec'\]"),
         ({"actor_criteria": {}}, "nonempty mapping"),
     ],
 )
