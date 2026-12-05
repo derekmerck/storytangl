@@ -11,7 +11,7 @@ from tangl.type_hints import Hash, Identifier
 
 from .registry import HierarchicalGroup
 from .singleton import Singleton
-from .graph import Graph, GraphItem, Subgraph, Node, Edge, _ancestor_list
+from .graph import Graph, GraphItem, Subgraph, Node, Edge, _ancestor_list, instance_uid
 from .selector import Selector
 from .behavior import BehaviorRegistry
 from .template import TemplateRegistry, EntityTemplate, TemplateGroup
@@ -127,18 +127,13 @@ class _TemplateIndex:
     def remember_materialized(self, templ: EntityTemplate, item: GraphItem) -> None:
         self.materialized_by_uid[templ.uid].append(item)
 
-    def parent_graph_item(self, templ: EntityTemplate, *, graph: Graph) -> GraphItem | None:
+    def parent_instances(self, templ: EntityTemplate, *, graph: Graph) -> list[GraphItem | None]:
+        """Return each runtime instance ``templ`` is applied in; ``[None]`` at top level."""
         parent = self.parent_template(templ)
-        if parent is None:
-            return None
-        matches = self.materialized_by_uid.get(parent.uid, [])
-        if not matches:
-            matches = list(graph.find_all(Selector(templ_id=parent.uid)))
-        if not matches:
-            return None
-        return _resolve_single_match(
-            matches,
-            f"parent graph item for template {parent.get_label()!r}",
+        if parent is None or not parent.has_payload_kind(GraphItem):
+            return [None]  # declared in the world: the graph is its instance
+        return self.materialized_by_uid.get(parent.uid) or list(
+            graph.find_all(Selector(templ_id=parent.uid))
         )
 
     def resolve_template(
@@ -397,23 +392,29 @@ class GraphFactory(Singleton):
 
         for _templs, template_index in template_indexes:
             for templ in template_index.graph_groups():
-                group: GraphItem = templ.materialize()
-                graph.add(group)
-                template_index.remember_materialized(templ, group)
-
-                parent = template_index.parent_graph_item(templ, graph=graph)
-                if parent:
-                    _attach_to_parent(parent, group)
+                for parent in template_index.parent_instances(templ, graph=graph):
+                    uid = instance_uid((parent or graph).uid, templ.uid)
+                    if uid in graph:
+                        template_index.remember_materialized(templ, graph.get(uid))
+                        continue
+                    group: GraphItem = templ.materialize(uid=uid)
+                    graph.add(group)
+                    template_index.remember_materialized(templ, group)
+                    if parent:
+                        _attach_to_parent(parent, group)
 
         for _templs, template_index in template_indexes:
             for templ in template_index.node_templates():
-                node: Node = templ.materialize()
-                graph.add(node)
-                template_index.remember_materialized(templ, node)
-
-                parent = template_index.parent_graph_item(templ, graph=graph)
-                if parent:
-                    _attach_to_parent(parent, node)
+                for parent in template_index.parent_instances(templ, graph=graph):
+                    uid = instance_uid((parent or graph).uid, templ.uid)
+                    if uid in graph:
+                        template_index.remember_materialized(templ, graph.get(uid))
+                        continue
+                    node: Node = templ.materialize(uid=uid)
+                    graph.add(node)
+                    template_index.remember_materialized(templ, node)
+                    if parent:
+                        _attach_to_parent(parent, node)
 
         for templs, template_index in template_indexes:
             for templ in template_index.edge_templates():

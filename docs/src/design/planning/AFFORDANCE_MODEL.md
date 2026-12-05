@@ -159,20 +159,22 @@ simplification without a new offer model.
 An offer existing and an offer being available are different questions, and
 neither is freshness. "Source is cursor" is the usual check that a submitted
 choice was offered here; on a shared page that serves many subjects it is not
-enough, because the same Action is offered on every visit. There the choice is
-offered with the subject it was rendered for as its payload, and submission
-refuses a payload that names another subject ("payload is live"). Balance of
-Power's `Profiled` pages do this world-locally. If the settings UI moves to the
-client and submits a battery of values atomically, the question changes shape.
+enough, because the same Action is offered on every visit. Freshness is a
+Service handshake, not a VM judgment: every choice goes out stamped with the
+`step` of the page that offered it, and a reply names that step as `as_of`. The
+Service refuses an answer to any other page before the ledger runs. A reply
+without `as_of` is taken as current. `as_of` is a step, not a token: a step
+number can recur after rollback or in another ledger, and the handshake promises
+no concurrency control or idempotency. Edges unique to one page do not need it,
+since the cursor already fixes their step, but clients echo it on every choice.
 
-A choice payload therefore plays two roles that share one field. In an
-**explicit fan-out** (a game's moves), each option is its own edge and the
-payload is stored on that edge as its arguments; the client only names the edge,
-and stale ids stop resolving when the fan-out is rebuilt. In an **implicit
-fan-out** (one shared page serving many subjects), one edge id is reused across
-visits and the payload offered on the choice is a verifier that the submission
-matches what the reader saw. Both funnel into the same merged payload today;
-split the field only when a consumer needs the two roles to diverge.
+A choice payload therefore plays two roles, and freshness is no longer one of
+them. **Arguments** are authored or generated on the edge, inside its
+construction key: in an explicit fan-out (a game's moves) each option is its own
+edge, and stale ids stop resolving when the fan-out is rebuilt. **Input** is what
+the reader supplies, checked against the edge's `accepts`. Both still arrive in
+the merged `selected_payload`. A reader that needs only the arguments, such as
+an invoked scene learning its cause, reads the edge's own payload.
 
 Adjacent decisions stay separate: #757 owns offer freshness across visits; #741 owns which occurrence a reference resolves to
 (the shared bard and two distinct dens together); #762 owns whether a bound actor
@@ -919,13 +921,13 @@ physical halves for readability; same rows, same order.
 |---|---|---|---|---|---|---|---|---|---|
 | `Action` destination dependency | `_destination_dependency` / `_preview_destination_viability` (`story/system_handlers.py`); created by `fabula/materializer.py` (`Dependency(label="destination")`); resolved at selection (`vm/runtime/ledger.py`) | Authored choice with unresolved successor ref | The `Action` edge (requester) | Traversable destination node; `hard_requirement=True`, ref/path-shaped | dependency | static | existing or latent (episode-latent; JIT-provision on selection) | episode | one |
 | Menu fanout | `Fanout` wired by materializer (`_wire_menu_fanout_for_block`); `Resolver.resolve_fanout` → dynamic `Affordance` edges; `project_menu_affordances` (`story/system_handlers.py`) | `MenuBlock.menu_items` selector rule | Menu block (receiver) | Each node matching the fanout requirement (e.g. `has_tags`) | receiver-owned fanout (dependency-stance enumeration) | dynamic | existing (latent menu targets deferred; see HUB_FANOUT.md) | episode | many |
-| Sandbox location exits / movement | `project_sandbox_location_links` (`mechanics/sandbox/handlers.py`) | `SandboxLocation.links` authoring data | Location (sponsor) | Neighboring location by ref (`_resolve_location_ref`); message exits self-loop | affordance | dynamic | existing (unresolvable refs skipped, never provisioned) | episode | many |
+| Sandbox location exits / movement | `declare_sandbox_exits` and `declare_sandbox_map_travel` → `reconcile_local_offers` → shared scoped Action reconciliation (`mechanics/sandbox/handlers.py`) | `SandboxLocation.links` authoring data | Location (sponsor) | Neighboring location by ref (`_resolve_location_ref`); message exits self-loop | affordance | dynamic | existing (unresolvable refs skipped, never provisioned) | episode | many |
 | Sandbox sponsored interactions (fixture / asset / mob) | `_project_sandbox_interaction` via `_project_fixture_interactions`, `_project_asset_interactions`, mob loop in `project_sandbox_mob_actions` (same file) | `SandboxInteraction` authoring sugar on a scoped sponsor | Sponsoring concept (fixture / asset / mob) | Interaction target (`"current"` self-loop or resolved traversable ref) | affordance | dynamic | existing | episode | many |
 | Sandbox built-in verbs (take/drop, open/close, switch, lock/unlock) | Hand-rolled `Action(...)` in `project_sandbox_asset_actions` (+ asset/container helpers, `_project_mob_asset_actions`), `project_sandbox_unlocks`, `project_sandbox_fixture_actions` | Trait/facet declarations (portable, switchable, container, lockable, openable) | Sponsoring asset / fixture / mob, via the location | None materially — self-loop on location; the verb is admitted by facet state | affordance | dynamic | existing | episode (self-loop; the work happens in effects) | many |
 | Sandbox scheduled events | `_scheduled_event_contributions` → `project_sandbox_scheduled_events` → `event.as_interaction()` → `_project_sandbox_interaction` | `ScheduledEvent` on scope / location / fixture / mob / asset (incl. carried) | Sponsoring concept | Event target node; requirement = schedule + presence match | affordance | dynamic | existing sponsors | episode | many |
 | Sandbox wait / time | `declare_sandbox_wait` and shared scoped Action reconciliation; time advance via `advance_sandbox_time_on_action` + tick pipeline | Scope/location wait policy (`wait_enabled` / `wait_text` / `wait_turn_delta`) | Location (scope policy) | None — self-loop | affordance | dynamic | existing | episode (self-loop; time cost in payload) | one |
-| Game self-loop moves | `_build_game_actions` via `provision_game_moves` (`mechanics/games/handlers.py`); re-projected after UPDATE in `process_game_move` | `HasGame` handler `get_provisioned_moves` | Game block (self) | None — self-loop per move; requirement = game READY | self-fanout (provider-fixed offer to itself) | dynamic | existing | episode (self-loop) | many |
-| Adventure movement hazards | `_rewrite_movement_hazards` in `project_adventure_world_actions` (`worlds/adventure_sandbox_slice/…/domain.py`) | `AdventureMovementHazard` rule on location (world authority) | Location | Consumes an already-projected movement action, rewrites it to a self-loop | overlay on a projected affordance (blocked/diverted open edge) | dynamic | existing | episode (self-loop presented as attempted movement) | many |
+| Game self-loop moves | `project_game_moves` from `provision_game_moves` (`mechanics/games/handlers.py`); re-projected after UPDATE in `process_game_move` | `HasGame` handler `get_provisioned_moves` | Game block (self) | None — self-loop per move; requirement = game READY | self-fanout (provider-fixed offer to itself) | dynamic | existing | episode (self-loop) | many |
+| ~~Adventure movement hazards~~ (now exit `availability` + `blockers` in `script.yaml`; see the movement row) | — | — | — | — | — | — | — | — | — |
 | Adventure magic words | Anchor loop in `project_adventure_world_actions` (same file) | `AdventureMagicAnchor` — latent command sponsored by location | Location | Anchor target location | affordance | dynamic | existing (the offer is discovery-gated, not provisioned) | episode | many |
 | Adventure treasure deposit / scoring | Deposit loop in `project_adventure_world_actions` + `apply_adventure_world_action` (UPDATE, same file) | Deposit-site flag × carried treasure-trait assets | Location (deposit site) | None — self-loop; transfer + accounting happen in UPDATE | affordance | dynamic | existing | episode (self-loop) | many |
 | Incremental / cycle moves | `project_sandbox_incremental_game_moves` (+ UPDATE handler, tick observer) (`mechanics/sandbox/incremental.py`) | Hosted `HasGame[IncrementalGame]` under sandbox scope | Location (host discovered via scope) | None — self-loop per move; requirement = host READY, non-terminal | affordance (host offers moves through the location) | dynamic | existing | episode (self-loop) | many |
@@ -937,13 +939,13 @@ physical halves for readability; same rows, same order.
 |---|---|---|---|---|---|---|---|
 | `Action` destination dependency | None — durable authored edge; resolution is triggered by selection | Viability preview drives `available` + blockers (`missing_successor`, `missing_dependency`, guard) | The authored `Action` itself (availability annotation, not a new edge) | n/a — durable; satisfied in place, never regenerated | No tags; the `Dependency` is labeled `destination` | Choice predates the open-link model: `Action ≅ Dependency[TraversableNode]` with a bolted-on preview path | None now; the clean model is documented above |
 | Menu fanout | Fanout requirement match at resolve; `auto_provision`; not `frozen_shape` | None added (standard `Action` availability) | Ordinary `Action` per bound provider; empty explicit text, public `fallback_text`; destination suggestion realized at display (#558) | `_clear_dynamic_menu_actions` — menu `edges_out` + `{dynamic, fanout, menu}`; intermediate `Affordance`s cleared per-fanout via `fanout:<uid>` tag | `{dynamic, fanout, menu}` and the item-D `source=menu_fanout` lifecycle token | Only consumer of real `Fanout` machinery; provenance-poor next to sandbox | Reference path; text ownership shared with scheduled offers at Story's render chokepoint |
-| Sandbox location exits / movement | Link authored; target ref resolves; no manual duplicate edge; `auto_provision`; not frozen | `sandbox_fixture_open(through)` for through-exits | Ordinary movement `Action`; message exits as self-loops | `_clear_dynamic_sandbox_actions(action_kind="movement")` — location `edges_out` + `{dynamic, sandbox, movement}` | Tags `{dynamic, sandbox, movement}`; rich hints via `_sandbox_contribution_hints` (source=`sandbox_link`, contribution, scope, source_label, source_kind, direction, raw_direction, target, through) | The doc's convergence candidate, yet does **not** wear `fanout`; lifecycle provenance rides in `ui_hints` (a presentation channel) | Shared interaction-donor surface when touched; protect IF direction labels (projection difference) |
+| Sandbox location exits / movement | Link authored; target ref resolves; no manual duplicate edge; `auto_provision`; not frozen | Exit `availability` (route guards, with authored `blockers`) plus `sandbox_fixture_open(through)` for through-exits | Ordinary movement `Action`; message exits as self-loops | Retained receiver-local offers, one per exit or claimed map region (`sandbox_exit` / `sandbox_map` offer families); unchanged declarations keep their Action, changed ones replace it, dropped ones withdraw | Tags `{dynamic, sandbox, movement}`; rich hints via `_sandbox_contribution_hints` (source=`sandbox_link`, contribution, scope, source_label, source_kind, direction, raw_direction, target, through) | The doc's convergence candidate, yet does **not** wear `fanout`; lifecycle provenance rides in `ui_hints` (a presentation channel) | Shared interaction-donor surface when touched; protect IF direction labels (projection difference) |
 | Sandbox sponsored interactions (fixture / asset / mob) | Sponsor in scope and visible (darkness suppressions via projection state); target resolves; `once` ⇒ target not yet visited | `interaction.availability` predicates on the edge | Ordinary `Action`; `trigger_phase` from activation; `return_phase=PLANNING` when `return_to_location` | Per-kind `_clear_dynamic_sandbox_actions` (`fixture` / `asset` / `mob`) | `{dynamic, sandbox, interaction, interaction:<label>, <kind>}` + six-field hints (source, contribution, scope, source_label, source_kind, interaction) + target, possession, … | Parallel `source="sandbox_*"` vocabulary; no `Affordance`/`Fanout` use | Primary candidate for the single interaction-donating provider protocol |
 | Sandbox built-in verbs (take/drop, open/close, switch, lock/unlock) | Facet/trait gates (portable, switchable, container, lockable, openable) + visibility/holder state | Helper predicates (`sandbox_fixture_can_unlock`, `sandbox_mob_can_receive_asset`, `sandbox_asset_container_can_receive`, …) | Self-loop `Action`s; mutation via effect exprs (`sandbox_take_asset`, `_s.unlock_fixture`, …) + `journal_text` | Per-kind `_clear_dynamic_sandbox_actions` (`asset`, `unlock`, `lock`, `fixture`, `mob`) | `{dynamic, sandbox, <kind>, <verb>…}` + full hints (verb, asset, target, key) | Two vocabularies in one module: sponsored interactions route through `_project_sandbox_interaction`, verbs hand-roll `Action(...)` | Characterize against `SandboxInteraction`; keep lowering into traits/facets; sandbox vocabulary stays out of VM/Core |
 | Sandbox scheduled events | Location/scope declarations bind one durable ordinary `Action` per receiving location and sponsor/declaration identity; fixture, mob, and asset contributions remain provision-time | Schedule, required actors/location, authored interaction predicates, disclosure, and once-after-target-visit | Ordinary `Action` via `_project_sandbox_interaction` (contribution `event`) | Retained location/scope bindings prune only removed declarations; `_clear_dynamic_sandbox_actions(action_kind="event")` refreshes ephemeral sponsors | `{dynamic, sandbox, interaction, interaction:<label>, event}` + sponsor hints + event label | Static direct binding avoids catalog re-gather during eligibility | Keep current direct static binding narrow. EAGER/frozen pre-establishment and mobile-sponsor reconciliation are deferred slices. |
 | Sandbox wait / time | `_nearest_wait_enabled` (location overrides scope); `auto_provision`; not frozen | None | One self-loop `Action`; `sandbox_time_cost` payload | `_clear_dynamic_sandbox_actions(action_kind="wait")` | `{dynamic, sandbox, wait}` + hints (source=`sandbox_wait`, source_kind=`scope`) | None beyond being one of the nine parallel clear callers | Fold into shared donor surface when touched |
-| Game self-loop moves | `game.phase == READY`; accepted-entry UPDATE initializes a pending game, then re-projects after relevant mutation | None | Self-loop `Action` per move; handler-default wording from `get_move_label` (currently stored in `text`), unchanged label; payload `{"move": …}`; typed `accepts` | `_clear_dynamic_game_actions` — cursor `edges_out` (`trigger_phase=None`) + `{dynamic, fanout, game}` | Tags only `{dynamic, fanout, game}`; **no** `ui_hints` | **Recorded, not fixed:** wears `fanout` without touching `Resolver.resolve_fanout`; the game-logic-derived fan-out shape is broader than resolver `Fanout` | Keep as self-fanout; minimal attribution post-table; do not route through provision fanout |
-| Adventure movement hazards | Hazard rule applies (`carried_asset` gate); only matching-direction movement actions rewritten | None (hazard fires on selection) | Self-loop that presents as **attempted movement** (protected projection difference) | `_clear_adventure_actions` — `{dynamic, sandbox, adventure}`, a world-owned fourth discriminator family. **Overlap:** hazard tags also contain `{dynamic, sandbox, movement}`, so the engine movement clear matches too — benign only because both projectors re-run each PLANNING pass in priority order | `{dynamic, sandbox, adventure, movement, hazard}`; inherits movement hints + source_kind=`world_authority`, contribution=`movement_hazard`, `hazard_outcome` | The one live counter-example to exactly-one-family ownership: overlapping cleanup claims, unguarded by contract | Classify as movement overlay; world-local until a second world needs movement blockers/diverters |
+| Game self-loop moves | `game.phase == READY`; accepted-entry UPDATE initializes a pending game, then re-projects after relevant mutation | None | Self-loop `Action` per move; handler-default wording from `get_move_label` (currently stored in `text`), unchanged label; payload `{"move": …}`; typed `accepts` | `project_game_moves` find/keep/retire — uid `uuid5(host, move)`, cursor `edges_out` + `{dynamic, fanout, game}` | Tags only `{dynamic, fanout, game}`; **no** `ui_hints` | **Recorded, not fixed:** wears `fanout` without touching `Resolver.resolve_fanout`; the game-logic-derived fan-out shape is broader than resolver `Fanout` | Keep as self-fanout; minimal attribution post-table; do not route through provision fanout |
+| ~~Adventure movement hazards~~ | Superseded: the hazard is a live route guard on the retained `up` exit, so it gates instead of rewriting | — | — | — | — | Resolved the two-family cleanup overlap | — |
 | Adventure magic words | `requires_discovery` ⇒ word known (scope locals) | None | Command-like `Action` ("Say XYZZY") to the target location | `_clear_adventure_actions` (`{dynamic, sandbox, adventure}`) | `{dynamic, sandbox, adventure, magic_word}` + world-authority hints + word | World-rolled action builder (intentional world authority) | Latent command affordance; revisit when parser affordance bands need the same shape |
 | Adventure treasure deposit / scoring | Deposit site ∧ treasure held ∧ not yet deposited | None | Self-loop deposit `Action`; UPDATE applies asset transfer + score in scope locals | `_clear_adventure_actions` (`{dynamic, sandbox, adventure}`) | `{dynamic, sandbox, adventure, deposit_treasure}` + world-authority hints + asset | Transaction + accounting bundled in world code (deliberate demo policy) | Leave as demo policy; data-drive "transfer ⇒ accounting effect" only if repeated |
 | Incremental / cycle moves | Hosted game discovered via scope; READY ∧ non-terminal | None | Self-loop `Action` per move; zero-duration allocation vs end-cycle time cost; cycles resolve via tick observer | Own `_clear_incremental_actions` — `{dynamic, sandbox, incremental}` (a tenth sandbox-side kind with its own helper) | Tags + hand-built hints (source=`sandbox_incremental_game`, contribution=`resource_allocation`, source_label, source_kind=`game`, move, target) — bypasses `_sandbox_contribution_hints`, so no `scope` field | Fourth copy of the clear-helper stanza; near-duplicate hint vocabulary | Fold into per-kind clear + shared hints helper when touched |
@@ -957,14 +959,13 @@ The discriminators in play:
 
 - `{dynamic, fanout, menu}` — `story/system_handlers.py`
 - `{dynamic, fanout, game}` — `mechanics/games/handlers.py`
-- `{dynamic, sandbox, <action_kind>}` — `mechanics/sandbox/handlers.py`, nine
-  per-kind callers: `movement`, `asset`, `unlock`, `lock`, `fixture`, `mob`,
-  `location`, `wait`, `event`
+- `{dynamic, sandbox, <action_kind>}` — `mechanics/sandbox/handlers.py`,
+  per-kind callers: `asset`, `unlock`, `lock`, `fixture`, `mob`, `location`,
+  `event` (`movement` and `wait` are retained offers and are never swept)
 - `{dynamic, sandbox, incremental}` — `mechanics/sandbox/incremental.py`, own
   helper
 - `{dynamic, sandbox, adventure}` — world-owned
-  (`adventure_sandbox_slice/domain.py`), own helper; its hazard actions
-  additionally wear `movement` and so match two families (see the hazard row)
+  (`adventure_sandbox_slice/domain.py`), own helper
 
 The families intentionally share tags (every discriminator contains `dynamic`;
 menu and game also share `fanout`), so the safety property is **not** set
@@ -1030,17 +1031,74 @@ site, at setup. That collapses the four identity relations of
 [philosophy thesis 8](../story/philosophy.md) (definition, declaration,
 instance, instance child) onto the declaration tree, and the code took
 shortcuts that hold only there. The rows below name each shortcut once, so it
-can be retired on its own. Each has a strict-xfail witness that applies one
-template twice in one lazy world (one lair template, a lair near each town) and
-fails wherever the shortcut holds. A witness that XPASSes means its row is paid:
-delete the row and the marker in the same PR.
+can be retired on its own. Each has a witness that applies one template twice
+in one lazy world (one lair template, a lair near each town). A witness is a
+strict xfail until its row is paid. Delete the row and the marker in the same
+PR.
 
 | Assumption | Sites | Witness | Replaced by |
 | --- | --- | --- | --- |
-| 1. Declaration parent = runtime parent | `Resolver._parent_for_chain_plan` and `_execute_build_chain` find the parent with `_find_existing_path_node` (`vm/provision/resolver.py`); `build_plan` (`vm/provision/scope.py`); `_TemplateIndex.parent_graph_item` (`core/factory.py`) | `story/test_lazy_instance_witnesses.py::test_child_lands_in_the_instance_it_was_reached_from` | **Instance child**: a child is placed in the instance that reached it, with id `uuid5(instance root, child declaration)`. It is not placed under whatever node sits at its declaration's parent path. |
-| 2. A template label is its path | `place_action` / `qualify_successor_ref` qualify a bare successor with the receiver's scene label, and `StoryMaterializer._find_runtime_entity` binds it by `has_path` (`story/fabula/materializer.py`); `FindProvisioner.get_dependency_offers` matches existing nodes by that path (`vm/provision/provisioner.py`); `Resolver._existing_target_provider` and the path reuse in `_accept_fanout_offer` (`resolver.py`); the request context is the cursor's `path` (`_request_ctx_path`, `target_context_candidates`); `start_at` and `_resolve_entry_templates` / `_find_template_for_path` | `story/test_lazy_instance_witnesses.py::test_each_instance_reaches_its_own_child` | **Declaration** answers admissibility; runtime scope walks instances. A successor names a declaration and is resolved against the receiver's instance, so `lair.den` names one runtime node per lair. |
-| 3. One runtime node per template | `_TemplateIndex.parent_graph_item` and `resolve_materialized_node` require a single match (`core/factory.py`); the `templ_id` fallback in `_find_runtime_entity`; `_existing_instance_for_template` reuses by `templ_hash` (`resolver.py`); `World._entry_nodes_for_templates` (`story/fabula/world.py`); EAGER scene-owner resolution requires exactly one owner (`_run_topology_passes`) | `core/factory/test_graph_factory.py::TestGraphFactoryMaterialize::test_child_declaration_is_applied_in_each_parent_instance` | **Instance**: `uuid5(template, receiver or anchor, existence inputs)`. Template to instance is one-to-many, and "does it exist?" is `graph.get(uid)`. |
-| 4. Clear and recreate, not find and reuse | `Resolver._clear_fanout_affordances`; `_clear_dynamic_menu_actions` (`story/system_handlers.py`); `_clear_dynamic_sandbox_actions` for movement, map travel, asset, lock, fixture and mob (`mechanics/sandbox/handlers.py`); `_clear_incremental_actions` (`mechanics/sandbox/incremental.py`); `_clear_dynamic_game_actions` via `provision_game_moves` / `process_game_move` (`mechanics/games/handlers.py`); underneath, `_next_provision_uid` mints sequence ids, not derived ones | `mechanics/test_projection_characterization.py::test_replanning_unchanged_inputs_keeps_instance_ids` (one case per family) | **Instance**: the retain key above (declaration occurrence, receiving site, construction inputs) becomes the uid, so re-planning unchanged inputs finds and keeps its edges. Flip the family's reprojection characterization test, which pins fresh uids today, in the same PR. |
+| 4. Clear and recreate, not find and reuse | `Resolver._clear_fanout_affordances`; `_clear_dynamic_menu_actions` (`story/system_handlers.py`); `_clear_dynamic_sandbox_actions` for asset, lock, fixture and mob; ~~movement and map travel~~ (retained offers since #236's map slice) (`mechanics/sandbox/handlers.py`); `_clear_incremental_actions` (`mechanics/sandbox/incremental.py`); ~~game moves~~ (find and reuse since the #741 game-move slice: `project_game_moves`, uid `uuid5(host, move)`); underneath, `_next_provision_uid` mints sequence ids, not derived ones | `mechanics/test_projection_characterization.py::test_replanning_unchanged_inputs_keeps_instance_ids` (one case per family) | **Instance**: the retain key above (declaration occurrence, receiving site, construction inputs) becomes the uid, so re-planning unchanged inputs finds and keeps its edges. Flip the family's reprojection characterization test, which pins fresh uids today, in the same PR. |
+
+#### Instance-relative identity (rows 1–3: witnesses pass, families not fully retired)
+
+The three characterized witnesses for rows 1–3 pass under one rule. The
+assumption families they sample are not fully retired: the residual sites are
+listed at the end of this section.
+
+- **Address.** A runtime node made from declaration `D` at its declared site
+  has id `instance_uid(A, D)` = `uuid5(A, D)`. `A` is the instance it lives in:
+  the live instance of `D`'s declared parent, or the graph itself for a
+  top-level declaration. EAGER and LAZY therefore give a declared node the same
+  id relative to its graph. An *application*, meaning a template applied away
+  from its site (a lair near each town), is the one node whose id is not
+  derived this way. Its id will be `uuid5(template, anchor, existence inputs)`
+  once authors can name those (step 4 of #741). Until then the witnesses make
+  applications by hand, and they take the allocator's id. That is enough for
+  this rule, not proof of the application contract.
+- **Address first.** The address is computed before anything is built: build
+  the chain to the site, look the address up, and construct only on a miss,
+  with the final uid supplied from the outset (`Resolver._provide_at_site`,
+  the structural chain, `_ensure_runtime_container_entry`, and the eager
+  factory). The story materialize hook receives that uid. A found child costs
+  no construction, no allocation and no materialized callback.
+  Post-materialization runs only when something was created, not because the
+  selected offer was a CREATE.
+- **Scope.** `in_scope(item, scope)` (`core/graph.py`) is the visibility rule.
+  Seen from `scope`, an item is hidden if it or one of its ancestors was made
+  from the same declaration as a nearer instance around `scope`. Lookup
+  resolves inside the nearest enclosing instance first, then outwards. A node
+  that no enclosing declaration covers (Aria's conversation) is shared by every
+  site. The scope is the requester's derived context cursor. A destination
+  readied before the reader arrives is scoped to the action's block, not to the
+  reader. `in_scope` only filters. Among candidates visible from outside both
+  instances it ranks nothing, so a bare `lair` seen from a town is still
+  ambiguous between applications.
+- **Persistence.** Nothing new is persisted. `templ_id`, uid and membership are
+  enough, and a reopened story finds children by the same arithmetic. Saved
+  stories from before this change carry allocator ids and are not migrated. Run
+  the Cedar and CWGB fresh-story suites before advancing their pins.
+
+**Deferred to step 4 (authored applications):**
+
+- *Recursive applications.* A template applied inside its own instance (a
+  lair within a lair) puts one declaration twice in a candidate's ancestry.
+  `in_scope` compares every occurrence with the requester's nearest one, so it
+  would hide even the correct inner child. Which occurrence governs belongs to
+  authored application semantics, and the implementation does not settle it.
+- *Applications as ledger events.* Hand-made applications are not recorded
+  steps. Rollback returns to the last step that contained them.
+
+**Residual single-instance sites, with no witness yet:**
+
+- `_TemplateIndex.resolve_materialized_node`: an edge declared inside a
+  template that is applied twice.
+- `World._entry_nodes_for_templates`: entry selection.
+- EAGER scene-owner resolution in `_run_topology_passes`.
+- A lair placed off its declaration path, inside a town scene, still cannot
+  provision its den, because the path walk starts at top level.
+- Fan-out reuse by `templ_hash` in `_existing_instance_for_template`, owned by
+  #788.
 
 Notes from the audit:
 

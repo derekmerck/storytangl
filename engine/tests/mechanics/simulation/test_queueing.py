@@ -9,7 +9,7 @@ from tangl.core import Graph
 from tangl.core.bases import BaseModelPlus
 from tangl.journal.fragments import ContentFragment
 from tangl.mechanics.games import HasGame
-from tangl.mechanics.games.handlers import provision_game_moves
+from tangl.mechanics.games.handlers import project_game_moves
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.mechanics.sandbox.time import advance_world_turn_to
 from tangl.mechanics.simulation import (
@@ -226,7 +226,7 @@ def test_queueing_hasgame_provisions_self_loop_and_journals_fragments() -> None:
     frame = Frame(graph=graph, cursor=ledger.cursor)
     ctx = frame._make_ctx()
     object.__setattr__(ctx, "_frame", frame)
-    actions = provision_game_moves(ledger.cursor, ctx=ctx)
+    actions = project_game_moves(ledger.cursor, ctx=ctx)
     labels = {action.label for action in actions}
     assert labels == {"Run next event", "Run until complete"}
 

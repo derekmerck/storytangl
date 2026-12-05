@@ -71,6 +71,7 @@ from .handlers import (
     generate_game_journal,
     inject_game_context,
     process_game_move,
+    project_game_moves,
     provision_game_moves,
 )
 from .blackjack_game import (
@@ -325,6 +326,7 @@ __all__ = [
     "generate_game_journal",
     "inject_game_context",
     "process_game_move",
+    "project_game_moves",
     "provision_game_moves",
 
 ]

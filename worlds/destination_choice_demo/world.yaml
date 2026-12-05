@@ -2,6 +2,10 @@ label: destination_choice_demo
 scripts: script.yaml
 domain_module: destination_choice_demo.domain
 metadata:
+  description: "Project choice wording from a destination’s scope."
+  catalog:
+    category: "Advanced"
+    highlight: "An offer can name a concept afforded at its destination."
   title: The performance in the square
   start_at: town.hub
   proof_class: open-ended

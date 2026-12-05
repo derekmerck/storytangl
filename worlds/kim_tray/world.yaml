@@ -2,5 +2,9 @@ label: kim_tray
 scripts: script.yaml
 domain_module: kim_tray.domain
 metadata:
+  catalog:
+    category: "Small Pieces"
+    intent: "Observation, retention, and recall over a small object set."
+    highlight: "You want a memory/recognition interaction."
   title: "The Silver Thimble"
   description: "Study a tray of small objects and name what vanished."

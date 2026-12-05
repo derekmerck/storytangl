@@ -333,6 +333,8 @@ class Unstructurable(BaseModelPlus):
     def structure(cls, data: UnstructuredData, _ctx: Any = None) -> Self:
         data = dict(data)
         cls_ = data.pop('kind', cls)
+        if isinstance(cls_, str):
+            cls_ = cls.dereference_cls_name(cls_) or cls_
         if not isclass(cls_) or not issubclass(cls_, cls):
             raise TypeError(f"Expected a subclass of {cls.__name__}, got {cls_!r}")
         if hasattr(cls_, "_match_fields"):
@@ -417,19 +419,10 @@ class Unstructurable(BaseModelPlus):
         if isinstance(value, dict):
             cls_hint = value.get("kind", annotation)
             if isinstance(cls_hint, str):
-                # Serialization preserves constructor-form ``kind`` as a qualified
-                # class name. Embedded value objects are not graph entities, so the
-                # Entity name registry cannot resolve them -- but the field
-                # annotation already names the candidate class. Mismatches raise
-                # so a union caller moves on to its next option.
-                if not (
-                    isclass(annotation)
-                    and f"{annotation.__module__}.{annotation.__name__}" == cls_hint
-                ):
-                    raise TypeError(
-                        f"Constructor-form kind {cls_hint!r} does not name {annotation!r}"
-                    )
-                value = {**value, "kind": annotation}
+                # ``structure()`` resolves the name within the annotation's own
+                # class tree and raises on a mismatch, so a union caller moves on.
+                if not isclass(annotation):
+                    raise TypeError(f"Constructor-form kind {cls_hint!r} has no annotation to resolve against")
                 cls_hint = annotation
             if isclass(cls_hint) and hasattr(cls_hint, "structure"):
                 if "_ctx" in signature(cls_hint.structure).parameters:

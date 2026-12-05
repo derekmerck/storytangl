@@ -154,9 +154,10 @@ def valid_work_packet() -> tuple[
 
 def materialized_work_packet(
     status: CredentialStatus = CredentialStatus.VALID,
+    owner: object | None = None,
 ) -> AssemblyCredentialPacketManager:
     return materialize_packet(
-        owner=object(),
+        owner=owner,
         region=Region.LOCAL,
         purpose=IND.WORK,
         id_card=CredentialToken(indication=IND.TRAVEL),
@@ -450,15 +451,15 @@ def test_packet_manager_graph_roundtrip_preserves_credential_assignments_by_id()
     assert sum(1 for item in restored.members.values() if item.uid == work_permit.uid) == 1
 
 
-def test_unbound_packet_materializes_subjects_when_its_owner_becomes_graph_bound() -> None:
-    manager = materialized_work_packet()
+def test_a_packet_built_on_its_owner_graph_resolves_and_restores_its_subjects() -> None:
     graph = Graph()
     owner = graph.add_node(kind=CredentialPacketNode, label="checkpoint")
+    manager = materialized_work_packet(owner=owner)
     owner.packet_manager = manager
-    manager.bind_owner(owner)
     id_card = manager.get_slot(CREDENTIAL_ID_SLOT)[0]
     permit = manager.get_slot(CREDENTIAL_PACKET_SLOT)[0]
 
+    assert graph.get(id_card.uid) is id_card and graph.get(permit.uid) is permit
     assert manager.resolve_subject(manager.bearer_id).uid == manager.bearer_id
     assert manager.resolve_subject(id_card.subject_id).uid == id_card.subject_id
     assert manager.resolve_subject(permit.subject_id).uid == permit.subject_id
@@ -467,73 +468,24 @@ def test_unbound_packet_materializes_subjects_when_its_owner_becomes_graph_bound
     restored_manager = restored.find_one(Selector(label="checkpoint")).packet_manager
     restored_id = restored_manager.get_slot(CREDENTIAL_ID_SLOT)[0]
 
+    assert restored_id is restored.get(id_card.uid)
     assert restored_manager.resolve_subject(restored_manager.bearer_id).uid == manager.bearer_id
     assert restored_manager.resolve_subject(restored_id.subject_id).uid == id_card.subject_id
 
 
-def test_detached_owner_adopts_packet_subjects_and_restores_without_reseeding() -> None:
+def test_a_packet_built_off_the_graph_is_not_adopted_by_a_graph_owner() -> None:
+    """Built without an owner, a packet is slot policy only; a graph never takes it in."""
     manager, card, permit = valid_work_packet()
-    permit.subject_id = uuid4()
-    owner = CredentialPacketNode(label="packet-owner", packet_manager=manager)
-    assert manager.owner is owner
     graph = Graph()
-    graph.add(owner)
-    manager.bind_owner(owner)
-
-    bearer = manager.resolve_subject(manager.bearer_id)
-    subject = manager.resolve_subject(permit.subject_id)
-    assert bearer is graph.get(manager.bearer_id)
-    assert subject is graph.get(permit.subject_id) and subject is not bearer
-    assert manager.resolve_subject(card.subject_id) is bearer
-    assert bearer.adapt_look_media_spec() is not None
-    assert subject.adapt_look_media_spec() is not None
-    ctx = PhaseCtx(graph=graph, cursor_id=owner.uid)
-    assert render_text_as(permit, "document_description", ctx=ctx, bindings={"packet": manager})
-    assert manager.get_slot(CREDENTIAL_ID_SLOT) == [card]
-    assert manager.get_slot(CREDENTIAL_PACKET_SLOT) == [permit]
-    assert graph.get(card.uid) is card and graph.get(permit.uid) is permit
-    wallet_ids = dict(manager.slot_wallet_ids)
+    owner = graph.add_node(kind=CredentialPacketNode, label="checkpoint")
     before = graph.value_hash(), len(graph.members)
-    manager.bind_owner(owner)
+
+    with pytest.raises(ValueError, match="build graph-bound assemblies"):
+        manager.bind_owner(owner)
+
     assert (graph.value_hash(), len(graph.members)) == before
-    assert manager.slot_wallet_ids == wallet_ids
-
-    data = JsonSerializationHandler.deserialize(
-        JsonSerializationHandler.serialize(graph.unstructure())
-    )
-    restored = Graph.structure(data)
-    restored_owner = restored.get(owner.uid)
-    restored_manager = restored_owner.packet_manager
-    restored_card = restored.get(card.uid)
-    restored_permit = restored.get(permit.uid)
-    assert restored_manager.owner is restored_owner
-    assert restored_manager.slot_wallet_ids == wallet_ids
-    assert all(
-        restored_manager.slot_wallet(slot) is restored.get(uid)
-        for slot, uid in wallet_ids.items()
-    )
-    assert restored_manager.get_slot(CREDENTIAL_ID_SLOT)[0] is restored_card
-    assert restored_manager.get_slot(CREDENTIAL_PACKET_SLOT)[0] is restored_permit
-    assert restored_manager.resolve_subject(restored_card.subject_id) is restored.get(bearer.uid)
-    assert restored_manager.resolve_subject(restored_permit.subject_id) is restored.get(subject.uid)
-    restored_subject = restored_manager.resolve_subject(restored_permit.subject_id)
-    assert restored_subject.adapt_look_media_spec() is not None
-    ctx = PhaseCtx(graph=restored, cursor_id=restored_owner.uid)
-    assert render_text_as(
-        restored_permit, "document_description", ctx=ctx, bindings={"packet": restored_manager}
-    )
-    assert restored.value_hash() == graph.value_hash()
-    before = restored.value_hash(), len(restored.members)
-    restored_manager.bind_owner(restored_owner)
-    assert (restored.value_hash(), len(restored.members)) == before
-    assert restored_manager.slot_wallet_ids == wallet_ids
-
-    restored.remove(subject.uid)
-    before = restored.value_hash(), len(restored.members)
-    restored_manager.bind_owner(restored_owner)
-    assert (restored.value_hash(), len(restored.members)) == before
-    with pytest.raises(KeyError, match="not a presence entity"):
-        restored_manager.resolve_subject(subject.uid)
+    assert graph.get(card.uid) is None and graph.get(permit.uid) is None
+    assert manager.get_slot(CREDENTIAL_ID_SLOT) == [card]
 
 
 def test_defects_recompute_from_a_restored_packet_manager() -> None:
@@ -786,7 +738,7 @@ def test_has_game_block_binds_roster_packet_manager_to_graph_owner() -> None:
         label="block-work-permit",
         token_from=permit_definition.label,
     )
-    manager = AssemblyCredentialPacketManager(purpose=IND.WORK)
+    manager = AssemblyCredentialPacketManager(purpose=IND.WORK).bind_owner(block)
     manager.assign(CREDENTIAL_ID_SLOT, id_card)
     manager.assign(CREDENTIAL_PACKET_SLOT, work_permit)
     block.game_state = CredentialsGame(
@@ -937,7 +889,8 @@ def test_sampled_packet_graph_roundtrip_keeps_component_references() -> None:
     )
 
 
-def test_binding_a_prepared_game_materializes_its_cached_sample() -> None:
+def test_a_game_prepared_off_the_graph_is_not_adopted_by_a_block() -> None:
+    """A sample is built where the game lives; a standalone game stays standalone."""
     game = CredentialsGame(
         offers=[
             ScenarioOffer(
@@ -950,15 +903,9 @@ def test_binding_a_prepared_game_materializes_its_cached_sample() -> None:
     )
     handler = CredentialsGameHandler()
     handler.setup(game)
-    cached_case = game.active_case
-    cached_packet = cached_case.packet_manager
+    assert game.active_case.packet_manager.get_slot(CREDENTIAL_ID_SLOT)
 
     graph = Graph()
     block = graph.add_node(kind=CredentialsBlock, label="checkpoint", game_state=game)
-    packet = block.game.active_case.packet_manager
-
-    assert packet is not None
-    assert packet is cached_packet
-    assert packet.owner is block
-    assert packet.get_slot(CREDENTIAL_ID_SLOT)
-    assert packet.get_slot(CREDENTIAL_PACKET_SLOT)
+    with pytest.raises(ValueError, match="build graph-bound assemblies"):
+        block.game

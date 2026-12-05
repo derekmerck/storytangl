@@ -15,6 +15,10 @@ assets:
     catalog: suspects
     source: law_of_suspects.yaml
 metadata:
+  catalog:
+    category: "Game Recipes"
+    intent: "A first-slice proof (#669): a dating-sim Season whose favor and evidence a revolutionary committee rereads four years later. The player assembles case packets over the credentials kernel."
+    highlight: "Rough content on existing rails. The same wallet is read under two episode weightings, and evidence held by people is reused as a case packet."
   title: "Salon Season"
   description: >-
     First playable proof: one Season week in 1789, a four-year boundary that

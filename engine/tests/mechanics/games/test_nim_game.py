@@ -7,7 +7,7 @@ import pytest
 from tangl.core import Graph
 from tangl.mechanics.games import HasGame
 from tangl.mechanics.games.nim_game import DEFAULT_HEAP, NimGame, NimGameHandler, NimMove
-from tangl.mechanics.games.handlers import inject_game_context, provision_game_moves
+from tangl.mechanics.games.handlers import inject_game_context, project_game_moves
 from tangl.story import Action, Block
 from tangl.vm import Frame, Ledger, TraversableEdge as ChoiceEdge
 
@@ -188,7 +188,7 @@ class TestNimIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        actions = provision_game_moves(block, ctx=ctx)
+        actions = project_game_moves(block, ctx=ctx)
 
         assert [action.label for action in actions] == ["Take tokens"]
         assert actions[0].accepts is not None
@@ -206,7 +206,7 @@ class TestNimIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        actions = provision_game_moves(block, ctx=ctx)
+        actions = project_game_moves(block, ctx=ctx)
 
         assert [action.label for action in actions] == [
             "Take tokens from blue",
@@ -267,7 +267,47 @@ class TestNimIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        namespace = inject_game_context(block, ctx=ctx)
+        namespace = inject_game_context(caller=block, ctx=ctx)
 
         assert namespace["nim_total"] == 4
         assert namespace["nim_opponent_next_take"] == NimMove(pile=DEFAULT_HEAP, count=3)
+
+
+def test_ledger_walk_keeps_continuing_moves_and_refuses_retired_ones() -> None:
+    """#741 disclosure witness: the settled response offers moves from the
+    post-UPDATE state, continuing moves keep their Action ids, and a retired
+    move is refused."""
+    graph = Graph(label="nim_retention")
+    intro = graph.add_node(kind=Block, label="intro")
+    block = NimBlock.create_game_block(
+        graph=graph,
+        game_class=NimGame,
+        handler_class=NimGameHandler,
+        victory_dest=graph.add_node(kind=Block, label="victory"),
+        defeat_dest=graph.add_node(kind=Block, label="defeat"),
+        label="heaps",
+    )
+    block.game.opening_heaps = {"red": 5, "blue": 1}
+    enter = ChoiceEdge(graph=graph, predecessor_id=intro.uid, successor_id=block.uid)
+
+    def offers() -> dict[str, Action]:
+        return {a.label: a for a in ledger.cursor.edges_out() if isinstance(a, Action)
+                and "game" in a.tags}
+
+    ledger = Ledger.from_graph(graph=graph, entry_id=intro.uid)
+    ledger.resolve_choice(enter.uid)
+    first = offers()
+    assert set(first) == {"Take tokens from red", "Take tokens from blue"}
+
+    blue = first["Take tokens from blue"]
+    ledger.resolve_choice(blue.uid, choice_payload={"quantity": 1})
+
+    assert ledger.cursor_id == block.uid
+    # Blue is spent: its offer retires. Red continues under the same Action,
+    # with current terms (one heap left, so the label drops "from red").
+    (red,) = offers().values()
+    assert red.uid == first["Take tokens from red"].uid
+    assert red.label == "Take tokens"
+    assert red.accepts.max == min(block.game.heaps["red"], block.game.max_take)
+    with pytest.raises(ValueError, match="Choice edge not found"):
+        ledger.resolve_choice(blue.uid, choice_payload={"quantity": 1})

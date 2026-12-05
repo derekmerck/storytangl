@@ -44,7 +44,7 @@ from tangl.mechanics.games import (
     IncrementalGameHandler,
     TaskSpec,
 )
-from tangl.mechanics.games.handlers import provision_game_moves
+from tangl.mechanics.games.handlers import project_game_moves
 from tangl.mechanics.games.rps_game import RpsGame, RpsGameHandler, RpsMove
 from tangl.mechanics.sandbox import (
     SandboxCompiledAssetType,
@@ -577,7 +577,7 @@ def test_game_self_loop_move_action_shape() -> None:
     """
     graph, block = _rps_block()
 
-    actions = provision_game_moves(block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid))
+    actions = project_game_moves(block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid))
 
     assert sorted(action.label for action in actions) == [
         "Play paper",
@@ -607,25 +607,25 @@ def test_game_self_loop_move_action_shape() -> None:
 
 def test_game_self_loop_reprojection_and_terminal_cleanup() -> None:
     """Audit-table row: "Game self-loop moves" (cleanup owner:
-    `_clear_dynamic_game_actions`, ``{dynamic, fanout, game}`` on the cursor).
+    `project_game_moves`, ``{dynamic, fanout, game}`` on the cursor).
 
-    Re-projection replaces the move set wholesale; a non-READY game clears the
-    family and projects nothing.
+    Re-projection finds and reuses each continuing move's Action; a non-READY
+    game retires the family and projects nothing.
     """
     graph, block = _rps_block()
-    initial = provision_game_moves(block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid))
+    initial = project_game_moves(block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid))
     initial_ids = {action.uid for action in initial}
 
-    refreshed = provision_game_moves(
+    refreshed = project_game_moves(
         block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid)
     )
 
     assert len(refreshed) == len(initial) == 3
-    assert initial_ids.isdisjoint({action.uid for action in refreshed})
+    assert {action.uid for action in refreshed} == initial_ids
     assert len(_dynamic_actions(block, "dynamic", "fanout", "game")) == 3
 
     block.game.phase = GamePhase.TERMINAL
-    result = provision_game_moves(block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid))
+    result = project_game_moves(block, ctx=PhaseCtx(graph=graph, cursor_id=block.uid))
 
     assert result == []
     assert _dynamic_actions(block, "dynamic", "fanout", "game") == []
@@ -844,99 +844,39 @@ def _movement_actions(location, direction: str) -> list[Action]:
     ]
 
 
-def test_adventure_hazard_overlay_action_shape() -> None:
-    """Audit-table row: "Adventure movement hazards".
+def test_adventure_hazard_is_a_live_route_guard_on_the_retained_exit() -> None:
+    """Audit-table row: "Adventure movement hazards" — now an exit guard, not an overlay.
 
-    A world-owned overlay: the projected movement action is deleted and
-    rewritten as a self-loop that still presents as attempted movement (a
-    protected projection difference). Recorded: its tag set
-    ``{dynamic, sandbox, adventure, movement, hazard}`` is a superset of BOTH
-    the world's ``{dynamic, sandbox, adventure}`` discriminator and the
-    engine's ``{dynamic, sandbox, movement}`` discriminator — the one live
-    counter-example to exactly-one-family cleanup ownership (and why the
-    adventure family is excluded from FAMILY_DISCRIMINATORS in
-    test_sandbox_architecture.py). The hints are the inherited movement hints
-    with world-authority fields overwritten on top — including a ``target``
-    that still names the original destination the self-loop never reaches.
+    The heavy-nugget climb is the ordinary ``up`` exit carrying authored
+    availability and a blocker. Carrying the nugget closes the gate and the
+    reader is told why; dropping it reopens the same Action. Planning never
+    rewrites the edge, so its identity survives every pass and the gate change.
     """
-    ledger = _walk_to_hall_of_mists_with_nugget()
-    hall = ledger.cursor
-    do_provision(hall, ctx=PhaseCtx(graph=ledger.graph, cursor_id=hall.uid))
+    from tangl.story.system_handlers import assess_choice
 
-    hazards = [a for a in _movement_actions(hall, "up") if "hazard" in a.tags]
-    assert len(hazards) == 1
-    hazard = hazards[0]
-
-    assert hazard.label == "adventure_hazard_hall_of_mists_up"
-    assert hazard.tags == {"dynamic", "sandbox", "adventure", "movement", "hazard"}
-    assert hazard.text == "Go up to At Top of Small Pit"  # presents as attempted movement
-    assert hazard.successor is hall  # but self-loops: the move is denied
-    hints = _hints(hazard)
-    assert hints == {
-        # Inherited from the engine movement action it rewrote:
-        "source": "sandbox_link",
-        "scope": "cave",
-        "source_label": "hall_of_mists",
-        "direction": "up",
-        "raw_direction": "up",
-        "target": "top_of_small_pit",
-        # Overwritten by the world overlay:
-        "source_kind": "world_authority",
-        "contribution": "movement_hazard",
-        "hazard_outcome": "block",
-    }
-    # Recorded difference: the world builds its time cost as a plain dict,
-    # not a SandboxTimeCost instance like the engine families.
-    assert hazard.payload == {
-        "adventure_action": "movement_hazard",
-        "sandbox_time_cost": {"kind": "adventure", "duration": 0},
-        "direction": "up",
-        "outcome": "block",
-    }
-    assert hazard.journal_text == (
-        "I'm not sure you'll be able to get up it with what you're carrying."
-    )
-    assert hazard.accepts is None
-    assert _availability_exprs(hazard) == []  # the hazard fires on selection
-
-
-def test_adventure_hazard_rewrite_survives_repeated_planning_passes() -> None:
-    """Audit-table row: "Adventure movement hazards" — pins the rewrite ordering.
-
-    The hazard action wears the engine's ``{dynamic, sandbox, movement}``
-    discriminator, so `_clear_dynamic_sandbox_actions(action_kind="movement")`
-    deletes it on EVERY planning pass; `project_adventure_world_actions`
-    (Priority.LAST) then re-rewrites the regenerated movement action. That
-    projector re-run priority ordering is load-bearing: this test fails if the
-    world projector stops running after the engine movement projector. Per
-    pass: hazards survive, exactly one hazard per hazarded direction, and no
-    plain movement action leaks through for that direction.
-    """
     ledger = _walk_to_hall_of_mists_with_nugget()
     hall = ledger.cursor
 
-    for _ in range(3):
+    def up() -> Action:
         do_provision(hall, ctx=PhaseCtx(graph=ledger.graph, cursor_id=hall.uid))
+        (action,) = _movement_actions(hall, "up")
+        return action
 
-        up_actions = _movement_actions(hall, "up")
-        hazards = [a for a in up_actions if "hazard" in a.tags]
-        plain_up = [a for a in up_actions if "adventure" not in a.tags]
-        assert len(hazards) == 1
-        assert plain_up == []
+    climb = up()
+    assert climb.tags == {"dynamic", "sandbox", "movement"}
+    assert climb.successor.label == "top_of_small_pit"
+    assert _availability_exprs(climb) == ["'gold_nugget' not in sandbox_inventory"]
+    assessment = assess_choice(edge=climb, ctx=PhaseCtx(graph=ledger.graph, cursor_id=hall.uid))
+    assert assessment.reason is not None
+    assert [blocker.message for blocker in assessment.blockers] == [
+        "I'm not sure you'll be able to get up it with what you're carrying."
+    ]
+    assert {up().uid for _ in range(3)} == {climb.uid}
 
-        # Non-hazarded directions stay plain engine movement.
-        east = _movement_actions(hall, "east")
-        assert len(east) == 1
-        assert "hazard" not in east[0].tags
-        assert east[0].tags == {"dynamic", "sandbox", "movement"}
-
-    # Removing the admission condition (drop the nugget) restores plain
-    # movement and clears the hazard — the overlay's stale edge does not linger.
     _choose(ledger, contribution="drop", asset="gold_nugget")
-    do_provision(hall, ctx=PhaseCtx(graph=ledger.graph, cursor_id=hall.uid))
-
-    up_actions = _movement_actions(hall, "up")
-    assert [a.tags for a in up_actions] == [{"dynamic", "sandbox", "movement"}]
+    assert up().uid == climb.uid
+    assessment = assess_choice(edge=climb, ctx=PhaseCtx(graph=ledger.graph, cursor_id=hall.uid))
+    assert assessment.reason is None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -988,7 +928,7 @@ def _game_move_family():
         arena.game_handler.setup(arena.game)
     return (
         arenas,
-        lambda node: provision_game_moves(node, ctx=PhaseCtx(graph=graph, cursor_id=node.uid)),
+        lambda node: project_game_moves(node, ctx=PhaseCtx(graph=graph, cursor_id=node.uid)),
         lambda node: _dynamic_actions(node, "dynamic", "fanout", "game"),
     )
 
@@ -1007,11 +947,22 @@ def _incremental_family():
 @pytest.mark.parametrize("family", [
     pytest.param(_fanout_affordance_family, id="resolver-fanout-affordances"),
     pytest.param(_menu_family, id="menu-actions"),
-    pytest.param(_sandbox_movement_family, id="sandbox-movement"),
-    pytest.param(_game_move_family, id="game-moves"),
     pytest.param(_incremental_family, id="sandbox-incremental"),
 ])
 def test_replanning_unchanged_inputs_keeps_instance_ids(family) -> None:
+    _assert_replanning_keeps_instance_ids(family)
+
+
+@pytest.mark.parametrize("family", [
+    pytest.param(_game_move_family, id="game-moves"),
+    pytest.param(_sandbox_movement_family, id="sandbox-movement"),
+])
+def test_converged_families_keep_instance_ids(family) -> None:
+    """Families on retained offers or keyed reconcile: the witness above, now passing."""
+    _assert_replanning_keeps_instance_ids(family)
+
+
+def _assert_replanning_keeps_instance_ids(family) -> None:
     receivers, plan, projected = family()
     for receiver in receivers:
         plan(receiver)

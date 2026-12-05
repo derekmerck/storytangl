@@ -37,17 +37,19 @@ from tangl.mechanics.games.credentials_game import (
 )
 from engine.tests.mechanics.games.credentials_helpers import make_credential_case as CredentialCase
 from tangl.mechanics.games.handlers import inject_game_context
-from tangl.mechanics.games.handlers import _build_game_actions
+from tangl.mechanics.games.handlers import project_game_moves
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.story import Action, Block
 from tangl.vm import Frame, Ledger, TraversableEdge as ChoiceEdge
+from tangl.vm.runtime.frame import PhaseCtx
 
 
-def _two_case_roster() -> list[CredentialCase]:
+def _two_case_roster(owner: object | None = None) -> list[CredentialCase]:
     """A deny-then-pass shift, with case 0 carrying an extra 'baggage' document."""
 
     return [
         CredentialCase(
+            owner=owner,
             candidate_name="Edda Marrow",
             presented_documents={
                 "passport": "A worn passport with a blurred seal.",
@@ -61,6 +63,7 @@ def _two_case_roster() -> list[CredentialCase]:
             correct_disposition=CredentialDisposition.DENY,
         ),
         CredentialCase(
+            owner=owner,
             candidate_name="Tomas Vey",
             presented_documents={
                 "passport": "A crisp passport, seal sharp and current.",
@@ -89,11 +92,11 @@ class CredentialsBlock(HasGame, Block):
 
 def test_document_selector_restores_and_resolves_json_piece_input_before_update() -> None:
     graph = Graph()
-    host = graph.add_node(
-        kind=CredentialsBlock, game_state=CredentialsGame(roster=_two_case_roster()),
-    )
+    host = graph.add_node(kind=CredentialsBlock)
+    host.game_state = CredentialsGame(roster=_two_case_roster(host))
     host.game_handler.setup(host.game)
-    edge = next(edge for edge in _build_game_actions(host) if edge.accepts.kind == "pieces")
+    moves = project_game_moves(host, ctx=PhaseCtx(graph=graph, cursor_id=host.uid))
+    edge = next(edge for edge in moves if edge.accepts.kind == "pieces")
     restored = Graph.structure(Json.deserialize(Json.serialize(graph.unstructure())))
     restored_host = restored.get(host.uid)
     restored_edge = restored.get(edge.uid)
@@ -447,9 +450,6 @@ class TestCredentialsIntegration:
         restrictions = Restrictions.from_map(
             {Region.LOCAL: {Indication.TRAVEL: RestrictionLevel.WITH_ID}}
         )
-        case = build_valid(Region.LOCAL, Indication.TRAVEL, restrictions)
-        degrade(case, [FailureMode.MISSING_ID])
-
         graph = Graph(label="credential_id_response")
         intro = graph.add_node(kind=Block, label="intro")
         victory = graph.add_node(kind=Block, label="victory")
@@ -462,6 +462,8 @@ class TestCredentialsIntegration:
             defeat_dest=defeat,
             label="checkpoint",
         )
+        case = build_valid(Region.LOCAL, Indication.TRAVEL, restrictions, owner=block)
+        degrade(case, [FailureMode.MISSING_ID])
         block.game.roster = [case]
         block.game.restriction_map = restrictions
         block.game_handler.setup(block.game)
@@ -494,7 +496,7 @@ class TestCredentialsIntegration:
             defeat_dest=defeat,
             label="checkpoint",
         )
-        block.game.roster = _two_case_roster()
+        block.game.roster = _two_case_roster(block)
         block.game_handler.setup(block.game)
 
         intro_to_checkpoint = ChoiceEdge(
@@ -532,7 +534,7 @@ class TestCredentialsIntegration:
     def test_context_exports_discovered_findings(self) -> None:
         graph = Graph(label="credential_context")
         block = graph.add_node(kind=CredentialsBlock, label="checkpoint")
-        block.game.roster = _two_case_roster()
+        block.game.roster = _two_case_roster(block)
         block.game_handler.setup(block.game)
         block.game_handler.receive_move(block.game, ("inspect", "passport"))
 
@@ -540,7 +542,7 @@ class TestCredentialsIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        namespace = inject_game_context(block, ctx=ctx)
+        namespace = inject_game_context(caller=block, ctx=ctx)
 
         assert namespace["credential_num_findings"] == 1
         assert "passport" in namespace["credential_discovered_findings"]
@@ -662,3 +664,20 @@ def test_default_roster_packet_matches_its_visible_document_surface() -> None:
         "A worn passport with a blurred seal.",
         "A permit stamped for this week.",
     }
+
+
+def test_a_bare_shift_is_built_on_the_graph_when_planning_first_prepares_it() -> None:
+    """First-entry PLANNING runs before setup; it builds the demonstration shift."""
+    from tangl.mechanics.games.handlers import provision_game_moves
+
+    graph = Graph(label="bare_shift")
+    block = graph.add_node(kind=CredentialsBlock, label="checkpoint")
+    assert block.game.roster == []
+
+    provision_game_moves(caller=block, ctx=Frame(graph=graph, cursor=block)._make_ctx())
+
+    packet = block.game.active_case.packet_manager
+    assert len(block.game.roster) == 2
+    assert packet.owner is block
+    assert all(graph.get(component.uid) is component for component in packet.all_components())
+    assert packet.resolve_subject(packet.bearer_id) is graph.get(packet.bearer_id)

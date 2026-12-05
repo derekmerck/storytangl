@@ -49,7 +49,7 @@ mechanics already own everything except the trade rule itself.
 
 **Hubs are `SandboxLocation`s and the road is the map.** `road` owns the plate
 and names six regions; each hub claims one and links back. Travel is projected
-by `project_sandbox_map_travel`, so a client that can draw maps gets hitboxes
+by `declare_sandbox_map_travel`, so a client that can draw maps gets hitboxes
 and one that cannot gets the same numbered list.
 
 **Traders are `SandboxMob`s.** They are parked in a hub with `present_text`, so

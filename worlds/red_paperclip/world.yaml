@@ -2,6 +2,10 @@ label: red_paperclip
 scripts: script.yaml
 domain_module: red_paperclip.domain
 metadata:
+  catalog:
+    category: "Game Recipes"
+    intent: "A one-slot barter and route-planning puzzle over a graph of traders and holdings."
+    highlight: "The same semantic choices work as CLI rows or pygame map hitboxes; the world also has its own graph-analysis tooling."
   title: "One Red Paperclip"
   stage_extent: {width: 320, height: 200}
   ui_preferences:

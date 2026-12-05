@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING, Any
+from uuid import UUID, uuid5
 
-from tangl.core import Priority
+from pydantic import TypeAdapter
+
+from tangl.core import Priority, Selector
 
 from tangl.mechanics.games import GamePhase, GameResult, RoundResult
-from tangl.story import Action
+from tangl.story import Action, StoryGraph
 from tangl.vm import (
-    ResolutionPhase as P,
     on_gather_ns,
     on_journal,
     on_provision,
@@ -25,47 +27,61 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-def _has_tags(value: Any, *tags: str) -> bool:
-    actual = getattr(value, "tags", set()) or set()
-    return set(tags).issubset(actual)
+_GAME_MOVE_TAGS = ("dynamic", "fanout", "game")
 
 
-def _clear_dynamic_game_actions(cursor: HasGame, *, ctx: Context) -> None:
-    from tangl.core import Selector
-    from tangl.story import Action
+def _game_move_uid(host: HasGame, move: Any) -> UUID:
+    """A move offer is one application of the host's move family to one move.
 
-    graph = cursor.graph
+    Maker and receiver are the host; the move itself, in the handler's declared
+    schema, is the only move-defining input. Labels and input contracts are
+    current terms, not identity.
+    """
+    key = TypeAdapter(host.game_handler.move_cls).dump_json(move).decode()
+    return uuid5(host.uid, f"game_move:{key}")
 
-    for edge in list(cursor.edges_out(Selector(has_kind=Action, trigger_phase=None))):
-        if _has_tags(edge, "dynamic", "fanout", "game"):
-            graph.remove(edge.uid, _ctx=ctx)
 
+def project_game_moves(host: HasGame, *, ctx: Context) -> list[Action]:
+    """Reconcile the host's move offers with its game's current moves.
 
-def _build_game_actions(cursor: HasGame) -> list[Any]:
-    from tangl.story import Action
+    Continuing moves keep their Action (and id) with refreshed terms, new moves
+    get an Action, and moves no longer offered are retired. A game that is not
+    READY and in play offers nothing.
+    """
+    handler, game = host.game_handler, host.game
+    in_play = game.phase is GamePhase.READY and not game.result.is_terminal
+    moves = handler.get_provisioned_moves(game) if in_play else []
 
+    current = {
+        edge.uid: edge
+        for edge in host.edges_out(Selector(has_kind=Action, has_tags=_GAME_MOVE_TAGS))
+    }
+    wanted = {_game_move_uid(host, move): move for move in moves}
+    if isinstance(host.graph, StoryGraph) and host.graph.frozen_shape and wanted.keys() != current.keys():
+        raise ValueError(
+            f"Frozen story cannot add or retire game move Actions at {host.get_label()!r}"
+        )
     actions: list[Action] = []
-    for move in cursor.game_handler.get_provisioned_moves(cursor.game):
-        label = cursor.game_handler.get_move_label(cursor.game, move)
-        actions.append(
-            Action(
-                graph=cursor.graph,
-                predecessor_id=cursor.uid,
-                successor_id=cursor.uid,
-                label=label,
-                text=label,
+    for uid, move in wanted.items():
+        label = handler.get_move_label(game, move)
+        accepts = handler.get_move_accepts(game, move)
+        action = current.pop(uid, None)
+        if action is None:
+            action = Action(
+                uid=uid,
+                graph=host.graph,
+                predecessor_id=host.uid,
+                successor_id=host.uid,
                 payload={"move": move},
-                accepts=cursor.game_handler.get_move_accepts(cursor.game, move),
-                tags={"dynamic", "fanout", "game"},
-                # Minimal cleanup-attribution token (synthesis item D): names the
-                # projecting family in the same channel sandbox already uses, so
-                # game moves are as cleanup-explainable as sandbox interactions.
-                # "game_self_loop" (not "game_fanout") to avoid echoing the
-                # recorded fanout-tag drift; lifecycle/diagnostic only, tags
-                # remain the cleanup authority.
+                tags=set(_GAME_MOVE_TAGS),
+                # Lifecycle attribution token; tags remain the cleanup authority.
                 ui_hints={"source": "game_self_loop"},
             )
-        )
+        action.label = action.text = label
+        action.accepts = accepts
+        actions.append(action)
+    for stale in current:
+        host.graph.remove(stale, _ctx=ctx)
     return actions
 
 
@@ -85,166 +101,64 @@ def validate_selected_game_move(*, caller: Action, ctx: Context, **_kw) -> bool:
 
 
 @on_provision(wants_caller_kind=HasGame, wants_exact_kind=False)
-def provision_game_moves(
-    cursor: HasGame | None = None,
-    *,
-    caller: HasGame | None = None,
-    ctx: Context,
-    **kwargs: Any,
-):
+def provision_game_moves(*, caller: HasGame, ctx: Context, **_kw) -> None:
+    """PLANNING: materialize the challenge frontier and establish move offers.
+
+    A PENDING game may prove and materialize its presentation (for example a
+    credentials packet) without initializing its embedded game state.
     """
-    Provision self-loop :class:`~tangl.story.episode.action.Action` choices for moves.
-
-    When the game is READY, the handler queries client-facing provisioned moves
-    from the game handler and returns one
-    :class:`~tangl.story.episode.action.Action` per move. Each action is a
-    self-loop with the move stored in ``payload`` for later processing during
-    :data:`~tangl.vm.resolution_phase.ResolutionPhase.UPDATE`.
-
-    Returns
-    -------
-    list[Action]
-        One action per provisioned move, or an empty list when the game is not
-        accepting player input.
-    """
-
-    from tangl.story import Action
-
-    cursor = cursor if isinstance(cursor, HasGame) else caller
-    if not isinstance(cursor, HasGame):
-        return []
-
-    if cursor.game_handler.dynamic_move_projection:
-        _clear_dynamic_game_actions(cursor, ctx=ctx)
-
-    if cursor.game.phase != GamePhase.READY:
-        if (
-            cursor.game.phase is GamePhase.PENDING
-            and ctx.current_phase is P.PLANNING
-        ):
-            # Planning may prove and materialize the next challenge frontier
-            # (for example, credential packet presentation) without accepting
-            # or initializing its embedded game state.
-            cursor.game_handler.provision_presentation(cursor.game, ctx=ctx)
-        logger.debug("Game not ready at %s; skipping move provisioning", cursor.get_label())
-        return None if ctx.current_phase is P.PLANNING else []
-
-    if ctx.current_phase is P.PLANNING:
-        cursor.game_handler.provision_presentation(cursor.game, ctx=ctx)
-
-    if not cursor.game_handler.dynamic_move_projection:
-        return None if ctx.current_phase is P.PLANNING else []
-
-    moves = cursor.game_handler.get_provisioned_moves(cursor.game)
-
-    if not moves:
-        logger.warning("No available moves at %s despite READY phase", cursor.get_label())
-        return None if ctx.current_phase is P.PLANNING else []
-
-    actions = _build_game_actions(cursor)
-
-    logger.debug("Provisioned %s move actions at %s", len(actions), cursor.get_label())
-    # VM PLANNING handlers are side-effect-only: returning non-None results
-    # causes do_provision() to raise. Keep list-return behavior for direct calls
-    # used by tests and helper utilities outside the live frame pipeline.
-    if ctx.current_phase is P.PLANNING:
-        return None
-    return actions
+    if caller.game.phase in (GamePhase.PENDING, GamePhase.READY):
+        caller.game_handler.provision_presentation(caller.game, ctx=ctx)
+    if caller.game_handler.dynamic_move_projection:
+        project_game_moves(caller, ctx=ctx)
 
 
 @on_update(wants_caller_kind=HasGame, wants_exact_kind=False)
-def process_game_move(
-    cursor: HasGame | None = None,
-    *,
-    caller: HasGame | None = None,
-    ctx: Context,
-    **kwargs: Any,
-):
+def process_game_move(*, caller: HasGame, ctx: Context, **_kw) -> None:
+    """UPDATE: apply the selected move and record round/game outcomes.
+
+    A PENDING game is set up on arrival. The selected Action's offered payload
+    is resolved against submitted input and current legality, then applied;
+    ``last_round``/``round_result``/``game_result`` land in ``caller.locals``
+    for JOURNAL and CONTEXT.
+
+    Move offers are re-projected here because a self-loop's PLANNING precedes
+    its UPDATE: the settled response must offer moves from the post-move
+    state. Projection is find-and-reuse, so continuing moves keep their ids.
+    Whether this shape change can move into PLANNING is #741's open
+    disclosure-contract question.
     """
-    Apply the player's selected move through the game handler.
-
-    Extracts ``move`` from the selected action payload, resolves any submitted
-    widget data through the game handler, then forwards the concrete move to
-    :meth:`~tangl.mechanics.games.handler.GameHandler.receive_move`, and
-    records round/game outcomes in ``cursor.locals`` for downstream JOURNAL
-    and CONTEXT phases.
-
-    Returns
-    -------
-    None
-        Updates occur in-place on ``cursor.game``; no redirect is produced.
-    """
-
-    cursor = cursor if isinstance(cursor, HasGame) else caller
-    if not isinstance(cursor, HasGame):
-        return None
-
-    if cursor.game.phase is GamePhase.PENDING:
-        cursor.prepare_game(ctx=ctx)
-        cursor.game_handler.setup(cursor.game)
+    handler, game = caller.game_handler, caller.game
+    if game.phase is GamePhase.PENDING:
+        caller.prepare_game(ctx=ctx)
+        handler.setup(game)
         ctx.invalidate_namespaces()
-        if cursor.game_handler.dynamic_move_projection:
-            _clear_dynamic_game_actions(cursor, ctx=ctx)
-            _build_game_actions(cursor)
 
-    edge = ctx.selected_edge
-    offered = edge.payload if isinstance(edge, Action) else None
-    if not isinstance(offered, dict) or "move" not in offered:
-        logger.debug("No selected move payload at %s", cursor.get_label())
-        return None
-    move = cursor.game_handler.resolve_selected_move(
-        cursor.game, offered_payload=offered, payload=ctx.selected_payload,
-    )
-
-    round_result = cursor.game_handler.receive_move(cursor.game, move)
-
-    if cursor.game.history:
-        cursor.locals["last_round"] = cursor.game.history[-1]
-
-    cursor.locals["game_result"] = cursor.game.result
-    cursor.locals["round_result"] = round_result
-
-    logger.debug(
-        "Processed move %s at %s → result=%s round=%s",
-        move,
-        cursor.get_label(),
-        cursor.game.result,
-        cursor.game.round,
-    )
-
-    ctx.invalidate_namespaces()
-
-    if cursor.game_handler.dynamic_move_projection:
-        _clear_dynamic_game_actions(cursor, ctx=ctx)
-    if (
-        cursor.game_handler.dynamic_move_projection
-        and cursor.game.phase is GamePhase.READY
-        and not cursor.game.result.is_terminal
-    ):
-        actions = _build_game_actions(cursor)
-        logger.debug(
-            "Refreshed %s game actions after update at %s",
-            len(actions),
-            cursor.get_label(),
+    offered = ctx.selected_edge.payload if isinstance(ctx.selected_edge, Action) else None
+    if isinstance(offered, dict) and "move" in offered:
+        move = handler.resolve_selected_move(
+            game, offered_payload=offered, payload=ctx.selected_payload,
         )
-    elif cursor.game.phase is GamePhase.TERMINAL:
-        cursor.project_game_outcomes(ctx=ctx)
+        round_result = handler.receive_move(game, move)
+        if game.history:
+            caller.locals["last_round"] = game.history[-1]
+        caller.locals["game_result"] = game.result
+        caller.locals["round_result"] = round_result
+        logger.debug("Processed move %s at %s → %s", move, caller.get_label(), game.result)
+        ctx.invalidate_namespaces()
 
-    return None
+    if handler.dynamic_move_projection:
+        project_game_moves(caller, ctx=ctx)
+    if game.phase is GamePhase.TERMINAL:
+        caller.project_game_outcomes(ctx=ctx)
 
 
 @on_journal(wants_caller_kind=HasGame, wants_exact_kind=False)
-def generate_game_journal(
-    cursor: HasGame | None = None,
-    *,
-    caller: HasGame | None = None,
-    ctx: Context,
-    **kwargs: Any,
-):
+def generate_game_journal(*, caller: HasGame, ctx: Context, **_kw) -> list[Any]:
     """
     Build journal fragments summarizing the last round.
 
-    Reads ``cursor.locals['last_round']`` (stored during UPDATE) and emits
+    Reads ``caller.locals['last_round']`` (stored during UPDATE) and emits
     :class:`~tangl.journal.content.ContentFragment` instances describing the
     player's move, opponent move (when available), round outcome, and current
     score if tracked.
@@ -258,22 +172,18 @@ def generate_game_journal(
 
     from tangl.journal.fragments import ContentFragment
 
-    cursor = cursor if isinstance(cursor, HasGame) else caller
-    if not isinstance(cursor, HasGame):
-        return []
-
-    custom_fragments = cursor.game_handler.get_journal_fragments(cursor.game, ctx=ctx)
+    custom_fragments = caller.game_handler.get_journal_fragments(caller.game, ctx=ctx)
     if custom_fragments is not None:
         logger.debug(
             "Generated %s tailored journal fragments for %s",
             len(custom_fragments),
-            cursor.get_label(),
+            caller.get_label(),
         )
         return custom_fragments
 
-    last_round = cursor.locals.get("last_round")
+    last_round = caller.locals.get("last_round")
     if not last_round:
-        logger.debug("No last_round available for journal at %s", cursor.get_label())
+        logger.debug("No last_round available for journal at %s", caller.get_label())
         return []
 
     fragments: list[ContentFragment] = []
@@ -294,23 +204,17 @@ def generate_game_journal(
     elif last_round.result == RoundResult.DRAW:
         fragments.append(ContentFragment(content="It's a draw."))
 
-    if hasattr(cursor.game, "score") and cursor.game.score:
-        player_score = cursor.game.score.get("player", 0)
-        opponent_score = cursor.game.score.get("opponent", 0)
+    if hasattr(caller.game, "score") and caller.game.score:
+        player_score = caller.game.score.get("player", 0)
+        opponent_score = caller.game.score.get("opponent", 0)
         fragments.append(ContentFragment(content=f"Score: {player_score}-{opponent_score}"))
 
-    logger.debug("Generated %s journal fragments for %s", len(fragments), cursor.get_label())
+    logger.debug("Generated %s journal fragments for %s", len(fragments), caller.get_label())
     return fragments
 
 
 @on_gather_ns(wants_caller_kind=HasGame, wants_exact_kind=False)
-def inject_game_context(
-    cursor: HasGame | None = None,
-    *,
-    caller: HasGame | None = None,
-    ctx: Context,
-    **kwargs: Any,
-) -> dict[str, Any]:
+def inject_game_context(*, caller: HasGame, ctx: Context, **_kw) -> dict[str, Any]:
     """
     Expose game state to the VM predicate namespace.
 
@@ -325,19 +229,15 @@ def inject_game_context(
         Namespace entries prefixed with ``game_`` for predicate access.
     """
 
-    cursor = cursor if isinstance(cursor, HasGame) else caller
-    if not isinstance(cursor, HasGame):
-        return {}
-
-    namespace = cursor.game.to_namespace()
+    namespace = caller.game.to_namespace()
     namespace.update(
         {
-            "game_phase": cursor.game.phase.value,
-            "game_round": cursor.game.round,
-            "game_won": cursor.game.result == GameResult.WIN,
-            "game_lost": cursor.game.result == GameResult.LOSE,
-            "game_draw": cursor.game.result == GameResult.DRAW,
-            "game_in_progress": cursor.game.result == GameResult.IN_PROCESS,
+            "game_phase": caller.game.phase.value,
+            "game_round": caller.game.round,
+            "game_won": caller.game.result == GameResult.WIN,
+            "game_lost": caller.game.result == GameResult.LOSE,
+            "game_draw": caller.game.result == GameResult.DRAW,
+            "game_in_progress": caller.game.result == GameResult.IN_PROCESS,
         }
     )
     return namespace

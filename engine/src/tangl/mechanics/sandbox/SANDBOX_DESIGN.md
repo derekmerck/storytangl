@@ -1313,12 +1313,13 @@ which are generic sandbox traits, and which require world-specific authorities.
 The demo world now also carries a small Adventure authority slice over the
 generic sandbox surface: a treasure asset can be deposited at a location marked
 as a deposit site, location-authored magic-word anchors project `Say XYZZY` as
-ordinary actions, and a first movement hazard rewrites an `up` movement into a
-self-looping blocked climb while the player carries the gold nugget. These are
-intentionally domain-owned policies over normal actions, assets, and journal
-fragments. A later compact-IR compiler can lower `magic_words`, treasure
-scoring, and `movement_hazards` sections into the same surfaces once the schema
-is stable.
+ordinary actions, and the heavy-nugget climb is plain data: the `up` exit
+carries an `availability` guard on the inventory and a `blockers` message, so
+the retained movement choice is refused with the world's sentence while the
+player carries the nugget. Deposit and magic words are intentionally
+domain-owned policies over normal actions, assets, and journal fragments. A
+later compact-IR compiler can lower `magic_words` and treasure scoring into the
+same surfaces once the schema is stable.
 
 `SandboxSliceCompiler` is the current mechanics-level compiler boundary for
 that pressure fixture. It mirrors the broader compiler split in miniature:

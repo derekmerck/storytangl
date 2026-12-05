@@ -2,6 +2,10 @@ label: coronate_the_regent
 scripts: script.yaml
 domain_module: coronate_the_regent.domain
 metadata:
+  catalog:
+    category: "Game Recipes"
+    intent: "Preparation under a fixed schedule in the tradition of *Long Live the Queen*: train now, discover much later which earlier choices mattered."
+    highlight: "Ordinary journal and optional scene art carry a mechanically richer loop without requiring a special client."
   title: "Coronate the Regent"
   stage_extent: {width: 320, height: 200}
   description: >-

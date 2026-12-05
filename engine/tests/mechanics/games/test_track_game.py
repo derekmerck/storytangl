@@ -10,7 +10,7 @@ from tangl.mechanics.games import (
     TrackGameHandler,
     TrackMove,
 )
-from tangl.mechanics.games.handlers import provision_game_moves
+from tangl.mechanics.games.handlers import project_game_moves
 from tangl.story import Block
 from tangl.vm import Frame
 
@@ -232,7 +232,7 @@ class TestTrackVmIntegration:
         ctx = frame._make_ctx()
         object.__setattr__(ctx, "_frame", frame)
 
-        actions = provision_game_moves(block, ctx=ctx)
+        actions = project_game_moves(block, ctx=ctx)
         labels = [action.label for action in actions]
 
         assert len(labels) == 2

@@ -2,5 +2,9 @@ label: bag_rps_pit
 scripts: script.yaml
 domain_module: bag_rps_pit.domain
 metadata:
+  catalog:
+    category: "Small Pieces"
+    intent: "Bag-RPS: commit a reserve of force and deplete an opponent."
+    highlight: "You want a contest over aggregate resources rather than one symbolic move."
   title: "The Contest Pit"
   description: "Commit a small reserve of force and deplete the pit champion."

@@ -1,5 +1,9 @@
 label: rps_tavern
 scripts: script.yaml
 metadata:
+  catalog:
+    category: "Small Pieces"
+    intent: "A minimal Rock-Paper-Scissors `HasGame` encounter inside an ordinary story shell."
+    highlight: "You want one compact competitive game block."
   title: "Three Hands at the Tavern"
   description: "Challenge the bartender to a compact Rock Paper Scissors encounter."

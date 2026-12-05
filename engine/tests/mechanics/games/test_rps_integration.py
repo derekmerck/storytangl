@@ -6,7 +6,7 @@ from tangl.core import Graph
 from tangl.mechanics.games import GamePhase, GameResult, HasGame
 from tangl.mechanics.games.rps_game import RpsGame, RpsGameHandler, RpsMove
 from tangl.story import Block
-from tangl.mechanics.games.handlers import provision_game_moves
+from tangl.mechanics.games.handlers import project_game_moves
 from tangl.vm import Frame, Ledger, TraversableEdge as ChoiceEdge, get_visit_count
 
 
@@ -75,7 +75,7 @@ def test_complete_rps_game_to_victory():
     while game_block.game.result is GameResult.IN_PROCESS and rounds_played < 5:
         frame = ledger.get_frame()
         ctx = _frame_ctx(frame)
-        actions = provision_game_moves(game_block, ctx=ctx)
+        actions = project_game_moves(game_block, ctx=ctx)
         rock_action = next(
             action for action in actions if action.payload and action.payload.get("move") == RpsMove.ROCK
         )
@@ -135,7 +135,7 @@ def test_rps_game_to_defeat():
 
     frame = ledger.get_frame()
     ctx = _frame_ctx(frame)
-    actions = provision_game_moves(game_block, ctx=ctx)
+    actions = project_game_moves(game_block, ctx=ctx)
     selected_action = next(action for action in actions if action.payload and action.payload.get("move") == RpsMove.ROCK)
 
     _resolve_edge(ledger, selected_action, choice_payload=selected_action.payload)

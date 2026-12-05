@@ -543,3 +543,41 @@ class TestCompileDiagnosticsAggregation:
             "scenes[0].intro.blocks[0].start.settings[0]",
             "templates[0].guide",
         ]
+
+
+def _shadows(script: dict[str, Any]) -> list[tuple[str, str, str]]:
+    bundle = StoryCompiler().compile({"label": "shadow", **script})
+    return sorted(
+        (issue.subject_label, issue.details["name"], issue.details["field"])
+        for issue in bundle.issues
+        if issue.code == "compile:shadowed_symbol"
+    )
+
+
+def test_scene_local_that_reuses_a_global_is_a_shadow() -> None:
+    """#512: redeclaring an outer name is an authoring error."""
+    assert _shadows({
+        "globals": {"x": False},
+        "scenes": {"s": {"locals": {"x": True}, "blocks": {"a": {}}}},
+    }) == [("s", "x", "locals")]
+
+
+def test_bare_and_augmented_assignment_to_outer_names_are_shadows() -> None:
+    assert _shadows({
+        "globals": {"x": False},
+        "scenes": {"s": {"locals": {"y": 1}, "blocks": {"a": {
+            "pre_effects": ["x = True", "y += 1"],
+        }}}},
+    }) == [("s.a", "x", "pre_effects[0]"), ("s.a", "y", "pre_effects[1]")]
+
+
+def test_owner_directed_and_own_local_writes_are_allowed() -> None:
+    assert _shadows({
+        "globals": {"x": False},
+        "scenes": {"s": {"blocks": {"a": {
+            "locals": {"z": 0},
+            "effects": ["graph.locals['x'] = True", "z += 1"],
+            # Edge effects run in the arrival scope and are outside this check.
+            "actions": [{"successor": "a", "effects": ["x = 3"]}],
+        }}}},
+    }) == []

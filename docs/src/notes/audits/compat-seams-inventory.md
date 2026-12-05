@@ -128,8 +128,7 @@ not.
 is the recorded **drift**: game self-loop moves wear `fanout` without touching
 `Resolver.resolve_fanout` (the tag vocabulary lies). Resolving it means an
 intentional, characterized migration that (a) drops `fanout` from
-`_build_game_actions`' tag set and the `_clear_dynamic_game_actions`
-discriminator, and (b) updates the matching `test_projection_characterization.py`
+`project_game_moves`' `_GAME_MOVE_TAGS` (its tag set and retire discriminator), and (b) updates the matching `test_projection_characterization.py`
 and `test_game_handlers.py` assertions and the AFFORDANCE_MODEL.md audit table
 together — never as a drive-by. Until then the `fanout` tag is preserved exactly
 (item D added a `source: "game_self_loop"` *hint* alongside it precisely to avoid

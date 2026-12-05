@@ -111,8 +111,6 @@ writeback.
 Graph-backed holder integration now supports the Grotto custody witness. It is
 not a complete inventory system:
 
-- Detached component construction remains temporary until CarWars #41 removes its
-  dependency on provisional loadouts.
 - Sandbox `SandboxScope.player_assets` remains the ready-at-hand player stand-in.
 - Ambiguous matching and nested-container exposure remain consumer policy rather
   than a universal namespace-flattening rule.

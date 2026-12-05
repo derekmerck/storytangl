@@ -51,7 +51,7 @@ class Game:
             choice = self.choices()[text]
             assert choice.available, text
             self.envelope = self.service.resolve_choice(user_id=self.user, request=DirectEdgeRequest(
-                edge_id=choice.edge_id, payload=choice.activation_payload))
+                edge_id=choice.edge_id, payload=choice.activation_payload, as_of=choice.step))
         return self
 
     def ledger(self):
@@ -59,9 +59,12 @@ class Game:
 
 
 def _bop(ledger: Ledger):
+    """The facade as the cursor reads it: inside a crisis call, about that call's cause."""
     from balance_of_power.domain import Bop
+    from tangl.story import invocation
 
-    return Bop(ledger.graph)
+    call = invocation(ledger.get_frame()._make_ctx())
+    return Bop(ledger.graph, cause=call.args if call is not None else None)
 
 
 def test_standing_firm_wins_and_the_world_moves(tmp_path, monkeypatch):
@@ -72,7 +75,7 @@ def test_standing_firm_wins_and_the_world_moves(tmp_path, monkeypatch):
     """
     def year_ending(*moves: str):
         game = Game(tmp_path / str(len(moves)), monkeypatch).play(
-            *OPEN_CRISIS, *moves, "Return to the briefing", "Return to the Situation Room")
+            *OPEN_CRISIS, *moves, "Return to the Situation Room")
         with game.ledger() as session:
             return _bop(session.ledger)
 
@@ -118,7 +121,7 @@ def test_standing_firm_over_poland_ends_in_war(tmp_path, monkeypatch):
 
 def test_each_challenged_change_is_its_own_incident(tmp_path, monkeypatch):
     game = Game(tmp_path, monkeypatch).play(
-        *PREVAIL, "Return to the briefing", "Return to the Situation Room",
+        *PREVAIL, "Return to the Situation Room",
         *propose("Poland", "Economic aid", "token"), "End the year")
     with game.ledger() as session:
         first, second = _bop(session.ledger).locals["incidents"]
@@ -188,10 +191,15 @@ QUEUE = ["Take the oath of office", *propose("Nicaragua", "Economic aid", "modes
 
 
 def test_a_queued_incident_waits_until_the_entered_one_ends(tmp_path, monkeypatch):
-    game = Game(tmp_path, monkeypatch).play(*QUEUE, "Back down")
-    text = _texts(game)
-    assert "The crisis over Nicaragua" in text and "Poland" not in text
-    game.play("Return to the briefing", "Receive the Soviet ambassador about Poland")
+    """Each objection is its own call; the next is offered once the call before it returns."""
+    game = Game(tmp_path, monkeypatch).play(*QUEUE)
+    assert "Receive the Soviet ambassador about Poland" not in game.choices()
+    game.play("Back down")
+    assert "The crisis over Nicaragua" in _texts(game)
+    with game.ledger() as session:
+        assert session.ledger.cursor.label == "briefing", "deciding the crisis returns the call"
+    assert "Receive the Soviet ambassador about Nicaragua" not in game.choices()
+    game.play("Receive the Soviet ambassador about Poland")
     with game.ledger() as session:
         first, second = _bop(session.ledger).locals["incidents"]
         assert first["status"] == "backed_down" and second["status"] == "open"
@@ -232,7 +240,7 @@ def test_two_incidents_share_one_scene_with_their_own_roles(tmp_path, monkeypatc
     """An objection to the player, then, after a JSON restore, a question by the player."""
     game = Game(tmp_path, monkeypatch).play(
         "Take the oath of office", *propose("Nicaragua", "Economic aid", "modest"), "End the year",
-        "Receive the Soviet ambassador about Nicaragua", "Back down", "Return to the briefing")
+        "Receive the Soviet ambassador about Nicaragua", "Back down")
     with game.ledger() as session:
         restored = Ledger.structure(Json.deserialize(Json.serialize(session.ledger.unstructure())))
     question = next(edge for edge in restored.cursor.edges_out(Selector(has_kind=Action))
@@ -391,7 +399,7 @@ def test_an_accident_can_start_the_war(tmp_path, monkeypatch):
 
 def test_prestige_at_risk_is_what_backing_down_costs(tmp_path, monkeypatch):
     """Near the bounds the preview must clamp as settlement does (Poland leans hard to Moscow)."""
-    year = ["Return to the briefing", "Return to the Situation Room"]
+    year = ["Return to the Situation Room"]
     game = Game(tmp_path, monkeypatch).play(
         "Take the oath of office", *propose("Poland", "Economic aid", "token"), "End the year",
         "Receive the Soviet ambassador about Poland", "Stand firm: escalate to a formal protest",
@@ -539,35 +547,34 @@ def test_one_setting_is_reached_by_place_or_by_policy(tmp_path, monkeypatch, nav
 
 
 
-def test_a_setting_page_refuses_a_choice_sent_for_another_subject(tmp_path, monkeypatch):
-    """A self-loop is not an entry: a payload naming another country is refused, not rebound."""
+def test_a_setting_page_keeps_its_subject_whatever_the_client_sends(tmp_path, monkeypatch):
+    """A self-loop is not an entry: a payload naming another country does not rebind the page."""
     game = Game(tmp_path, monkeypatch).play("Take the oath of office", "Visit Angola",
                                             "Economic aid: Angola")
     choice = game.choices()["Set to modest"]
-    assert choice.activation_payload == {"active_nation": "angola", "active_policy": "economic_aid"}
-    with pytest.raises(ValueError, match="Stale choice"):
-        game.service.resolve_choice(user_id=game.user, request=DirectEdgeRequest(
-            edge_id=choice.edge_id, payload={"active_nation": "poland", "active_policy": "treaty"}))
-    game.play("Set to modest")
+    game.envelope = game.service.resolve_choice(user_id=game.user, request=DirectEdgeRequest(
+        edge_id=choice.edge_id, payload={"active_nation": "poland", "active_policy": "treaty"},
+        as_of=choice.step))
     assert "**Economic aid to Angola.** American: none (changing to modest)." in _texts(game)
     with game.ledger() as session:
         bop = _bop(session.ledger)
         assert bop.policy("usa", "angola", "economic_aid").pending == 2
         assert bop.policy("usa", "poland", "economic_aid").pending is None
+        assert bop.policy("usa", "poland", "treaty").pending is None
         assert not {"active_nation", "active_policy"} & set(session.ledger.cursor.parent.locals), \
             "a page's subject stays on the page, never in the scene"
 
 
 @pytest.mark.parametrize(("navigation", "refusal"), [
-    ("stamped", "does not leave the current cursor"),
+    ("stamped", "Stale choice"),
     ("sponsored", "Stale choice"),
 ])
 def test_an_old_offer_does_not_act_on_the_pages_new_subject(tmp_path, monkeypatch, navigation,
                                                             refusal):
     """The reader saw Angola's offer; replaying it once the page shows Poland is refused.
 
-    Stamped pages refuse it as off-cursor. The sponsored page keeps one id per level on
-    every visit, so cursor alone cannot tell; the subject the offer carried can.
+    The sponsored page keeps one id per level on every visit, so cursor alone cannot
+    tell; the step of the page the reader answered can, in both navigations alike.
     """
     worlds = _copy_world(tmp_path)
     rules = worlds / "balance_of_power" / "content" / "rules.yaml"
@@ -579,7 +586,7 @@ def test_an_old_offer_does_not_act_on_the_pages_new_subject(tmp_path, monkeypatc
               "Economic aid: Poland")
     with pytest.raises(ValueError, match=refusal):
         game.service.resolve_choice(user_id=game.user, request=DirectEdgeRequest(
-            edge_id=angola.edge_id, payload=angola.activation_payload))
+            edge_id=angola.edge_id, payload=angola.activation_payload, as_of=angola.step))
     with game.ledger() as session:
         bop = _bop(session.ledger)
         assert bop.policy("usa", "poland", "economic_aid").pending is None
@@ -617,7 +624,7 @@ FIRM = ["Stand firm: escalate to a formal protest", "Stand firm: escalate to a t
 def test_destabilization_moscow_cannot_stop_ends_in_a_coup(tmp_path, monkeypatch):
     game = Game(tmp_path, monkeypatch).play(
         "Take the oath of office", *propose("Angola", "Destabilization", "riots"), "End the year",
-        "Receive the Soviet ambassador about Angola", *FIRM, "Return to the briefing",
+        "Receive the Soviet ambassador about Angola", *FIRM,
         "Return to the Situation Room")
     assert "Coup d'état in Angola. The new government looks to Washington." in _texts(game)
     with game.ledger() as session:
@@ -640,7 +647,7 @@ def test_pressure_nicaragua_cannot_resist_finlandizes_it(tmp_path, monkeypatch):
         "Take the oath of office", *propose("Nicaragua", "Diplomatic pressure", "a diplomatic offensive"),
         "End the year",
         "Receive the Soviet ambassador about Nicaragua", *FIRM,
-        "Stand firm: escalate to DEFCON 2", "Return to the briefing",
+        "Stand firm: escalate to DEFCON 2",
         "Return to the Situation Room")
     assert "Nicaragua bows to pressure from Washington." in _texts(game)
     with game.ledger() as session:
@@ -960,7 +967,7 @@ def test_an_objection_lapses_when_its_deployment_loses_its_treaty(tmp_path, monk
     with game.ledger() as session:
         statuses = [(i["policy_type"], i["status"]) for i in _bop(session.ledger).locals["incidents"]]
         assert statuses == [("treaty", "open"), ("intervention_government", "open")]
-    game.play("Receive the Soviet ambassador about Poland", "Back down", "Return to the briefing")
+    game.play("Receive the Soviet ambassador about Poland", "Back down")
     assert "Receive the Soviet ambassador about Poland" not in game.choices()
     assert ("Nothing carries Washington's intervention for the government in Poland; "
             "it is held at none.") in _texts(game)

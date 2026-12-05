@@ -232,3 +232,125 @@ def test_json_service_session_restores_history_before_another_selected_move(
             assert isinstance(
                 restored_host.game_handler.get_move_accepts(restored, selector), QuantityAccepts,
             )
+
+
+# ── #741 game-move retention: construction identity and Service lifecycle ──
+
+from tangl.core import Graph  # noqa: E402
+from tangl.mechanics.games.handlers import project_game_moves  # noqa: E402
+from tangl.vm.runtime.frame import PhaseCtx  # noqa: E402
+
+
+def _handler_classes():
+    from tangl.mechanics.games import (
+        bag_rps_game, blackjack_game, corridor_game, credentials_game, incremental_game,
+        kim_game, nim_game, rps_game, siege_rps_game, track_game, trivial_game,
+    )
+    return [
+        rps_game.RpsGameHandler, rps_game.RpslsGameHandler, bag_rps_game.BagRpsGameHandler,
+        siege_rps_game.SiegeRpsGameHandler, blackjack_game.BlackjackGameHandler,
+        nim_game.NimGameHandler, kim_game.KimGameHandler, track_game.TrackGameHandler,
+        corridor_game.CorridorGameHandler, corridor_game.TwentyTwoGameHandler,
+        incremental_game.IncrementalGameHandler, trivial_game.TrivialGameHandler,
+        credentials_game.CredentialsGameHandler,
+    ]
+
+
+@pytest.mark.parametrize("handler_class", _handler_classes(), ids=lambda h: h.__name__)
+def test_move_offer_ids_are_distinct_and_survive_json_restore(handler_class) -> None:
+    """A move's construction id is a function of host and move schema value:
+    distinct moves never collide, and a constructor-form restore re-derives the
+    same ids from the restored game."""
+    block_class = type(f"{handler_class.__name__}Block", (HasGame, Block), {
+        "__module__": __name__,
+        "_game_class": handler_class.game_cls, "_game_handler_class": handler_class,
+    })
+    graph = Graph(label="move_identity")
+    host = graph.add_node(kind=block_class, label="host")
+    host.game_handler.setup(host.game)
+    offered = project_game_moves(host, ctx=PhaseCtx(graph=graph, cursor_id=host.uid))
+    assert offered
+    assert len({action.uid for action in offered}) == len(offered)
+
+    restored = Graph.structure(Json.deserialize(Json.serialize(graph.unstructure())))
+    restored_host = restored.get(host.uid)
+    again = project_game_moves(restored_host, ctx=PhaseCtx(graph=restored, cursor_id=host.uid))
+    assert [action.uid for action in again] == [action.uid for action in offered]
+    assert all(restored.get(action.uid) is action for action in again)
+
+
+class SpentHeapNim(NimGame):
+    opening_heaps: dict[str, int] = {"red": 5, "blue": 1}
+    opponent_strategy: str = "nim_greedy"
+
+
+class SpentHeapNimBlock(NimStateWitnessBlock):
+    _game_class = SpentHeapNim
+
+
+def _offers(session) -> dict[str, Action]:
+    return {
+        edge.label: edge for edge in session.ledger.cursor.edges_out()
+        if isinstance(edge, Action) and "game" in edge.tags
+    }
+
+
+def test_service_retained_moves_survive_reopen_continue_and_rollback() -> None:
+    """Through Service and JSON storage: a spent heap's offer retires and is
+    refused, the continuing offer keeps its id across reopen, and rollback
+    restores the earlier frontier under its original ids."""
+    persistence, manager, user = _json_match(SpentHeapNimBlock)
+    with ServiceManager(persistence).open_session(user_id=user.uid) as session:
+        opening = {label: edge.uid for label, edge in _offers(session).items()}
+        opening_step = session.ledger.cursor_steps
+    assert set(opening) == {"Take tokens from red", "Take tokens from blue"}
+    blue, red = opening["Take tokens from blue"], opening["Take tokens from red"]
+
+    manager.resolve_choice(user_id=user.uid, request=DirectEdgeRequest(
+        edge_id=blue, payload=Json.deserialize(Json.serialize({"quantity": 1}))))
+
+    with ServiceManager(persistence).open_session(user_id=user.uid) as session:
+        (only,) = _offers(session).values()
+        assert only.uid == red and only.label == "Take tokens"
+        assert only.accepts.max == min(session.ledger.cursor.game.heaps["red"], 3)
+        ledger_id = session.ledger.uid
+    stored = persistence.storage[ledger_id]
+    with pytest.raises(ValueError, match="Choice edge not found"):
+        ServiceManager(persistence).resolve_choice(user_id=user.uid, request=DirectEdgeRequest(
+            edge_id=blue, payload={"quantity": 1}))
+    assert persistence.storage[ledger_id] == stored
+
+    # Continue on the retained offer after a fresh reopen.
+    ServiceManager(persistence).resolve_choice(user_id=user.uid, request=DirectEdgeRequest(
+        edge_id=red, payload={"quantity": 1}))
+    with ServiceManager(persistence).open_session(user_id=user.uid, write_back=True) as session:
+        game = session.ledger.cursor.game
+        assert len(game.history) == 2
+        if not game.result.is_terminal:
+            assert {edge.uid for edge in _offers(session).values()} == {red}
+        session.ledger.rollback_to_step(opening_step)
+
+    with ServiceManager(persistence).open_session(user_id=user.uid) as session:
+        assert session.ledger.cursor.game.history == []
+        assert {label: edge.uid for label, edge in _offers(session).items()} == opening
+
+
+def test_frozen_story_refuses_an_expanding_move_frontier() -> None:
+    """A frozen story promises no new Actions after setup; a dynamic game's
+    first projection is refused explicitly rather than growing the shape."""
+    persistence = PersistenceManagerFactory.create_persistence_manager(
+        manager_name="json_sqlite_in_mem",
+    )
+    manager = ServiceManager(persistence)
+    user = User(label="frozen_moves")
+    persistence.save(user)
+    world = World.from_script_data(script_data={
+        "label": "frozen_moves",
+        "metadata": {"title": "Frozen", "author": "Tests", "start_at": "table.game"},
+        "scenes": {"table": {"blocks": {"game": {"kind": SpentHeapNimBlock}}}},
+    })
+    with pytest.raises(ValueError, match="Frozen story cannot add or retire game move Actions"):
+        manager.create_story(
+            user_id=user.uid, world_id=world.label, world=world,
+            init_mode=InitMode.EAGER, freeze_shape=True,
+        )

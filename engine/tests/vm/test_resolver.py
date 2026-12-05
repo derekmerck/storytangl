@@ -333,9 +333,9 @@ class TestResolverOfferGathering:
         template = EntityTemplate(payload={"kind": Entity, "label": "crafted"})
         hook_calls: list[str] = []
 
-        def hook(templ: EntityTemplate, _ctx=None):
+        def hook(templ: EntityTemplate, _ctx, uid):
             hook_calls.append(templ.get_label())
-            return templ.materialize()
+            return templ.materialize(uid=uid)
 
         leaf = Resolver._materialize_node(
             template,
@@ -1354,6 +1354,7 @@ class TestResolverDependencyResolution:
                 *,
                 allow_stubs=False,
                 preferred_offers=(),
+                defer_site_creation=False,
                 _ctx=None,
             ):
                 requirement.selected_offer_policy = ProvisionPolicy.STUB

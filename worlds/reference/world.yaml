@@ -1,6 +1,9 @@
 label: reference
 
 metadata:
+  catalog:
+    category: "Start Here"
+    highlight: "The author-facing tutorial for an ordinary near-native world."
   title: "The Crossroads Inn"
   author: "StoryTangl Team"
   version: "1.0.0"

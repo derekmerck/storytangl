@@ -2,5 +2,9 @@ label: blackjack_parlour
 scripts: script.yaml
 domain_module: blackjack_parlour.domain
 metadata:
+  catalog:
+    category: "Small Pieces"
+    intent: "One narratively loaded hand of blackjack."
+    highlight: "You want a card-game kernel embedded in traversal."
   title: "The Back-Room Table"
   description: "Take one narratively loaded hand of blackjack."

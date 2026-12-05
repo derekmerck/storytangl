@@ -5,10 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from tangl.core import Selector, Token
-from tangl.journal.fragments import ContentFragment
+from tangl.journal.fragments import ChoiceFragment, ContentFragment
 from tangl.loaders import WorldBundle
 from tangl.loaders.compiler import WorldCompiler
-from tangl.mechanics.sandbox import SandboxCompiledAssetType, SandboxLocation
+from tangl.mechanics.sandbox import SandboxCompiledAssetType, SandboxLocation, current_world_time
+from tangl.persistence.serializers import JsonSerializationHandler as Json
+from tangl.story.system_handlers import assess_choice
 from tangl.presentation.projection import KvListValue, ProjectionRequest
 from tangl.service.dispatch import do_get_story_info
 from tangl.service.world_registry import WorldRegistry
@@ -46,6 +48,47 @@ def _choose(ledger: Ledger, **hints: str) -> Action:
             ledger.resolve_choice(action.uid, choice_payload=action.payload)
             return action
     raise AssertionError(f"No sandbox action at {ledger.cursor.label!r} matched {hints!r}")
+
+
+def _up_choice(ledger: Ledger) -> ChoiceFragment:
+    return next(
+        fragment
+        for fragment in reversed(list(ledger.get_journal()))
+        if isinstance(fragment, ChoiceFragment)
+        and fragment.ui_hints is not None
+        and fragment.ui_hints.model_dump().get("direction") == "up"
+    )
+
+
+def _walk_to_hall_of_mists_with_nugget() -> Ledger:
+    world = WorldCompiler().compile(WorldBundle.load(_adventure_root()))
+    result = world.create_story("adventure_sandbox_slice", init_mode=InitMode.EAGER)
+    ledger = Ledger.from_graph(result.graph, entry_id=result.graph.initial_cursor_id)
+    enter = next(
+        edge
+        for edge in ledger.cursor.edges_out()
+        if isinstance(edge, Action) and edge.text == "Stand at the end of the road"
+    )
+    ledger.resolve_choice(enter.uid)
+    for hints in (
+        {"contribution": "movement", "direction": "east"},
+        {"contribution": "take", "asset": "keys"},
+        {"contribution": "take", "asset": "brass_lamp"},
+        {"contribution": "light", "asset": "brass_lamp", "verb": "turn_on"},
+        {"contribution": "movement", "direction": "west"},
+        {"contribution": "movement", "direction": "south"},
+        {"contribution": "movement", "direction": "south"},
+        {"contribution": "movement", "direction": "south"},
+        {"contribution": "unlock", "target": "grate"},
+        {"contribution": "open", "target": "grate"},
+        {"contribution": "movement", "direction": "down"},
+        {"contribution": "movement", "direction": "west"},
+        {"contribution": "take", "asset": "gold_nugget"},
+        {"contribution": "movement", "direction": "west"},
+    ):
+        _choose(ledger, **hints)
+    assert ledger.cursor.label == "hall_of_mists"
+    return ledger
 
 
 class TestAdventureSandboxWorld:
@@ -188,51 +231,61 @@ class TestAdventureSandboxWorld:
         ) in content
 
     def test_adventure_movement_hazard_blocks_heavy_nugget_climb(self) -> None:
-        bundle = WorldBundle.load(_adventure_root())
-        world = WorldCompiler().compile(bundle)
-        result = world.create_story("adventure_sandbox_slice", init_mode=InitMode.EAGER)
-        ledger = Ledger.from_graph(result.graph, entry_id=result.graph.initial_cursor_id)
+        ledger = _walk_to_hall_of_mists_with_nugget()
 
-        enter = next(
-            edge
-            for edge in ledger.cursor.edges_out()
-            if isinstance(edge, Action)
-            and edge.text == "Stand at the end of the road"
-        )
-        ledger.resolve_choice(enter.uid)
-
-        _choose(ledger, contribution="movement", direction="east")
-        _choose(ledger, contribution="take", asset="keys")
-        _choose(ledger, contribution="take", asset="brass_lamp")
-        _choose(ledger, contribution="light", asset="brass_lamp", verb="turn_on")
-        _choose(ledger, contribution="movement", direction="west")
-        _choose(ledger, contribution="movement", direction="south")
-        _choose(ledger, contribution="movement", direction="south")
-        _choose(ledger, contribution="movement", direction="south")
-        _choose(ledger, contribution="unlock", target="grate")
-        _choose(ledger, contribution="open", target="grate")
-        _choose(ledger, contribution="movement", direction="down")
-        _choose(ledger, contribution="movement", direction="west")
-        _choose(ledger, contribution="take", asset="gold_nugget")
-        _choose(ledger, contribution="movement", direction="west")
-
-        assert ledger.cursor.label == "hall_of_mists"
-
-        _choose(ledger, contribution="movement_hazard", direction="up")
-
-        assert ledger.cursor.label == "hall_of_mists"
+        climb = _up_choice(ledger)
+        assert climb.available is False
+        assert [blocker.message for blocker in climb.blockers] == [
+            "I'm not sure you'll be able to get up it with what you're carrying."
+        ]
 
         _choose(ledger, contribution="drop", asset="gold_nugget")
-        _choose(ledger, contribution="movement", direction="up")
+        up = _choose(ledger, contribution="movement", direction="up")
 
+        assert up.uid == climb.edge_id
         assert ledger.cursor.label == "top_of_small_pit"
 
-        content = [
-            fragment.content
-            for fragment in ledger.get_journal()
-            if isinstance(fragment, ContentFragment)
+    def test_blocked_exit_survives_json_restore_then_opens_climbs_and_rolls_back(self) -> None:
+        """The retained exit's own persistence witness (PR 789 review).
+
+        Blocked exit -> constructor-form JSON restore -> drop the nugget -> the
+        same Action opens -> climb (time charged) -> rollback to before the climb.
+        """
+        ledger = _walk_to_hall_of_mists_with_nugget()
+        blocked = _up_choice(ledger)
+        assert blocked.available is False
+
+        ledger = Ledger.structure(Json.deserialize(Json.serialize(ledger.unstructure())))
+        hall = ledger.cursor
+        assert hall.label == "hall_of_mists"
+        (exit_action,) = [
+            edge for edge in _provision_sandbox_actions(ledger)
+            if edge.ui_hints.model_dump().get("direction") == "up"
         ]
-        assert (
-            "I'm not sure you'll be able to get up it with what you're carrying."
-            in content
+        assert exit_action.uid == blocked.edge_id
+        assessment = assess_choice(
+            edge=exit_action, ctx=PhaseCtx(graph=ledger.graph, cursor_id=hall.uid),
         )
+        assert [blocker.code for blocker in assessment.blockers] == ["too_heavy"]
+
+        _choose(ledger, contribution="drop", asset="gold_nugget")
+        opened = _up_choice(ledger)
+        assert (opened.edge_id, opened.available) == (blocked.edge_id, True)
+
+        before_step = ledger.cursor_steps
+        before_hash = ledger.graph.value_hash()
+        before_turn = current_world_time(hall).turn
+        ledger.resolve_choice(opened.edge_id)
+        assert ledger.cursor.label == "top_of_small_pit"
+        assert current_world_time(ledger.cursor).turn == before_turn + 1
+
+        ledger.rollback_to_step(before_step)
+        assert ledger.cursor_id == hall.uid
+        assert ledger.graph.value_hash() == before_hash
+        assert current_world_time(ledger.cursor).turn == before_turn
+        assert "gold_nugget" not in {
+            edge.ui_hints.model_dump().get("asset")
+            for edge in _provision_sandbox_actions(ledger)
+            if "drop" in edge.tags
+        }
+        assert _choose(ledger, contribution="movement", direction="up").uid == blocked.edge_id

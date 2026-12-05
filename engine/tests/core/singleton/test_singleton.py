@@ -126,3 +126,14 @@ class TestInstanceInheritance:
         child.items.append(3)
         assert parent.items == [1, 2]
         assert child.items == [1, 2, 3]
+
+
+@pytest.mark.parametrize("kind", ["no.such.Kind", ValueSingleton, ValueSingleton.__fqn__()])
+def test_structure_refuses_unknown_or_out_of_tree_kind(kind) -> None:
+    with pytest.raises(TypeError):
+        SimpleSingleton.structure({"kind": kind, "label": "x"})
+
+
+def test_structure_resolves_string_kind_within_tree() -> None:
+    child = ChildSingleton(label="resolved")
+    assert SimpleSingleton.structure({"kind": ChildSingleton.__fqn__(), "label": "resolved"}) is child

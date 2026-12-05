@@ -9,12 +9,14 @@ from uuid import UUID
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from tangl.core import Node, Token, contribute_ns
+from tangl.core.runtime_op import Predicate
+from tangl.presentation.intent import Blocker
 from tangl.presentation.geometry import NormalizedRect
 from tangl.story import MenuBlock
 from tangl.story.concepts.asset import HasAssets
 
 from .facets import ContainerFacet, LockableFacet, OpenableFacet
-from .interaction import SandboxInteraction
+from .interaction import SandboxInteraction, normalize_runtime_ops
 from .schedule import ScheduledEvent
 from .visibility import SandboxVisibilityRule
 
@@ -51,6 +53,15 @@ class SandboxExit(BaseModel):
     kind: str | None = None
     journal_text: str | None = None
     through: str | None = None
+    availability: list[Predicate] = Field(default_factory=list)
+    """Live route guards, read at the source like any Action's availability."""
+    blockers: list[Blocker] = Field(default_factory=list)
+    """What the reader is told when a guard refuses the route."""
+
+    @field_validator("availability", mode="before")
+    @classmethod
+    def _normalize_availability(cls, value: Any) -> list[Predicate]:
+        return normalize_runtime_ops(value, Predicate)
 
 
 class SandboxMapRegion(NormalizedRect):

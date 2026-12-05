@@ -156,11 +156,6 @@ class TestGraphFactoryMaterialize:
         assert list(root_group.members()) == [start_node]
         assert start_node.has_path("root.start")
 
-    @pytest.mark.xfail(strict=True, raises=ValueError, reason=(
-        "Assumption 3, one runtime node per template: _TemplateIndex.parent_graph_item "
-        "expects exactly one node made from the parent template, so two lairs are "
-        "'ambiguous' instead of each getting its own den."
-    ))
     def test_child_declaration_is_applied_in_each_parent_instance(self) -> None:
         """One lair template, a lair near each town; each lair gets its own den.
 
@@ -212,6 +207,26 @@ class TestGraphFactoryMaterialize:
         assert wired_edge.predecessor is start_node
         assert wired_edge.successor is finish_node
         assert wired_edge.predecessor.templ_hash == start.content_hash()
+
+    def test_rematerializing_reuses_and_wires_nodes_already_at_their_address(self) -> None:
+        template_registry = TemplateRegistry(label="extended_templates")
+        root = _template_group(registry=template_registry, label="root")
+        start = _node_template(registry=template_registry, label="root.start")
+        root.add_child(start)
+        factory = GraphFactoryTestDouble(label="extended_factory", templates=template_registry)
+        graph = factory.materialize_graph()
+        start_node = graph.find_node(Selector(label="start"))
+
+        finish = _node_template(registry=template_registry, label="root.finish")
+        edge = _edge_template(
+            registry=template_registry, label="root.go", predecessor_templ=start, successor_ref="finish",
+        )
+        root.add_child(finish)
+        root.add_child(edge)
+        factory.materialize_graph(graph=graph)
+
+        assert list(graph.find_nodes(Selector(label="start"))) == [start_node]
+        assert graph.find_edge(Selector(label="go")).predecessor is start_node
 
     def test_successor_resolution_prefers_nearest_connected_candidate(self) -> None:
         template_registry = TemplateRegistry(label="nearest_templates")

@@ -2,5 +2,9 @@ label: ed_queue_demo
 scripts: script.yaml
 domain_module: ed_queue_demo.domain
 metadata:
+  catalog:
+    category: "Small Pieces"
+    intent: "A deterministic discrete-event queue simulation that reports through normal journal fragments."
+    highlight: "You want simulation state to participate in a story without a second runtime."
   title: "Night Shift"
   description: "A deterministic queueing simulation rendered through ordinary StoryTangl journal fragments."

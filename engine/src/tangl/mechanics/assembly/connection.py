@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from pydantic import Field
+from collections.abc import Iterator
+
+from pydantic import Field, PrivateAttr
 
 from tangl.type_hints import UnstructuredData
 
@@ -11,10 +13,26 @@ from .component import Connector
 
 
 class ConnectionGroupManager(ComponentManager[Connector]):
-    """Owner-bound manager for connector endpoints and their pairwise associations."""
+    """Owner-bound manager for connector endpoints and their pairwise associations.
+
+    Pairings are UUID relationships. Under a graph owner, peers resolve through
+    the shared graph. Without one, each manager holds its peers directly, as it
+    holds its assigned components.
+    """
 
     connection_ids: dict[UUID, UUID] = Field(default_factory=dict)
     required_connection_slots: set[str] = Field(default_factory=set)
+    _peers: dict[UUID, Connector] = PrivateAttr(default_factory=dict)
+
+    def _holds_unbound_values(self) -> bool:
+        return super()._holds_unbound_values() or bool(self._peers)
+
+    def _holds_graph_state(self) -> bool:
+        return super()._holds_graph_state() or bool(self.connection_ids)
+
+    def _held_components(self) -> Iterator[Connector]:
+        yield from super()._held_components()
+        yield from self._peers.values()
 
     def _connectors_in_order(self) -> list[Connector]:
         connectors: list[Connector] = []
@@ -44,10 +62,6 @@ class ConnectionGroupManager(ComponentManager[Connector]):
             self._has_slot_components(slot_name)
             for slot_name in self._required_slot_names()
         )
-
-    def _drop_unassigned_cache(self, connector_id: UUID) -> None:
-        if not any(connector.uid == connector_id for connector in self.all_components()):
-            self._component_cache.pop(connector_id, None)
 
     def is_connected(self, connector: Connector) -> bool:
         return connector.uid in self.connection_ids
@@ -79,6 +93,7 @@ class ConnectionGroupManager(ComponentManager[Connector]):
         other_manager: "ConnectionGroupManager | None" = None,
     ) -> bool:
         second_manager = other_manager or self
+        # Both ends resolve the same way: one shared graph, or both held directly.
         return (
             self._owner_registry() is second_manager._owner_registry()
             and self._compatible(first, second)
@@ -100,10 +115,8 @@ class ConnectionGroupManager(ComponentManager[Connector]):
         self._validate_component_registry(first)
         second_manager._validate_component_registry(second)
         if self._owner_registry() is None:
-            self._component_cache[first.uid] = first
-            self._component_cache[second.uid] = second
-            second_manager._component_cache[second.uid] = second
-            second_manager._component_cache[first.uid] = first
+            self._peers[second.uid] = second
+            second_manager._peers[first.uid] = first
 
         self.connection_ids[first.uid] = second.uid
         second_manager.connection_ids[second.uid] = first.uid
@@ -133,8 +146,8 @@ class ConnectionGroupManager(ComponentManager[Connector]):
             raise ValueError(f"Cannot disconnect {first.label!r} from {second.label!r}")
         self.connection_ids.pop(first.uid, None)
         second_manager.connection_ids.pop(second.uid, None)
-        self._drop_unassigned_cache(second.uid)
-        second_manager._drop_unassigned_cache(first.uid)
+        self._peers.pop(second.uid, None)
+        second_manager._peers.pop(first.uid, None)
 
     def _find_group_pairings(
         self,

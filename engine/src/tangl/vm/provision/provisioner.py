@@ -218,7 +218,9 @@ class TemplateProvisioner:
             return False
         return candidate.has_identifier(leaf)
 
-    def _materialize_template(self, template: EntityTemplate, *, _ctx: Any = None) -> Entity:
+    def _materialize_template(
+        self, template: EntityTemplate, *, _ctx: Any = None, uid: UUID | None = None,
+    ) -> Entity:
         if not callable(self.materialize_node):
             raise RuntimeError(
                 "TemplateProvisioner requires materialize_node for consistent "
@@ -230,6 +232,7 @@ class TemplateProvisioner:
             _ctx=_ctx,
             role="provision_leaf",
             story_materialize=self.story_materialize,
+            uid=uid,
         )
 
     def get_dependency_offers(self, requirement: Requirement) -> Iterator[ProvisionOffer]:
@@ -289,6 +292,7 @@ class TemplateProvisioner:
                     callback=lambda *_, _c=candidate, **kwargs: self._materialize_template(
                         _c,
                         _ctx=kwargs.get("_ctx"),
+                        uid=kwargs.get("uid"),
                     ),
                 )
 

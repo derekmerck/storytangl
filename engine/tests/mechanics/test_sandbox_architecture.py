@@ -368,11 +368,9 @@ def test_compact_returning_location_interaction_charges_only_once() -> None:
 # another family's actions. Until now this held by convention only. See
 # AFFORDANCE_MODEL.md, "The audit table (filled)".
 #
-# Engine-owned families only, deliberately: the adventure world's
-# {dynamic, sandbox, adventure} discriminator is excluded because its hazard
-# actions also wear "movement" and legitimately match two families today
-# (see the hazard row of the audit table). Adding it here would fail the
-# exactly-one-family test until that overlap is resolved by contract.
+# Engine-owned families only. The adventure world's {dynamic, sandbox,
+# adventure} family no longer overlaps movement: its hazard is now an exit
+# guard on the retained movement Action rather than a rewritten copy.
 FAMILY_DISCRIMINATORS: dict[str, frozenset[str]] = {
     "menu": frozenset({"dynamic", "fanout", "menu"}),
     "game": frozenset({"dynamic", "fanout", "game"}),
@@ -482,7 +480,7 @@ def test_generated_actions_match_exactly_one_family_discriminator() -> None:
 
     # Game family: provision self-loop moves for a minimal hosted game.
     from tangl.mechanics.games import HasGame
-    from tangl.mechanics.games.handlers import provision_game_moves
+    from tangl.mechanics.games.handlers import project_game_moves
     from tangl.mechanics.games.rps_game import RpsGame, RpsGameHandler
 
     class _GameBlock(HasGame, Block):
@@ -491,7 +489,7 @@ def test_generated_actions_match_exactly_one_family_discriminator() -> None:
 
     game_block = compiled.graph.add_node(kind=_GameBlock, label="family_game")
     game_block.game_handler.setup(game_block.game)
-    provision_game_moves(game_block, ctx=PhaseCtx(graph=compiled.graph, cursor_id=game_block.uid))
+    project_game_moves(game_block, ctx=PhaseCtx(graph=compiled.graph, cursor_id=game_block.uid))
 
     for node in (menu, game_block):
         for action in node.edges_out(Selector(has_kind=Action)):

@@ -4,7 +4,7 @@ from typing import ClassVar
 
 from pydantic import Field, model_validator
 
-from tangl.core import Node, Registry
+from tangl.core import Graph, Node, Registry
 from tangl.mechanics.assembly import ConnectionGroupManager, Connector, ConnectorPolarity, Slot
 
 
@@ -53,10 +53,20 @@ def connector(label: str, shape: str, polarity: ConnectorPolarity) -> Connector:
     )
 
 
-def build_pc() -> ConnectedDevice:
-    """Return a PC-like device that requires power, video, and USB connections."""
+def _device(graph: Graph | None, **fields) -> ConnectedDevice:
+    if graph is None:
+        return ConnectedDevice(**fields)
+    return graph.add_node(kind=ConnectedDevice, **fields)
 
-    device = ConnectedDevice(
+
+def build_pc(graph: Graph | None = None) -> ConnectedDevice:
+    """Build a PC-like device that requires power, video, and USB connections.
+
+    Built on ``graph`` when given, otherwise as a standalone value.
+    """
+
+    device = _device(
+        graph,
         label="pc",
         connections=DeviceConnectionGroup(
             required_connection_slots={"power", "video", "usb"},
@@ -68,10 +78,10 @@ def build_pc() -> ConnectedDevice:
     return device
 
 
-def build_pc_cable_bundle() -> ConnectedDevice:
-    """Return a cable bundle with plugs matching the PC example."""
+def build_pc_cable_bundle(graph: Graph | None = None) -> ConnectedDevice:
+    """Build a cable bundle with plugs matching the PC example, on ``graph`` if given."""
 
-    device = ConnectedDevice(label="pc-cable-bundle")
+    device = _device(graph, label="pc-cable-bundle")
     device.add_connector("power", connector("cable-power-plug", "power", "plug"))
     device.add_connector("video", connector("cable-video-plug", "video", "plug"))
     device.add_connector("usb", connector("cable-usb-plug", "usb", "plug"))
