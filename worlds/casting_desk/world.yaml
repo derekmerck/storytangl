@@ -2,6 +2,10 @@ label: casting_desk
 scripts: script.yaml
 domain_module: casting_desk.domain
 metadata:
+  catalog:
+    category: "Small Pieces"
+    intent: "Three fixed applicants completed once through explicit UPDATE, including shared-bank human origins and a compound sprite name, from world-authored banks with no national pack."
+    highlight: "You want authored partial names/facts, repeatable generation, inspection and JSON restore using the same actor-owned name."
   title: Casting Desk
   author: StoryTangl
   description: Complete three applicants once, then inspect the same committed individuals.

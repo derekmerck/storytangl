@@ -2,6 +2,10 @@ label: concept_naming_demo
 scripts: script.yaml
 domain_module: concept_naming_demo.domain
 metadata:
+  description: "Explicit actor/place naming and narrator-local introductions, with linked speaker and choice labels."
+  catalog:
+    category: "Small Pieces"
+    highlight: "You want anonymous-before/known-after prose without world-specific knowledge checks."
   title: Meeting Rin
   author: StoryTangl
   start_at: meeting.start

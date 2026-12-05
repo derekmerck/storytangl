@@ -5,6 +5,10 @@ codec: bop
 scripts: content
 domain_module: balance_of_power.domain
 metadata:
+  catalog:
+    category: "Game Recipes"
+    intent: "Superpower brinkmanship in the tradition of Crawford's *Balance of Power*: set aid policy, survive the Soviet challenge on a nine-rung ladder, and watch the world drift in response."
+    highlight: "Most of the game is data (nations, policies, rungs, headlines, tunables) lowered by a small world codec; a pure rules module and a thin facade supply the rest."
   title: "Balance of Power"
   description: "A Crawford-inspired superpower crisis game: set policy, survive the challenge, watch the world move."
   start_at: world.intro

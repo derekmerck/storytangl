@@ -1,6 +1,9 @@
 label: crossroads_receiver
 scripts: script.yaml
 metadata:
+  catalog:
+    category: "Start Here"
+    highlight: "Compare explicit calls with the sponsor-first edition through Service, JSON and CLI witnesses."
   title: "Crossroads Inn: Receiver First"
   description: "A shared conversation linked explicitly from receiving places."
   start_at: inn.hearth

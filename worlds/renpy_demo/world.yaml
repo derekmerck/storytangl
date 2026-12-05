@@ -2,6 +2,10 @@ label: renpy_demo
 scripts: script.yaml
 domain_module: renpy_demo.domain
 metadata:
+  catalog:
+    category: "Advanced"
+    intent: "Can Ren'Py act as a foreign presentation host while StoryTangl remains the narrative backend? The current world is intentionally still a compact adapter proof and is due for a more coherent vignette/art pass."
+    highlight: "Ren’Py hosts presentation while StoryTangl runs the story."
   title: "Ren'Py Demo"
   description: "A tiny VN-shaped StoryTangl world for the Ren'Py adapter demo."
   proof_class: adapter

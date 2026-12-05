@@ -6,6 +6,10 @@ assets:
     catalog: school
     source: credential_types.yaml
 metadata:
+  catalog:
+    category: "Game Recipes"
+    intent: "The same credentials evaluator under school vocabulary, with a recurring bearer and delayed world-authored consequence."
+    highlight: "Shows that the mechanic is semantic rather than checkpoint-specific: the same packet/disposition lifecycle projects into a very different fiction."
   title: "Hall Monitor"
   stage_extent: {width: 320, height: 200}
   description: "Inspect student passes and decide who may proceed through the halls."

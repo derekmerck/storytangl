@@ -2,5 +2,10 @@ label: tanglbit_music_probe
 scripts: script.yaml
 domain_module: tanglbit_probe_domain
 metadata:
+  description: "Choice and prose with a projected knowledge readout."
+  catalog:
+    category: "Start Here"
+    title: "Crossroads Inn: Media Demo"
+    highlight: "TanglBit downloads a one-bit illustration, Aria’s portrait and a MIDI score."
   title: The Crossroads Inn
   start_at: inn.hearth

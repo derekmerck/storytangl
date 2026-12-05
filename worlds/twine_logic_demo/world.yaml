@@ -1,5 +1,10 @@
 label: twine_logic_demo
 codec: twee3_1_0
 metadata:
+  description: "A secondary parity fixture for the same codec path. It is useful for authoring-format parity, but is not the recommended first Twine example."
+  catalog:
+    category: "Advanced"
+    title: "Twine Logic Demo"
+    highlight: "Exercises authoring-format parity on the same codec path."
   author: "StoryTangl Team"
 scripts: story.twee

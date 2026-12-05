@@ -1,6 +1,9 @@
 label: crossroads_sponsor
 scripts: script.yaml
 metadata:
+  catalog:
+    category: "Start Here"
+    highlight: "Offer the same conversation from its scoped owner and compare the authoring edits."
   title: "Crossroads Inn: Sponsor First"
   description: "A shared conversation offered by its scoped owner."
   start_at: inn.hearth

@@ -42,6 +42,8 @@ jobs:
       - name: Cutover import audit (post-swap)
         run: |
           python scripts/audit_cutover_edges.py --mode post-swap --enforce --json-out tmp/cutover_audit_ci.json
+      - name: Check world catalog
+        run: poetry run python scripts/world_catalog.py --check
       - name: Run tests
         env:
           PYTHONPATH: "engine/src:apps/cli/src:apps/rest/src"
