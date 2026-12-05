@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import wave
 from contextlib import nullcontext
 from copy import deepcopy
 from pathlib import Path
@@ -14,6 +15,45 @@ from tangl.config import settings
 
 WITNESSED_WORLDS = ("reference", "concept_naming_demo", "repartee_loop")
 """The worlds the browser witnesses play; each is copied from the checkout."""
+
+
+def write_music_probe(world: Path) -> None:
+    """Give Chromium actual decodable audio independent of Git LFS."""
+    media = world / "media"
+    media.mkdir(parents=True)
+    for name, cycle in (("opening", 20), ("closing", 32)):
+        with wave.open(str(media / f"{name}.wav"), "wb") as audio:
+            audio.setparams((1, 1, 8000, 0, "NONE", "not compressed"))
+            audio.writeframes(bytes([112] * cycle + [144] * cycle) * (24000 // cycle))
+    (world / "world.yaml").write_text(
+        "label: browser_music_probe\nmetadata:\n  title: Browser Music Probe\n"
+    )
+    (world / "script.yaml").write_text("""\
+label: browser_music_probe
+scenes:
+  inn:
+    blocks:
+      start:
+        content: The music starts here.
+        media:
+          - name: opening.wav
+            media_type: AUDIO
+            media_role: music
+            staging_hints: {media_timing: loop}
+        actions:
+          - {text: Keep listening, successor: next}
+      next:
+        content: The same tune continues.
+        actions:
+          - {text: Change the tune, successor: end}
+      end:
+        content: A new tune begins.
+        media:
+          - name: closing.wav
+            media_type: AUDIO
+            media_role: music
+            staging_hints: {media_timing: loop}
+""")
 
 
 if __name__ == "__main__":
@@ -29,6 +69,7 @@ if __name__ == "__main__":
         if args.root is None:
             for world in WITNESSED_WORLDS:
                 copytree(repo / "worlds" / world, root / "worlds" / world)
+            write_music_probe(root / "worlds" / "browser_music_probe")
         settings.set("service.paths.worlds", [root / "worlds"])
         settings.set("service.paths.client_dist", repo / "apps/web/dist")
         for key in ("user_data", "story_media", "cache_data"):
