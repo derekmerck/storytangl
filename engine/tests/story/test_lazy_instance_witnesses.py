@@ -393,14 +393,42 @@ def test_a_received_template_asked_for_from_inside_its_instance_is_that_instance
     assert Resolver.from_ctx(ctx).resolve_requirement(requirement, _ctx=ctx) is lair
 
 
+def _south_with_no_lair_yet() -> tuple[World, Ledger, Block]:
+    """South, in a world where no town offers the lair, so nothing has made one."""
+    script = copy.deepcopy(LAIR_WORLD)
+    script["label"] = "no_lair_sought"
+    for town in script["scenes"]["towns"]["blocks"].values():
+        town["actions"] = town["actions"][:1]
+    world = World.from_script_data(script_data=script)
+    graph = world.create_story("no_lair_sought", init_mode=InitMode.LAZY).graph
+    ledger = Ledger.from_graph(graph, entry_id=graph.initial_cursor_id)
+    ledger.resolve_choice(next(iter(ledger.cursor.edges_out(Selector(has_kind=Action)))).uid)
+    assert not list(graph.find_all(Selector(templ_id=world.find_template("lair").uid)))
+    return world, ledger, ledger.cursor
+
+
 def test_resolving_a_received_template_without_a_dependency_still_addresses_it() -> None:
-    walk = _Walk()
-    walk.choose("Walk south")
-    south = walk.cursor
+    world, ledger, south = _south_with_no_lair_yet()
+    lair_template = world.find_template("lair")
     requirement = Requirement(has_kind=Scene, has_identifier="lair", provision_policy=ProvisionPolicy.CREATE)
-    ctx = walk.ledger.get_frame()._make_ctx().derive(cursor_id=south.uid)
+    ctx = ledger.get_frame()._make_ctx().derive(cursor_id=south.uid)
 
     lair = Resolver.from_ctx(ctx).resolve_requirement(requirement, _ctx=ctx)
 
-    assert lair.uid == instance_uid(south.uid, walk.lair_template.uid)
+    assert lair.uid == instance_uid(south.uid, lair_template.uid)
+    assert lair.receiver_id == south.uid
+
+
+def test_a_received_fallback_template_is_addressed_like_any_other() -> None:
+    world, ledger, south = _south_with_no_lair_yet()
+    lair_template = world.find_template("lair")
+    requirement = Requirement(
+        has_kind=Scene, has_identifier="no_such_lair", provision_policy=ProvisionPolicy.CREATE,
+        fallback_templ=lair_template,
+    )
+    ctx = ledger.get_frame()._make_ctx().derive(cursor_id=south.uid)
+
+    lair = Resolver.from_ctx(ctx).resolve_requirement(requirement, _ctx=ctx)
+
+    assert lair.uid == instance_uid(south.uid, lair_template.uid)
     assert lair.receiver_id == south.uid

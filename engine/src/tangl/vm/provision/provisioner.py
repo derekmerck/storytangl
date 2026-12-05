@@ -334,6 +334,7 @@ class InlineTemplateProvisioner:
                 callback=lambda *_, _t=requirement.fallback_templ, **kwargs: self._materialize_inline(
                     _t,
                     _ctx=kwargs.get("_ctx"),
+                    uid=kwargs.get("uid"),
                 ),
                 priority=Priority.LATE,
                 distance_from_caller=0,
@@ -341,7 +342,9 @@ class InlineTemplateProvisioner:
             )]
         return []
 
-    def _materialize_inline(self, template: EntityTemplate, *, _ctx: Any = None) -> Entity:
+    def _materialize_inline(
+        self, template: EntityTemplate, *, _ctx: Any = None, uid: UUID | None = None,
+    ) -> Entity:
         if not callable(self.materialize_node):
             raise RuntimeError(
                 "InlineTemplateProvisioner requires materialize_node for consistent "
@@ -353,6 +356,7 @@ class InlineTemplateProvisioner:
             _ctx=_ctx,
             role="provision_leaf",
             story_materialize=self.story_materialize,
+            uid=uid,
         )
 
     @classmethod
