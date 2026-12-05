@@ -20,7 +20,7 @@ from copy import deepcopy
 from functools import cached_property
 from fnmatch import fnmatch
 from typing import Any, Iterable, Iterator, Mapping, Optional, Protocol, Self, runtime_checkable
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from pydantic import Field
 
@@ -41,6 +41,42 @@ class TokenDefinitionResolver(Protocol):
         *,
         graph: Graph | None = None,
     ) -> Singleton | None: ...
+
+
+def instance_uid(scope: UUID, declaration: UUID) -> UUID:
+    """Return the id of ``declaration`` applied inside the runtime instance ``scope``.
+
+    A declared child is addressed by the instance it lives in and the
+    declaration it realizes, so each application of a template reaches its own
+    children by arithmetic, and a reopened story needs no index to find them.
+    Top-level declarations live in the graph itself.
+    """
+    return uuid5(scope, declaration.hex)
+
+
+def in_scope(item: GraphItem, scope: GraphItem | None) -> bool:
+    """Whether ``item`` is the instance of its declaration seen from ``scope``.
+
+    Lookup goes inside the nearest enclosing instance first, then outwards:
+    wherever ``scope`` sits inside an instance of some declaration, only that
+    instance's copy of it, and of anything under it, is visible. An item none
+    of whose declarations encloses ``scope`` is shared by every scope.
+
+    This filters and does not rank. Recursive applications (one declaration
+    twice in an ancestry) are not settled here; see "Eager-world inheritances"
+    in AFFORDANCE_MODEL.md.
+    """
+    if scope is None:
+        return True
+    nearest: dict[UUID, GraphItem] = {}
+    for enclosing in (scope, *_ancestor_list(scope)):
+        if enclosing.templ_id is not None:
+            nearest.setdefault(enclosing.templ_id, enclosing)
+    return all(
+        nearest.get(own.templ_id, own) is own
+        for own in (item, *_ancestor_list(item))
+        if own.templ_id is not None
+    )
 
 
 def _ancestor_list(item: GraphItem | RegistryAware) -> list[GraphItem | RegistryAware]:

@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Container
+from collections.abc import Container, Iterator
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 from uuid import UUID
 
 from pydantic import TypeAdapter
 
-from tangl.core import EntityTemplate, GraphFactory, GraphItem, Selector, TemplateRegistry
+from tangl.core import EntityTemplate, GraphFactory, GraphItem, Selector, TemplateRegistry, in_scope, instance_uid
 from tangl.core.runtime_op import Effect, Predicate
 from tangl.media.media_creators.media_spec import MediaSpec
 from tangl.media.media_resource import MediaDep
@@ -191,10 +191,11 @@ class StoryMaterializer:
     def story_materialize_template(
         self,
         template: EntityTemplate,
-        _ctx: VmPhaseCtx | None = None,
+        _ctx: VmPhaseCtx | None,
+        uid: UUID,
     ) -> GraphItem:
-        """Materialize one story template payload with resolver-stable uid rules."""
-        return template.materialize(uid=_next_provision_uid(_ctx=_ctx))
+        """Materialize one story template payload with the uid provisioning chose."""
+        return template.materialize(uid=uid)
 
     def story_post_materialize(
         self,
@@ -549,51 +550,24 @@ class StoryMaterializer:
         *,
         graph: StoryGraph,
         reference: str,
+        scope: GraphItem,
         kind: type[GraphItem] | None = None,
     ) -> GraphItem | None:
-        selectors = [
-            Selector(has_kind=kind, has_path=reference) if kind is not None else Selector(has_path=reference),
-            Selector(has_kind=kind, has_identifier=reference)
-            if kind is not None
-            else Selector(has_identifier=reference),
-            Selector(has_kind=kind, label=reference) if kind is not None else Selector(label=reference),
-        ]
-        for selector in selectors:
-            found = graph.find_one(selector)
-            if isinstance(found, GraphItem):
-                return found
+        """Return what ``reference`` names as seen from ``scope`` (see :func:`in_scope`)."""
+        criteria = {"has_kind": kind} if kind is not None else {}
 
-        template = self._find_template_for_path(graph=graph, reference=reference)
-        if isinstance(template, EntityTemplate):
-            selector = (
-                Selector(has_kind=kind, templ_id=template.uid)
-                if kind is not None
-                else Selector(templ_id=template.uid)
-            )
-            found = graph.find_one(selector)
-            if isinstance(found, GraphItem):
-                return found
-        return None
+        def selectors() -> Iterator[Selector]:
+            yield Selector(has_path=reference, **criteria)
+            yield Selector(has_identifier=reference, **criteria)
+            yield Selector(label=reference, **criteria)
+            template = self._find_template_for_path(graph=graph, reference=reference)
+            if isinstance(template, EntityTemplate):
+                yield Selector(templ_id=template.uid, **criteria)
 
-    def _find_existing_child_for_template(
-        self,
-        *,
-        graph: StoryGraph,
-        container: Scene,
-        template: EntityTemplate,
-    ) -> TraversableNode | None:
-        children = getattr(container, "children", None)
-        if not callable(children):
-            return None
-
-        for child in children():
-            if not isinstance(child, TraversableNode):
-                continue
-            if getattr(child, "templ_hash", None) == template.content_hash():
-                return child
-            path = getattr(child, "path", None)
-            if isinstance(path, str) and path == template.get_label():
-                return child
+        for selector in selectors():
+            for found in graph.find_all(selector):
+                if isinstance(found, GraphItem) and in_scope(found, scope):
+                    return found
         return None
 
     def _ensure_runtime_container_entry(
@@ -608,24 +582,22 @@ class StoryMaterializer:
         if entry_template is None:
             return None
 
-        entry_node = self._find_existing_child_for_template(
-            graph=graph,
-            container=container,
-            template=entry_template,
-        )
-        if entry_node is None:
-            story_materialize = resolve_story_materialize_hook(_ctx)
-            entry_node = materialize_template_entity(
-                entry_template,
-                _ctx=_ctx,
-                role=MaterializeRole.PROVISION_LEAF,
-                story_materialize=story_materialize,
-            )
-            if not isinstance(entry_node, TraversableNode):
-                return None
-            graph.add(entry_node, _ctx=_ctx)
-            attach_child(container, entry_node)
+        address = instance_uid(container.uid, entry_template.uid)
+        entry_node = graph.get(address)
+        if entry_node is not None:
+            return entry_node
 
+        entry_node = materialize_template_entity(
+            entry_template,
+            _ctx=_ctx,
+            role=MaterializeRole.PROVISION_LEAF,
+            story_materialize=resolve_story_materialize_hook(_ctx),
+            uid=address,
+        )
+        if not isinstance(entry_node, TraversableNode):
+            return None
+        graph.add(entry_node, _ctx=_ctx)
+        attach_child(container, entry_node)
         container.finalize_container_contract()
         self.story_post_materialize(
             template=entry_template,
@@ -1029,6 +1001,7 @@ class StoryMaterializer:
             target = node if successor_ref == "current" else self._find_runtime_entity(
                 graph=state.graph,
                 reference=successor_ref,
+                scope=node,
                 kind=TraversableNode,
             )
             if isinstance(target, TraversableNode):
@@ -1127,6 +1100,7 @@ class StoryMaterializer:
                 candidate = self._find_runtime_entity(
                     graph=state.graph,
                     reference=identifier,
+                    scope=source,
                     kind=provider_kind,
                 )
                 if isinstance(candidate, provider_kind):
