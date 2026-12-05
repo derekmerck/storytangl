@@ -401,6 +401,8 @@ class Stage:
         self.font = pygame.font.Font(None, 11 * self.density)
         self.text_font = pygame.font.Font(None, 14 * self.density)
         self.hitboxes: list[tuple[pygame.Rect, Action]] = []
+        self.pointer: tuple[int, int] | None = None
+        self.pressed_hitbox: tuple[pygame.Rect, Action] | None = None
         self.slot_boxes: list[tuple[SurfaceSlot, Piece, pygame.Rect]] = []
         """Where each placed piece was drawn this frame.
 
@@ -861,6 +863,17 @@ class Stage:
         else:
             self.shell.blit(self.surface, (0, 0))
             source = self.shell
+        if not self.help.open and not (self.chrome is not None and self.chrome.open):
+            hitbox = self._hitbox_at(self.pointer)
+            if hitbox is not None:
+                rect, _ = hitbox
+                pressed = hitbox == self.pressed_hitbox
+                # Frame the existing backing or region without obscuring its text.
+                pygame.draw.rect(
+                    source, CREAM if pressed else (151, 189, 203),
+                    rect.clip(self.surface.get_rect()).move(0, self.chrome_height),
+                    width=self.density * (2 if pressed else 1),
+                )
         self.help.draw_button(source, self.font, self.density, self.chrome_height)
         if self.help.open:
             self.help.draw(source, self.text_font, self.density)
@@ -2222,12 +2235,32 @@ class Stage:
     def hit(self, position: tuple[int, int]) -> Action | None:
         """Map a window click to the action its row performs."""
 
+        hitbox = self._hitbox_at(position)
+        return hitbox[1] if hitbox is not None else None
+
+    def _hitbox_at(
+        self, position: tuple[int, int] | None,
+    ) -> tuple[pygame.Rect, Action] | None:
+        if position is None:
+            return None
         logical = self._world_point(position)
-        # Reverse draw order: the footer is drawn over the plate, so a legend
-        # row sitting on top of a region must win the click it visibly owns.
-        for rect, action in reversed(self.hitboxes):
-            if rect.collidepoint(logical):
-                return action
+        # The footer is drawn over the plate and wins overlapping hitboxes.
+        return next(
+            (box for box in reversed(self.hitboxes) if box[0].collidepoint(logical)), None,
+        )
+
+    def move_pointer(self, position: tuple[int, int] | None) -> bool:
+        previous = self._hitbox_at(self.pointer)
+        self.pointer = position
+        return previous != self._hitbox_at(position)
+
+    def press_pointer(self) -> None:
+        self.pressed_hitbox = self._hitbox_at(self.pointer)
+
+    def release_pointer(self) -> Action | None:
+        pressed, self.pressed_hitbox = self.pressed_hitbox, None
+        if pressed is not None and pressed == self._hitbox_at(self.pointer):
+            return pressed[1]
         return None
 
     def window_point(self, point: tuple[int, int]) -> tuple[int, int]:
