@@ -15,11 +15,10 @@ from tangl.core.behavior import Priority
 from tangl.core.runtime_op import Effect, Predicate
 from tangl.journal.compose import replace_first
 from tangl.journal.fragments import ChoiceFragment, ContentFragment
-from tangl.presentation.intent import UIHints
 from tangl.story import Action, Block, InitMode, Scene, StoryGraph
 from tangl.story.dispatch import on_story_materialized, on_story_ready
 from tangl.story.concepts.asset import AssetTransactionManager, HasAssets
-from tangl.story.scoped_offers import ScopedActionOffer, add_local_action_offer
+from tangl.story.scoped_offers import ScopedActionOffer, add_local_action_offer, withdraw_offer
 from tangl.vm.provision.provisioner import _next_provision_uid
 from tangl.vm import (
     Dependency,
@@ -1532,12 +1531,55 @@ def contribute_sandbox_inventory_helpers(*, caller, ctx, **_kw):
     }
 
 
+def reconcile_local_offers(
+    location: SandboxLocation,
+    family: str,
+    wanted: Mapping[str, dict[str, Any]],
+    *,
+    ctx: VmPhaseCtx,
+) -> None:
+    """Hold ``location``'s ``family`` offers to ``wanted`` (offer label -> Action fields).
+
+    A declaration whose content is unchanged keeps its offer, and so ordinary
+    scoped reconciliation keeps its Action; a changed one is replaced; one no
+    longer wanted is withdrawn. Live state belongs in the declaration's
+    availability, not in its fields, so it gates rather than reconstructs.
+    """
+    graph = location.graph
+    held = {offer.get_label(): offer
+            for offer in location.edges_out(Selector(has_kind=ScopedActionOffer))
+            if family in offer.tags}
+    for label, offer in held.items():
+        if label not in wanted:
+            withdraw_offer(offer, ctx=ctx)
+    for label, fields in wanted.items():
+        template = EntityTemplate[Action](payload=Action(label=label, **fields))
+        offer = held.get(label)
+        if offer is not None and offer.action_template.content_hash() == template.content_hash():
+            continue
+        # Replace the whole declaration, so a field the new one omits does not survive.
+        uid = offer.action_template.payload.uid if offer else _next_provision_uid(_ctx=ctx)
+        template = EntityTemplate[Action](payload=template.payload.evolve(uid=uid))
+        if offer is None:
+            offer = add_local_action_offer(location, template, ctx=ctx, label=label)
+            offer.tags = {family}
+        else:
+            offer.action_template = template
+
+
+def _exit_availability(exit_spec: SandboxExit) -> list[Predicate]:
+    availability = list(exit_spec.availability)
+    if exit_spec.through:
+        availability.append(Predicate(expr=f"sandbox_fixture_open({exit_spec.through!r})"))
+    return availability
+
+
 @on_provision(
     wants_caller_kind=SandboxLocation,
     wants_exact_kind=False,
 )
-def project_sandbox_location_links(*, caller, ctx, **_kw):
-    """Project sandbox location links into ordinary dynamic movement actions."""
+def declare_sandbox_exits(*, caller, ctx, **_kw):
+    """Declare one retained movement offer per authored exit of this location."""
     if not isinstance(caller, SandboxLocation):
         return None
     if not caller.auto_provision:
@@ -1546,66 +1588,48 @@ def project_sandbox_location_links(*, caller, ctx, **_kw):
     if graph is None or _graph_frozen_shape(graph):
         return None
 
-    _clear_dynamic_sandbox_actions(caller, action_kind="movement", ctx=ctx)
-
+    wanted: dict[str, dict[str, Any]] = {}
     for raw_direction, link in sorted(caller.links.items()):
         exit_spec = _exit_spec(link)
         direction = normalize_sandbox_direction(raw_direction)
+        label = f"sandbox_move_{caller.get_label()}_{raw_direction}"
+        common = dict(
+            payload=_sandbox_action_payload("movement"),
+            availability=_exit_availability(exit_spec),
+            blockers=list(exit_spec.blockers) or None,
+        )
         if exit_spec.kind == "message":
-            Action(
-                registry=graph,
-                label=f"sandbox_move_{caller.get_label()}_{raw_direction}",
-                predecessor_id=caller.uid,
-                successor_id=caller.uid,
+            wanted[label] = dict(
+                common,
+                successor_ref="current",
                 text=_message_exit_text(raw_direction, exit_spec),
-                payload=_sandbox_action_payload("movement"),
                 journal_text=exit_spec.journal_text or "",
                 tags={"dynamic", "sandbox", "movement"},
                 ui_hints=_sandbox_contribution_hints(
-                    caller,
-                    source="sandbox_link",
-                    contribution="movement",
-                    source_label=caller.get_label(),
-                    source_kind="location",
-                    direction=direction,
-                    raw_direction=raw_direction,
-                    kind="message",
+                    caller, source="sandbox_link", contribution="movement",
+                    source_label=caller.get_label(), source_kind="location",
+                    direction=direction, raw_direction=raw_direction, kind="message",
                 ),
             )
             continue
         if exit_spec.target is None:
             continue
         target = _resolve_location_ref(caller, exit_spec.target)
-        if target is None:
+        if target is None or _has_manual_link_action(caller, target=target):
             continue
-        if _has_manual_link_action(caller, target=target):
-            continue
-        availability = []
-        if exit_spec.through:
-            availability.append(
-                Predicate(expr=f"sandbox_fixture_open({exit_spec.through!r})")
-            )
-        Action(
-            registry=graph,
-            label=f"sandbox_move_{caller.get_label()}_{raw_direction}",
-            predecessor_id=caller.uid,
+        wanted[label] = dict(
+            common,
             successor_id=target.uid,
             text=_movement_text(raw_direction, target, exit_spec),
-            payload=_sandbox_action_payload("movement"),
-            availability=availability,
             tags={"dynamic", "sandbox", "movement", *_plate_tags(target)},
             ui_hints=_sandbox_contribution_hints(
-                caller,
-                source="sandbox_link",
-                contribution="movement",
-                source_label=caller.get_label(),
-                source_kind="location",
-                direction=direction,
-                raw_direction=raw_direction,
-                target=target.get_label(),
-                through=exit_spec.through,
+                caller, source="sandbox_link", contribution="movement",
+                source_label=caller.get_label(), source_kind="location",
+                direction=direction, raw_direction=raw_direction,
+                target=target.get_label(), through=exit_spec.through,
             ),
         )
+    reconcile_local_offers(caller, "sandbox_exit", wanted, ctx=ctx)
     return None
 
 
@@ -1613,8 +1637,8 @@ def project_sandbox_location_links(*, caller, ctx, **_kw):
     wants_caller_kind=SandboxLocation,
     wants_exact_kind=False,
 )
-def project_sandbox_map_travel(*, caller, ctx, **_kw):
-    """Project travel to every location claiming a region on this plate.
+def declare_sandbox_map_travel(*, caller, ctx, **_kw):
+    """Declare travel to every location claiming a region on this plate.
 
     The plate's regions are the fanout: a region with no claimant simply has no
     choice behind it, which is what leaves its hitbox inert, and a location
@@ -1628,16 +1652,15 @@ def project_sandbox_map_travel(*, caller, ctx, **_kw):
 
     if not isinstance(caller, SandboxLocation):
         return None
-    if caller.map is None or not caller.auto_provision:
+    if not caller.auto_provision:
         return None
     graph = caller.graph
     if graph is None or _graph_frozen_shape(graph):
         return None
 
-    _clear_dynamic_sandbox_actions(caller, action_kind="map_travel", ctx=ctx)
-
+    wanted: dict[str, dict[str, Any]] = {}
     plate = caller.map
-    for region in sorted(plate.regions):
+    for region in sorted(plate.regions) if plate is not None else ():
         claim = f"{plate.name}:{region}"
         claimants = _locations_claiming(graph, claim)
         if len(claimants) > 1:
@@ -1677,31 +1700,19 @@ def project_sandbox_map_travel(*, caller, ctx, **_kw):
                 # reader actually sees instead of going inert.
                 manual[0].tags |= _plate_tags(target)
                 continue
-            Action(
-                registry=graph,
-                label=f"sandbox_map_{caller.get_label()}_{region}_{target.get_label()}",
-                predecessor_id=caller.uid,
+            label = f"sandbox_map_{caller.get_label()}_{region}_{target.get_label()}"
+            wanted[label] = dict(
                 successor_id=target.uid,
                 text=f"Go to {target.location_name or target.get_label()}",
                 payload=_sandbox_action_payload("movement"),
-                tags={
-                    "dynamic",
-                    "sandbox",
-                    "movement",
-                    "map_travel",
-                    *_plate_tags(target),
-                },
+                tags={"dynamic", "sandbox", "movement", "map_travel", *_plate_tags(target)},
                 ui_hints=_sandbox_contribution_hints(
-                    caller,
-                    source="sandbox_map",
-                    contribution="movement",
-                    source_label=caller.get_label(),
-                    source_kind="location",
-                    target=target.get_label(),
-                    plate=plate.name,
-                    region=region,
+                    caller, source="sandbox_map", contribution="movement",
+                    source_label=caller.get_label(), source_kind="location",
+                    target=target.get_label(), plate=plate.name, region=region,
                 ),
             )
+    reconcile_local_offers(caller, "sandbox_map", wanted, ctx=ctx)
     return None
 
 
@@ -2464,7 +2475,7 @@ def project_sandbox_mob_actions(*, caller, ctx, **_kw):
     wants_exact_kind=False,
 )
 def declare_sandbox_wait(*, caller, ctx, **_kw):
-    """Reconcile the receiver-local Wait declaration before Story projects it."""
+    """Declare the receiver-local Wait offer before Story projects it."""
     if not isinstance(caller, SandboxLocation):
         return None
     if not caller.auto_provision:
@@ -2473,50 +2484,29 @@ def declare_sandbox_wait(*, caller, ctx, **_kw):
     if graph is None or _graph_frozen_shape(graph):
         return None
 
-    offer = next(caller.edges_out(Selector(
-        has_kind=ScopedActionOffer, label="sandbox_wait_offer",
-    )), None)
-    if not _nearest_wait_enabled(caller):
-        if offer is not None:
-            graph.remove(offer.uid, _ctx=ctx)
-        return None
-
-    wait_text = _nearest_wait_text(caller)
-    turn_delta = _nearest_wait_turn_delta(caller)
-    payload = {
-        "sandbox_time_cost": {"kind": "wait", "duration": turn_delta},
-        "sandbox_action": "wait",
-        "turn_delta": turn_delta,
-    }
-    hints = UIHints.model_validate(
-        _sandbox_contribution_hints(
-            caller, source="sandbox_wait", contribution="wait",
-            source_label=_sandbox_scope_label(caller), source_kind="scope",
+    wanted: dict[str, dict[str, Any]] = {}
+    if _nearest_wait_enabled(caller):
+        wait_text = _nearest_wait_text(caller)
+        turn_delta = _nearest_wait_turn_delta(caller)
+        scope_label = _sandbox_scope_label(caller)
+        wanted[f"sandbox_wait_{caller.get_label()}"] = dict(
+            successor_ref="current",
+            text=wait_text,
+            payload={
+                "sandbox_time_cost": {"kind": "wait", "duration": turn_delta},
+                "sandbox_action": "wait",
+                "turn_delta": turn_delta,
+            },
+            tags={"dynamic", "sandbox", "wait"},
+            ui_hints=_sandbox_contribution_hints(
+                caller, source="sandbox_wait", contribution="wait",
+                source_label=scope_label, source_kind="scope",
+            ),
+            availability=[Predicate(expr=(
+                f"sandbox_wait_matches({wait_text!r}, {turn_delta!r}, {scope_label!r})"
+            ))],
         )
-    )
-    availability = [Predicate(expr=(
-        f"sandbox_wait_matches({wait_text!r}, {turn_delta!r}, {_sandbox_scope_label(caller)!r})"
-    ))]
-    if offer is None:
-        declaration = Action(
-            uid=_next_provision_uid(_ctx=ctx), label=f"sandbox_wait_{caller.get_label()}",
-            successor_ref="current", text=wait_text, payload=payload,
-            tags={"dynamic", "sandbox", "wait"}, ui_hints=hints, availability=availability,
-        )
-        add_local_action_offer(
-            caller, EntityTemplate[Action](payload=declaration),
-            ctx=ctx, label="sandbox_wait_offer",
-        )
-    else:
-        declaration = offer.action_template.payload
-        if (
-            declaration.text != wait_text
-            or declaration.payload != payload
-            or declaration.ui_hints != hints
-        ):
-            offer.action_template = offer.action_template.revise(
-                text=wait_text, payload=payload, ui_hints=hints, availability=availability,
-            )
+    reconcile_local_offers(caller, "sandbox_wait", wanted, ctx=ctx)
     return None
 
 

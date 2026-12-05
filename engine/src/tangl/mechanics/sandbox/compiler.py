@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from tangl.core import Token
 from tangl.core.runtime_op import Effect, Predicate
+from tangl.presentation.intent import Blocker
 from tangl.story import StoryGraph
 from tangl.story.concepts.asset import AssetType
 
@@ -148,6 +149,13 @@ class SandboxExitSpec(BaseModel):
     journal: str | None = None
     journal_text: str | None = None
     through: str | None = None
+    availability: list[Predicate] = Field(default_factory=list)
+    blockers: list[Blocker] = Field(default_factory=list)
+
+    @field_validator("availability", mode="before")
+    @classmethod
+    def _normalize_availability(cls, value: Any) -> list[Predicate]:
+        return normalize_runtime_ops(value, Predicate)
 
     def as_sandbox_exit(self) -> SandboxExit:
         """Return the runtime sandbox exit object."""
@@ -157,6 +165,8 @@ class SandboxExitSpec(BaseModel):
             kind=self.kind,
             journal_text=self.journal_text or self.journal,
             through=self.through,
+            availability=list(self.availability),
+            blockers=list(self.blockers),
         )
 
 

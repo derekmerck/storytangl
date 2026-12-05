@@ -63,12 +63,14 @@ Current first-pass surface:
 - `ScheduleEntry` / `Schedule` / `ScheduledEvent` / `ScheduledPresence`: small
   schedule matching primitives. `ScheduledEvent` is a time/presence gate over
   the sandbox sponsored interaction surface.
-- `project_sandbox_location_links`: planning handler that projects movement
-  links into normal dynamic actions, unless a manual action already covers that
-  target. Direction aliases such as `n`, `s`, `e`, `w`, `u`, and `d` are
+- `declare_sandbox_exits`: planning handler that declares one retained,
+  receiver-local movement offer per authored link (see
+  `reconcile_local_offers`), unless a manual action already covers that target.
+  An exit's `availability` and `blockers` become the Action's own, so a live
+  route guard gates the retained choice instead of rebuilding it. Direction aliases such as `n`, `s`, `e`, `w`, `u`, and `d` are
   normalized into canonical UI hints while preserving the raw authored key.
-- `project_sandbox_map_travel`: planning handler that fans travel out over a
-  plate's regions, one action per location claiming one. The target's own
+- `declare_sandbox_map_travel`: planning handler that fans travel out over a
+  plate's regions, one retained offer per location claiming one. The target's own
   `availability` is copied onto the generated edge, so a place guards itself and
   an unreachable one renders as an ordinary unavailable choice with its reason
   rather than disappearing. A region no location claims projects nothing, which
