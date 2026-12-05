@@ -938,13 +938,13 @@ physical halves for readability; same rows, same order.
 | Mechanism | Admission/binding predicates (projection-time) | Live availability predicates (use-time) | Projection target | Cleanup owner | Existing tags / hints | Current duplication / drift | Suggested convergence path |
 |---|---|---|---|---|---|---|---|
 | `Action` destination dependency | None — durable authored edge; resolution is triggered by selection | Viability preview drives `available` + blockers (`missing_successor`, `missing_dependency`, guard) | The authored `Action` itself (availability annotation, not a new edge) | n/a — durable; satisfied in place, never regenerated | No tags; the `Dependency` is labeled `destination` | Choice predates the open-link model: `Action ≅ Dependency[TraversableNode]` with a bolted-on preview path | None now; the clean model is documented above |
-| Menu fanout | Fanout requirement match at resolve; `auto_provision`; not `frozen_shape` | None added (standard `Action` availability) | Ordinary `Action` per bound provider; empty explicit text, public `fallback_text`; destination suggestion realized at display (#558) | `_clear_dynamic_menu_actions` — menu `edges_out` + `{dynamic, fanout, menu}`; intermediate `Affordance`s cleared per-fanout via `fanout:<uid>` tag | `{dynamic, fanout, menu}` and the item-D `source=menu_fanout` lifecycle token | Only consumer of real `Fanout` machinery; provenance-poor next to sandbox | Reference path; text ownership shared with scheduled offers at Story's render chokepoint |
+| Menu fanout | Fanout requirement match at resolve; `auto_provision`; not `frozen_shape` | None added (standard `Action` availability) | Ordinary `Action` per bound provider; empty explicit text, public `fallback_text`; destination suggestion realized at display (#558) | `MenuBlock.project_menu_actions` find/keep/retire (one projector for eager prelink and planning) — Action uid `instance_uid(menu, affordance)`; intermediate `Affordance`s reconciled per fanout by `Resolver._reconcile_fanout_affordances`, uid `instance_uid(fanout, provider)`, family found by the `fanout:<uid>` tag | `{dynamic, fanout, menu}` and the item-D `source=menu_fanout` lifecycle token | Only consumer of real `Fanout` machinery; provenance-poor next to sandbox | Reference path; text ownership shared with scheduled offers at Story's render chokepoint |
 | Sandbox location exits / movement | Link authored; target ref resolves; no manual duplicate edge; `auto_provision`; not frozen | Exit `availability` (route guards, with authored `blockers`) plus `sandbox_fixture_open(through)` for through-exits | Ordinary movement `Action`; message exits as self-loops | Retained receiver-local offers, one per exit or claimed map region (`sandbox_exit` / `sandbox_map` offer families); unchanged declarations keep their Action, changed ones replace it, dropped ones withdraw | Tags `{dynamic, sandbox, movement}`; rich hints via `_sandbox_contribution_hints` (source=`sandbox_link`, contribution, scope, source_label, source_kind, direction, raw_direction, target, through) | The doc's convergence candidate, yet does **not** wear `fanout`; lifecycle provenance rides in `ui_hints` (a presentation channel) | Shared interaction-donor surface when touched; protect IF direction labels (projection difference) |
 | Sandbox sponsored interactions (fixture / asset / mob) | Sponsor in scope and visible (darkness suppressions via projection state); target resolves; `once` ⇒ target not yet visited | `interaction.availability` predicates on the edge | Ordinary `Action`; `trigger_phase` from activation; `return_phase=PLANNING` when `return_to_location` | Per-kind `_clear_dynamic_sandbox_actions` (`fixture` / `asset` / `mob`) | `{dynamic, sandbox, interaction, interaction:<label>, <kind>}` + six-field hints (source, contribution, scope, source_label, source_kind, interaction) + target, possession, … | Parallel `source="sandbox_*"` vocabulary; no `Affordance`/`Fanout` use | Primary candidate for the single interaction-donating provider protocol |
 | Sandbox built-in verbs (take/drop, open/close, switch, lock/unlock) | Facet/trait gates (portable, switchable, container, lockable, openable) + visibility/holder state | Helper predicates (`sandbox_fixture_can_unlock`, `sandbox_mob_can_receive_asset`, `sandbox_asset_container_can_receive`, …) | Self-loop `Action`s; mutation via effect exprs (`sandbox_take_asset`, `_s.unlock_fixture`, …) + `journal_text` | Per-kind `_clear_dynamic_sandbox_actions` (`asset`, `unlock`, `lock`, `fixture`, `mob`) | `{dynamic, sandbox, <kind>, <verb>…}` + full hints (verb, asset, target, key) | Two vocabularies in one module: sponsored interactions route through `_project_sandbox_interaction`, verbs hand-roll `Action(...)` | Characterize against `SandboxInteraction`; keep lowering into traits/facets; sandbox vocabulary stays out of VM/Core |
 | Sandbox scheduled events | Location/scope declarations bind one durable ordinary `Action` per receiving location and sponsor/declaration identity; fixture, mob, and asset contributions remain provision-time | Schedule, required actors/location, authored interaction predicates, disclosure, and once-after-target-visit | Ordinary `Action` via `_project_sandbox_interaction` (contribution `event`) | Retained location/scope bindings prune only removed declarations; `_clear_dynamic_sandbox_actions(action_kind="event")` refreshes ephemeral sponsors | `{dynamic, sandbox, interaction, interaction:<label>, event}` + sponsor hints + event label | Static direct binding avoids catalog re-gather during eligibility | Keep current direct static binding narrow. EAGER/frozen pre-establishment and mobile-sponsor reconciliation are deferred slices. |
 | Sandbox wait / time | `_nearest_wait_enabled` (location overrides scope); `auto_provision`; not frozen | None | One self-loop `Action`; `sandbox_time_cost` payload | `_clear_dynamic_sandbox_actions(action_kind="wait")` | `{dynamic, sandbox, wait}` + hints (source=`sandbox_wait`, source_kind=`scope`) | None beyond being one of the nine parallel clear callers | Fold into shared donor surface when touched |
-| Game self-loop moves | `game.phase == READY`; accepted-entry UPDATE initializes a pending game, then re-projects after relevant mutation | None | Self-loop `Action` per move; handler-default wording from `get_move_label` (currently stored in `text`), unchanged label; payload `{"move": …}`; typed `accepts` | `project_game_moves` find/keep/retire — uid `uuid5(host, move)`, cursor `edges_out` + `{dynamic, fanout, game}` | Tags only `{dynamic, fanout, game}`; **no** `ui_hints` | **Recorded, not fixed:** wears `fanout` without touching `Resolver.resolve_fanout`; the game-logic-derived fan-out shape is broader than resolver `Fanout` | Keep as self-fanout; minimal attribution post-table; do not route through provision fanout |
+| Game self-loop moves | `game.phase == READY`; accepted-entry UPDATE initializes a pending game, then re-projects after relevant mutation | None | Self-loop `Action` per move; handler-default wording from `get_move_label` (currently stored in `text`), unchanged label; payload `{"move": …}`; typed `accepts` | `project_game_moves` find/keep/retire — uid `instance_uid(host, move)`, cursor `edges_out` + `{dynamic, fanout, game}` | Tags only `{dynamic, fanout, game}`; **no** `ui_hints` | **Recorded, not fixed:** wears `fanout` without touching `Resolver.resolve_fanout`; the game-logic-derived fan-out shape is broader than resolver `Fanout` | Keep as self-fanout; minimal attribution post-table; do not route through provision fanout |
 | ~~Adventure movement hazards~~ | Superseded: the hazard is a live route guard on the retained `up` exit, so it gates instead of rewriting | — | — | — | — | Resolved the two-family cleanup overlap | — |
 | Adventure magic words | `requires_discovery` ⇒ word known (scope locals) | None | Command-like `Action` ("Say XYZZY") to the target location | `_clear_adventure_actions` (`{dynamic, sandbox, adventure}`) | `{dynamic, sandbox, adventure, magic_word}` + world-authority hints + word | World-rolled action builder (intentional world authority) | Latent command affordance; revisit when parser affordance bands need the same shape |
 | Adventure treasure deposit / scoring | Deposit site ∧ treasure held ∧ not yet deposited | None | Self-loop deposit `Action`; UPDATE applies asset transfer + score in scope locals | `_clear_adventure_actions` (`{dynamic, sandbox, adventure}`) | `{dynamic, sandbox, adventure, deposit_treasure}` + world-authority hints + asset | Transaction + accounting bundled in world code (deliberate demo policy) | Leave as demo policy; data-drive "transfer ⇒ accounting effect" only if repeated |
@@ -1038,7 +1038,7 @@ PR.
 
 | Assumption | Sites | Witness | Replaced by |
 | --- | --- | --- | --- |
-| 4. Clear and recreate, not find and reuse | `Resolver._clear_fanout_affordances`; `_clear_dynamic_menu_actions` (`story/system_handlers.py`); `_clear_dynamic_sandbox_actions` for asset, lock, fixture and mob; ~~movement and map travel~~ (retained offers since #236's map slice) (`mechanics/sandbox/handlers.py`); `_clear_incremental_actions` (`mechanics/sandbox/incremental.py`); ~~game moves~~ (find and reuse since the #741 game-move slice: `project_game_moves`, uid `uuid5(host, move)`); underneath, `_next_provision_uid` mints sequence ids, not derived ones | `mechanics/test_projection_characterization.py::test_replanning_unchanged_inputs_keeps_instance_ids` (one case per family) | **Instance**: the retain key above (declaration occurrence, receiving site, construction inputs) becomes the uid, so re-planning unchanged inputs finds and keeps its edges. Flip the family's reprojection characterization test, which pins fresh uids today, in the same PR. |
+| 4. Clear and recreate, not find and reuse | ~~fan-out affordances and menu actions~~ (find and reuse since #788: `instance_uid(fanout, provider)` and `instance_uid(menu, affordance)`); `_clear_dynamic_sandbox_actions` for asset, lock, fixture and mob; ~~movement and map travel~~ (retained offers since #236's map slice) (`mechanics/sandbox/handlers.py`); `_clear_incremental_actions` (`mechanics/sandbox/incremental.py`); ~~game moves~~ (find and reuse since the #741 game-move slice: `project_game_moves`, uid `instance_uid(host, move)`); underneath, `_next_provision_uid` mints sequence ids, not derived ones | `mechanics/test_projection_characterization.py::test_replanning_unchanged_inputs_keeps_instance_ids` (one case per family) | **Instance**: the retain key above (declaration occurrence, receiving site, construction inputs) becomes the uid, so re-planning unchanged inputs finds and keeps its edges. Flip the family's reprojection characterization test, which pins fresh uids today, in the same PR. |
 
 #### Instance-relative identity (rows 1–3: witnesses pass, families not fully retired)
 
@@ -1079,6 +1079,34 @@ listed at the end of this section.
   stories from before this change carry allocator ids and are not migrated. Run
   the Cedar and CWGB fresh-story suites before advancing their pins.
 
+#### Generated edges: one address rule (#788)
+
+Everything an instance generates lives at `instance_uid(owner, key)`, the same
+arithmetic as declared children. The key is whatever defines the element: the
+declaration for a declared child, the provider for a fan-out binding
+(`instance_uid(fanout, provider)`), the binding for a menu choice
+(`instance_uid(menu, affordance)`), the serialized move for a game move, and
+the occurrence label for a receiver-local offer (`reconcile_local_offers`,
+`add_local_action_offer`; an unlabeled offer is keyed by its template, whose
+uid is its content).
+
+Compared on key, live terms, replacement, retirement and frozen policy, the
+families differ only in what they enumerate and construct. With the key
+derived, the shared operation reduces to: compute the wanted addresses, retire
+held members of the family not among them, `graph.get` each address and build
+only on a miss, then refresh terms. That is three lines per family, so no
+helper was extracted. Retirement and frozen policy stay per family: scoped
+offers withdraw (an open call can pin them); game moves refuse shape change on
+a frozen story; fan-out and menu skip re-planning on a frozen story, and the
+eager prelink runs the same menu projector once. Fan-out acceptance no longer
+reuses providers by `templ_hash` or path: an at-site CREATE finds its child at
+its address (`_provide_at_site`), and an EXISTING offer is the provider.
+
+Not converged: `project_scoped_action_offers` still keys executable Actions by
+the `offer_id` field and allocates their uids. Deriving them needs a key that
+lets a pinned, retired Action coexist with its replacement at one receiver,
+which is #255's to settle.
+
 **Deferred to step 4 (authored applications):**
 
 - *Recursive applications.* A template applied inside its own instance (a
@@ -1097,8 +1125,6 @@ listed at the end of this section.
 - EAGER scene-owner resolution in `_run_topology_passes`.
 - A lair placed off its declaration path, inside a town scene, still cannot
   provision its den, because the path walk starts at top level.
-- Fan-out reuse by `templ_hash` in `_existing_instance_for_template`, owned by
-  #788.
 
 Notes from the audit:
 

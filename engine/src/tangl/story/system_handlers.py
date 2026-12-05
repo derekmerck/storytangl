@@ -26,7 +26,6 @@ from tangl.media.media_resource import MediaDep
 from tangl.presentation.hints import layered
 from tangl.presentation.intent import Blocker
 from tangl.vm import (
-    Affordance,
     Dependency,
     Resolver,
     ResolutionPhase,
@@ -175,27 +174,6 @@ def gather_story_world_locals(*, caller, ctx, **_kw):
     return None
 
 
-def _has_tags(value: Any, *tags: str) -> bool:
-    actual = getattr(value, "tags", set()) or set()
-    return set(tags).issubset(actual)
-
-
-def _clear_dynamic_menu_actions(menu: MenuBlock, *, ctx) -> None:
-    graph = getattr(menu, "graph", None)
-    if graph is None:
-        return
-
-    for edge in list(menu.edges_out(Selector(has_kind=Action, trigger_phase=None))):
-        if _has_tags(edge, "dynamic", "fanout", "menu"):
-            graph.remove(edge.uid, _ctx=ctx)
-
-
-def _iter_menu_affordances(menu: MenuBlock):
-    for affordance in list(menu.edges_out(Selector(has_kind=Affordance))):
-        if _has_tags(affordance, "dynamic", "fanout"):
-            yield affordance
-
-
 @on_provision(
     wants_caller_kind=MenuBlock,
     wants_exact_kind=False,
@@ -205,34 +183,11 @@ def project_menu_affordances(*, caller, ctx, **_kw):
     """Project fanout-produced affordances into ordinary choice edges."""
     if not isinstance(caller, MenuBlock):
         return None
-    graph = getattr(caller, "graph", None)
-    if bool(getattr(graph, "frozen_shape", False)):
+    if bool(getattr(caller.graph, "frozen_shape", False)):
         return None
     if not caller.auto_provision:
         return None
-
-    _clear_dynamic_menu_actions(caller, ctx=ctx)
-
-    for index, affordance in enumerate(_iter_menu_affordances(caller)):
-        provider = affordance.successor
-        if provider is None:
-            provider = affordance.provider
-        if provider is None:
-            continue
-
-        Action(
-            registry=caller.graph,
-            label=f"menu_{caller.get_label()}_{index}",
-            predecessor_id=caller.uid,
-            successor_id=provider.uid,
-            fallback_text=provider.get_label(),
-            tags={"dynamic", "fanout", "menu"},
-            # Minimal cleanup-attribution token (synthesis item D): names the
-            # projecting family in the same channel sandbox already uses, so
-            # menu actions are as cleanup-explainable as sandbox interactions.
-            # Lifecycle/diagnostic only; tags remain the cleanup authority.
-            ui_hints={"source": "menu_fanout"},
-        )
+    caller.project_menu_actions(_ctx=ctx)
     return None
 
 

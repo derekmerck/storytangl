@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import Field
 
-from tangl.core import EntityTemplate, Node, Priority, Selector
+from tangl.core import EntityTemplate, Node, Priority, Selector, instance_uid
 from tangl.vm import (
     Affordance, Dependency, FindProvisioner, Requirement, TraversableNode, on_provision,
 )
@@ -31,14 +31,17 @@ def add_local_action_offer(
     owner: Block, template: EntityTemplate[Action], *, ctx: VmPhaseCtx | None = None,
     label: str | None = None,
 ) -> ScopedActionOffer:
-    """Attach a receiver-local declaration; a label identifies generated occurrences.
+    """Attach a receiver-local declaration at its address under ``owner``.
 
-    Callers retain the offer and its template while construction inputs match, and
-    replace the template or remove the offer when those inputs change. Ordinary
-    scoped reconciliation owns the executable Action lifecycle.
+    The offer lives at ``instance_uid(owner, key)``. The key is ``label`` for a
+    generated occurrence whose content may change while its identity stays;
+    otherwise it is the template, whose uid is its content. Callers retain the
+    offer and its template while construction inputs match, and replace the
+    template or remove the offer when those inputs change. Ordinary scoped
+    reconciliation owns the executable Action lifecycle.
     """
     return ScopedActionOffer(
-        uid=_next_provision_uid(_ctx=ctx), label=label,
+        uid=instance_uid(owner.uid, label or template.uid), label=label,
         registry=owner.graph, predecessor_id=owner.uid, requirement=Requirement(),
         source_requirement=Requirement(uid=owner.uid), action_template=template,
     )

@@ -5,8 +5,10 @@ from typing import Any
 
 from pydantic import Field
 
-from tangl.vm import TraversableNode
+from tangl.core import Selector, instance_uid
+from tangl.vm import Affordance, TraversableNode
 
+from .action import Action
 from .block import Block
 from .scene import Scene
 
@@ -67,3 +69,38 @@ class MenuBlock(Block):
             return provider.action_name
         value = provider.locals.get("menu_text")
         return value if isinstance(value, str) else ""
+
+    def project_menu_actions(self, *, _ctx=None) -> None:
+        """Hold this menu's choices to its fan-out bindings, one Action per binding.
+
+        The Action for a binding lives at ``instance_uid(menu, affordance)``, so a
+        provider that stays keeps its choice and id across re-planning, and a
+        retired binding takes its choice with it. Labels are positional terms,
+        refreshed each pass.
+        """
+        wanted = {
+            instance_uid(self.uid, affordance.uid): affordance
+            for affordance in self.edges_out(Selector(has_kind=Affordance, has_tags=_FANOUT_TAGS))
+            if affordance.successor is not None
+        }
+        for action in list(self.edges_out(Selector(has_kind=Action, has_tags=_MENU_ACTION_TAGS))):
+            if action.uid not in wanted:
+                self.graph.remove(action.uid, _ctx=_ctx)
+        for index, (uid, affordance) in enumerate(wanted.items()):
+            action = self.graph.get(uid)
+            if action is None:
+                action = Action(
+                    uid=uid,
+                    registry=self.graph,
+                    predecessor_id=self.uid,
+                    successor_id=affordance.successor_id,
+                    tags=set(_MENU_ACTION_TAGS),
+                    # Lifecycle attribution token; tags remain the cleanup authority.
+                    ui_hints={"source": "menu_fanout"},
+                )
+            action.label = f"menu_{self.get_label()}_{index}"
+            action.fallback_text = affordance.successor.get_label()
+
+
+_FANOUT_TAGS = {"dynamic", "fanout"}
+_MENU_ACTION_TAGS = {"dynamic", "fanout", "menu"}

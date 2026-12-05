@@ -43,15 +43,18 @@ class TokenDefinitionResolver(Protocol):
     ) -> Singleton | None: ...
 
 
-def instance_uid(scope: UUID, declaration: UUID) -> UUID:
-    """Return the id of ``declaration`` applied inside the runtime instance ``scope``.
+def instance_uid(scope: UUID, key: UUID | str) -> UUID:
+    """Return the address of ``key`` inside the runtime instance ``scope``.
 
-    A declared child is addressed by the instance it lives in and the
-    declaration it realizes, so each application of a template reaches its own
-    children by arithmetic, and a reopened story needs no index to find them.
-    Top-level declarations live in the graph itself.
+    Whatever an instance generates lives at ``uuid5(scope, key)``. A declared
+    child is keyed by the declaration it realizes, so each application of a
+    template reaches its own children by arithmetic, and a reopened story needs
+    no index to find them; top-level declarations live in the graph itself.
+    Generated edges follow the same rule: a fan-out keys each binding by its
+    provider, a game keys each move offer by the move. Re-planning computes the
+    address, finds what already lives there, and builds only on a miss.
     """
-    return uuid5(scope, declaration.hex)
+    return uuid5(scope, key.hex if isinstance(key, UUID) else key)
 
 
 def in_scope(item: GraphItem, scope: GraphItem | None) -> bool:

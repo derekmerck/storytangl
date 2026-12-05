@@ -16,7 +16,6 @@ from tangl.vm.ctx import VmPhaseCtx
 from tangl.vm.runtime.frame import PhaseCtx
 from tangl.vm.provision.materialization import resolve_story_materialize_hook
 from tangl.vm import (
-    Affordance,
     Blocker,
     Dependency,
     Fanout,
@@ -412,10 +411,8 @@ class StoryMaterializer:
         if state.graph.frozen_shape:
             fanouts = self._sorted_fanouts(state=state)
             self._prelink_fanouts(fanouts=fanouts, state=state)
-            self._project_prelinked_menu_actions_for_menus(
-                menus=self._sorted_menu_blocks(state=state),
-                state=state,
-            )
+            for menu in self._sorted_menu_blocks(state=state):
+                menu.project_menu_actions()
         self._verify_prelinked_story_graph(state=state)
         self._raise_on_unresolved_hard_dependencies(state=state)
 
@@ -1171,15 +1168,6 @@ class StoryMaterializer:
             resolver.resolve_fanout(fanout, _ctx=ctx)
             state.report.bump_prelinked("fanout_resolved")
 
-    def _project_prelinked_menu_actions_for_menus(
-        self,
-        *,
-        menus: list[MenuBlock],
-        state: _MaterializationState,
-    ) -> None:
-        for menu in menus:
-            self._project_prelinked_menu_actions(menu=menu, state=state)
-
     @staticmethod
     def _verify_prelinked_story_graph(*, state: _MaterializationState) -> None:
         assert_traversal_contracts(state.graph)
@@ -1217,44 +1205,6 @@ class StoryMaterializer:
             graph=state.graph,
             cursor_id=cursor_id,
         )
-
-    def _project_prelinked_menu_actions(
-        self,
-        *,
-        menu: MenuBlock,
-        state: _MaterializationState,
-    ) -> None:
-        graph = state.graph
-
-        for edge in list(menu.edges_out(Selector(has_kind=Action, trigger_phase=None))):
-            tags = getattr(edge, "tags", set()) or set()
-            if {"dynamic", "fanout", "menu"}.issubset(tags):
-                graph.remove(edge.uid)
-
-        affordances = [
-            affordance
-            for affordance in menu.edges_out(Selector(has_kind=Affordance))
-            if {"dynamic", "fanout"}.issubset(getattr(affordance, "tags", set()) or set())
-        ]
-
-        for index, affordance in enumerate(affordances):
-            provider = affordance.successor or affordance.provider
-            if provider is None:
-                continue
-
-            Action(
-                registry=graph,
-                label=f"menu_{menu.get_label()}_{index}",
-                predecessor_id=menu.uid,
-                successor_id=provider.uid,
-                fallback_text=provider.get_label(),
-                tags={"dynamic", "fanout", "menu"},
-                # Same minimal cleanup-attribution token as the lazy
-                # project_menu_affordances path (synthesis item D), so menu
-                # actions are equally cleanup-explainable whether they were
-                # eager-built (frozen shape) here or planning-projected.
-                ui_hints={"source": "menu_fanout"},
-            )
 
     @staticmethod
     def _coerce_str(value: Any) -> str | None:
