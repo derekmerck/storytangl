@@ -43,6 +43,9 @@ mirrored. It checks that a map plate keeps the room staged, and that the next
 room replaces the room and stations its figure on the right. A reload then
 restores the whole journal as one envelope, and the stage, folded at journal
 steps, shows that room without the earlier clerk.
+`music.spec.ts` enables BGM with a browser click, verifies live decoding and
+playback from generated WAVs, checks that the same cue keeps playing across a
+choice, and restores only the current cue after reload. The probe needs no LFS.
 `preferences.spec.ts` plays `repartee_loop` and changes its declared preferences
 from the drawer. "Clerk motion" changes the clerk's resolved clip
 (`data-clip`); playback is not yet implemented. "Decorative sprites" hides and

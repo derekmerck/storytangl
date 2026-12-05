@@ -7,8 +7,9 @@ import AppFooter from '@/components/AppFooter.vue'
 import StoryStatus from '@/components/StoryStatus.vue'
 import WorldPreferences from '@/components/WorldPreferences.vue'
 import StoryFlow from '@/components/story/StoryFlow.vue'
+import StoryMusic from '@/components/story/StoryMusic.vue'
 import { DEFAULT_STAGE_EXTENT } from '@/components/story/stage'
-import type { InfoState, RuntimeEnvelope, UserInfo } from '@/types'
+import type { InfoState, RuntimeEnvelope, StoryFragment, UserInfo } from '@/types'
 import { useGlobal } from '@/composables/globals'
 import { clearPlayerSecret, loadPlayerSecret } from '@/playerSession'
 import { useStore } from '@/store'
@@ -39,7 +40,23 @@ const sessionBusy = computed(
   () => sessionLoading.value || writePending.value || sessionUncertain.value
 )
 
-const resetSession = () => {
+const music = ref<StoryFragment | null>(null)
+let musicLedger: string | undefined
+
+const syncMusic = (envelope: RuntimeEnvelope) => {
+  const ledger = envelope.metadata?.ledger_id
+  if (typeof ledger === 'string' && ledger !== musicLedger) {
+    musicLedger = ledger
+    music.value = null
+  }
+  if (envelope.presentation) music.value = envelope.presentation.music
+}
+
+const resetSession = ({ keepMusic = false } = {}) => {
+  if (!keepMusic) {
+    music.value = null
+    musicLedger = undefined
+  }
   sessionGeneration.value += 1
   activeSession.value = null
   infoState.value = null
@@ -77,14 +94,15 @@ const activateSession = (envelope: RuntimeEnvelope, current: RuntimeEnvelope) =>
   if (store.current_user)
     store.current_user.current_ledger_id = envelope.metadata!.ledger_id as string
   activeSession.value = {
-    envelope,
+    envelope: { ...envelope, presentation: current.presentation },
     choiceIds: current.fragments.filter(isChoiceFragment).map((fragment) => fragment.uid),
   }
+  syncMusic(current)
   sessionUncertain.value = false
 }
 
-const resumeStory = async () => {
-  resetSession()
+const resumeStory = async ({ keepMusic = false } = {}) => {
+  resetSession({ keepMusic })
   const generation = sessionGeneration.value
   sessionLoading.value = true
   try {
@@ -161,8 +179,9 @@ const startStory = async (worldId: string) => {
 const resynchronizeStory = async (message: string) => {
   writePending.value = false
   sessionError.value = `${message} Checking the current story before another move.`
-  await resumeStory()
+  await resumeStory({ keepMusic: true })
   if (activeSession.value) sessionError.value = message
+  else music.value = null
 }
 
 const bootstrapPlayer = async (action: () => Promise<void>) => {
@@ -260,6 +279,7 @@ const normalizeInfoState = (value: unknown): InfoState | null => {
 }
 
 const handleStoryUpdate = (envelope: RuntimeEnvelope) => {
+  syncMusic(envelope)
   const initialStep = activeSession.value?.envelope.step
   if (initialStep != null && envelope.step != null && envelope.step > initialStep) {
     sessionError.value = null
@@ -348,6 +368,7 @@ const handleStoryUpdate = (envelope: RuntimeEnvelope) => {
               <p v-if="!activeSession && !sessionLoading && !sessionError">
                 Choose a world from Worlds to start a story.
               </p>
+              <StoryMusic :cue="music" />
               <StoryFlow
                 v-if="activeSession"
                 :key="sessionGeneration"
