@@ -52,7 +52,7 @@ def test_scene_role_dict_without_references_logs_warning(base_scene_data: dict, 
                 **base_scene_data,
                 "roles": {
                     "scribe": {
-                        "actor_conditions": ["ready"],
+                        "requirement_policy": "EXISTING",
                     }
                 },
             }
@@ -84,7 +84,7 @@ def test_scene_setting_dict_without_refs_logs_warning(base_scene_data: dict, cap
                 **base_scene_data,
                 "settings": {
                     "library": {
-                        "location_conditions": ["open"],
+                        "requirement_policy": "EXISTING",
                     }
                 },
             }
