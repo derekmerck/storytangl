@@ -165,6 +165,7 @@ class TemplateProvisioner:
     registries: SkipValidation[Iterable[TemplateRegistry]] = ()
     request_ctx: str = ""
     graph: Any | None = None
+    scope: Any | None = None
     story_materialize: Callable[[EntityTemplate, Any], Entity] | None = None
     materialize_node: Callable[..., Entity] | None = None
 
@@ -279,7 +280,7 @@ class TemplateProvisioner:
 
                 chain = None
                 if is_episode_requirement and requirement.is_qualified:
-                    chain = build_plan(target_ctx, self.graph)
+                    chain = build_plan(target_ctx, self.graph, self.scope)
 
                 yield ProvisionOffer(
                     origin_id="TemplateProvisioner",

@@ -1046,16 +1046,26 @@ The three characterized witnesses for rows 1–3 pass under one rule. The
 assumption families they sample are not fully retired: the residual sites are
 listed at the end of this section.
 
-- **Address.** A runtime node made from declaration `D` at its declared site
-  has id `instance_uid(A, D)` = `uuid5(A, D)`. `A` is the instance it lives in:
-  the live instance of `D`'s declared parent, or the graph itself for a
-  top-level declaration. EAGER and LAZY therefore give a declared node the same
-  id relative to its graph. An *application*, meaning a template applied away
-  from its site (a lair near each town), is the one node whose id is not
-  derived this way. Its id will be `uuid5(template, anchor, existence inputs)`
-  once authors can name those (step 4 of #741). Until then the witnesses make
-  applications by hand, and they take the allocator's id. That is enough for
-  this rule, not proof of the application contract.
+- **Address.** A runtime node made from declaration `D` has id
+  `instance_uid(S, D)` = `uuid5(S, D)`, where `S` is its site. For a declared
+  node the site is the instance it lives in: the live instance of `D`'s
+  declared parent, or the graph itself for a top-level declaration. EAGER and
+  LAZY therefore give a declared node the same id relative to its graph.
+- **Receivers (#798).** A template is an affordance for the provisioner:
+  a scope says where it may come into existence, and a predicate says under
+  which conditions. It has two gates for "where", in two spaces.
+  `admission_scope` works in declaration space: it can range over things that
+  do not exist yet, such as other templates, concepts, and anything off the
+  episodic process. Today it is a path glob derived from the declaration, a
+  bootstrap. An authored `receiver` works in the live graph, as an affordance
+  does. It is a `Selector` over the requester and its ancestors
+  (`receiver: {has_tags: [town]}`, one lair per town). The nearest match
+  receives the instance, which lives at `instance_uid(receiver, D)` and
+  records `receiver_id`. A template with a receiver has no instance at its
+  declared site, so the eager factory skips it, and EAGER prelink makes one
+  for each receiver it reaches. Provisioning makes the instance inside the
+  step that asks for it, so that step's delta holds it: rollback removes it
+  and replay rebuilds it at the same id, with no ledger machinery.
 - **Address first.** The address is computed before anything is built: build
   the chain to the site, look the address up, and construct only on a miss,
   with the final uid supplied from the outset (`Resolver._provide_at_site`,
@@ -1073,21 +1083,36 @@ listed at the end of this section.
   readied before the reader arrives is scoped to the action's block, not to the
   reader. `in_scope` only filters. Among candidates visible from outside both
   instances it ranks nothing, so a bare `lair` seen from a town is still
-  ambiguous between applications.
+  ambiguous between applications. An instance with a receiver, seen from
+  outside every instance of its declaration, is visible only at or under its
+  receiver, so the north town never sees the south town's lair.
 - **Persistence.** Nothing new is persisted. `templ_id`, uid and membership are
   enough, and a reopened story finds children by the same arithmetic. Saved
   stories from before this change carry allocator ids and are not migrated. Run
   the Cedar and CWGB fresh-story suites before advancing their pins.
 
-**Deferred to step 4 (authored applications):**
+**Deferred (authored applications beyond a receiver):**
 
 - *Recursive applications.* A template applied inside its own instance (a
   lair within a lair) puts one declaration twice in a candidate's ancestry.
   `in_scope` compares every occurrence with the requester's nearest one, so it
   would hide even the correct inner child. Which occurrence governs belongs to
   authored application semantics, and the implementation does not settle it.
-- *Applications as ledger events.* Hand-made applications are not recorded
-  steps. Rollback returns to the last step that contained them.
+- *Receivers supplied by the requirement.* A template's scope is necessary
+  (where it may ever apply); the requirement that pulls it in is sufficient.
+  Jane in book 1 needs a red outfit, a global outfit template satisfies it,
+  and Jane receives it through the dependency, not through the outfit's
+  scope. The same rule gives it `instance_uid(jane, outfit)`, with the
+  dependency's source as the default receiver. It is not wired: creations
+  away from a site (roles, assets, fan-out) still take allocator ids, which
+  meets row 4 and #788. Declaration-space admission is the backstop when
+  neither side exists yet.
+- *Existence inputs from the predicate.* "One lair per dragon" would key the
+  instance on what the template's predicate binds, not only on its receiver.
+  No world needs it yet.
+- *EAGER prelink is one pass.* Prelink makes each town's lair and mouth, but
+  dependencies of nodes it creates are not prelinked in the same pass, so the
+  den is still made in play. Its address is the same either way.
 
 **Residual single-instance sites, with no witness yet:**
 
@@ -1102,11 +1127,9 @@ listed at the end of this section.
 
 Notes from the audit:
 
-- The witnesses have to make the applications themselves, with
-  `materialize_template_entity` and `_ensure_runtime_container_entry`, because
-  no authored vocabulary yet names an anchor or existence inputs. That
-  vocabulary is the first piece of instance-id work. Each witness has an
-  unmarked one-lair control running the same harness.
+- Since #798 the witnesses make both lairs by ordinary choices from a lair
+  template that names its receiver, not by hand. Each witness has an unmarked
+  one-lair control running the same harness.
 - Each mechanism was checked by sabotage. Making `_parent_for_chain_plan` pick
   the receiving lair passes witness 1. Witness 2 passes only when all three
   path lookups (wiring, `FindProvisioner`, `_existing_target_provider`) are

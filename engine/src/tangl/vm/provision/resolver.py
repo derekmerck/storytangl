@@ -10,6 +10,7 @@ from tangl.core import (
     EntityTemplate,
     Priority,
     RegistryAware,
+    find_receiver,
     in_scope,
     instance_uid,
     TemplateRegistry,
@@ -82,8 +83,15 @@ class _StructuralChainPlan:
 
 
 def _scope(_ctx: VmPhaseCtx | None) -> Any | None:
-    """The node a request is made from: lookups see its instances first."""
-    return _ctx.cursor if _ctx is not None else None
+    """The node a request is made from: lookups see its instances first.
+
+    A request made from an edge (an action's destination, prelinked) is made
+    from the edge's source, as it is when play readies it from that block.
+    """
+    if _ctx is None:
+        return None
+    cursor = _ctx.cursor
+    return cursor.predecessor if isinstance(cursor, Edge) else cursor
 
 
 @dataclass
@@ -239,6 +247,7 @@ class Resolver:
             registries=self.template_scope_groups,
             request_ctx=request_ctx,
             graph=graph,
+            scope=_scope(_ctx),
             story_materialize=story_materialize,
             materialize_node=materialize_template_entity,
         )
@@ -1017,14 +1026,16 @@ class Resolver:
         if template is None:
             raise ValueError(f"Missing structural template for segment {segment_path!r}")
 
+        address, receiver_id = self._address(template, parent=parent, graph=graph, _ctx=_ctx)
         created = self._materialize_node(
             template,
             _ctx=_ctx,
             role=MaterializeRole.PROVISION_INTERMEDIATE,
-            uid=instance_uid((parent or graph).uid, template.uid),
+            uid=address,
         )
         if not isinstance(created, RegistryAware):
             raise TypeError("Structural template materialization must yield RegistryAware nodes")
+        created.receiver_id = receiver_id
         graph.add(created, _ctx=_ctx)
         return created, template
 
@@ -1044,23 +1055,53 @@ class Resolver:
         )
 
     @staticmethod
+    def _address(
+        template: EntityTemplate,
+        *,
+        parent: Any | None,
+        graph: Any,
+        _ctx: VmPhaseCtx | None = None,
+    ) -> tuple[UUID, UUID | None]:
+        """Return where ``template``'s instance lives, and the receiver that admitted it.
+
+        One formula, ``instance_uid(site, template)``. A declared child's site
+        is its parent instance, or the graph. A template that names a receiver
+        lives at the live node that matches around the requester
+        (:func:`~tangl.core.find_receiver`), so each town receives its own
+        lair, made inside the step that needs it.
+        """
+        if template.receiver is None:
+            return instance_uid((parent or graph).uid, template.uid), None
+        requester = _scope(_ctx)
+        receiver = find_receiver(template.receiver, requester) if requester is not None else None
+        if receiver is None:
+            raise ValueError(
+                f"{template.get_label()!r} is received by {template.receiver!r}; "
+                f"nothing at or around {requester!r} matches"
+            )
+        return instance_uid(receiver.uid, template.uid), receiver.uid
+
+    @classmethod
     def _provide_at_site(
+        cls,
         offer: ProvisionOffer,
         *,
         parent: Any | None,
         graph: Any,
         _ctx: VmPhaseCtx | None = None,
     ) -> tuple[Any, bool]:
-        """Find or make ``offer``'s declared child at its address under ``parent``.
+        """Find or make ``offer``'s child at its address (see :meth:`_address`).
 
         The address comes first, so nothing is constructed or allocated when the
         child already lives there. Returns the provider and whether it is new.
         """
-        address = instance_uid((parent or graph).uid, offer.candidate.uid)
+        address, receiver_id = cls._address(offer.candidate, parent=parent, graph=graph, _ctx=_ctx)
         existing = graph.get(address)
         if existing is not None:
             return existing, False
-        return offer.callback(_ctx=_ctx, uid=address), True
+        provider = offer.callback(_ctx=_ctx, uid=address)
+        provider.receiver_id = receiver_id
+        return provider, True
 
     @staticmethod
     def _offer_template(offer: ProvisionOffer) -> EntityTemplate | None:

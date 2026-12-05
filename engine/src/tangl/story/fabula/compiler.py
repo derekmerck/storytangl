@@ -931,8 +931,9 @@ class StoryCompiler:
             scene_kind_fields = getattr(scene_kind, "model_fields", {})
             scene_roles = self._normalize_list(scene_data.get("roles"))
             scene_settings = self._normalize_list(scene_data.get("settings"))
+            receiver = scene_data.get("receiver")
             scene_payload_data: dict[str, Any] = {
-                **scene_data,
+                **{key: value for key, value in scene_data.items() if key != "receiver"},
                 "label": scene_data.get("label") or scene_label,
                 "roles": scene_roles,
                 "settings": scene_settings,
@@ -961,6 +962,7 @@ class StoryCompiler:
             )
             scene_templ = root.declare(
                 TemplateGroup, label=scene_label, payload=scene_payload,
+                receiver=Selector(**receiver) if receiver is not None else None,
             )
             self._collect_provider_ref_issues(
                 collector=collector,

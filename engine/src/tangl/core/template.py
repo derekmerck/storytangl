@@ -222,6 +222,13 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
     # Excluded from pydantic model_dump; generic unstructurable recursion handles payload.
     admission_scope: str | None = None
     # Optional target-context scope gate for provisioning admission.
+    receiver: Selector | None = None
+    # Which live node receives an instance of this template: the nearest node
+    # at or around the requester that matches. The instance belongs to it, at
+    # ``instance_uid(receiver, template)`` (one lair per town), and a template
+    # with a receiver has no instance at its declared site. This gate works in
+    # the live graph, as an affordance does; ``admission_scope`` works in
+    # declaration space, over templates and concepts that need not exist yet.
     declared_in: UUID | None = None
     # Where this template is declared: its group, or the namespace of the registry
     # it was registered in by name. ``None`` for a definition that is never
@@ -282,10 +289,10 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
         payload = self.payload.unstructure()
         for f in NONGENERIC_FIELDS:
             payload.pop(f, None)
-        return {
-            "payload": payload,
-            "admission_scope": self.admission_scope,
-        }
+        content = {"payload": payload, "admission_scope": self.admission_scope}
+        if self.receiver is not None:  # who may receive it is shape
+            content["receiver"] = dict(self.receiver.__pydantic_extra__ or {})
+        return content
 
     @classmethod
     def from_entity(cls, entity: Entity):
