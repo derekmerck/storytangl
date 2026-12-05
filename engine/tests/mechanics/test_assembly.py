@@ -321,15 +321,16 @@ def test_component_manager_registers_fresh_component_with_owner_registry() -> No
     assert manager.get_slot("alpha") == [component]
 
 
-def test_component_manager_unassigns_transient_cache_entry() -> None:
+def test_component_manager_without_a_graph_owner_holds_components_directly() -> None:
     manager = TestComponentManager()
     component = TestComponent(label="part")
 
     manager.assign("alpha", component)
+    assert manager.get_slot("alpha") == [component]
     manager.unassign("alpha", component)
 
     assert manager.slot_wallet_ids == {}
-    assert component.uid not in manager._component_cache
+    assert not manager.assignments
 
 
 def test_component_manager_structure_rejects_unrelated_kind() -> None:

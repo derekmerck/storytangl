@@ -107,11 +107,11 @@ def test_connector_group_registers_assigned_connectors_with_owner_graph() -> Non
     assert owner.connections.get_slot("usb") == [plug]
 
 
-def test_prebuilt_connection_group_registers_connectors_when_owner_enters_graph() -> None:
+def test_a_device_built_on_a_graph_restores_its_connectors() -> None:
     graph = Graph()
-    pc = build_pc()
+    pc = build_pc(graph)
 
-    graph.add(pc)
+    assert graph.get(pc.connections.get_slot("power")[0].uid) is not None
     restored = Graph.structure(graph.unstructure())
     restored_pc = restored.find_one(Selector(label="pc"))
     restored_power = restored.find_one(Selector(label="pc-power-socket"))
@@ -204,28 +204,54 @@ def test_connection_ids_are_json_safe_constructor_form() -> None:
     }
 
 
-def test_disconnect_drops_remote_cache_entries() -> None:
-    pc = ConnectedDevice(label="pc")
-    cable = ConnectedDevice(label="cable")
+def test_peers_resolve_through_the_shared_graph_across_managers() -> None:
+    graph = Graph()
+    pc = graph.add_node(kind=ConnectedDevice, label="pc")
+    cable = graph.add_node(kind=ConnectedDevice, label="cable")
     pc_power = pc.add_connector("power", endpoint("pc-power-socket", "power", "socket"))
     cable_power = cable.add_connector("power", endpoint("cable-power-plug", "power", "plug"))
 
     pc.connections.connect(pc_power, cable_power, other_manager=cable.connections)
 
-    assert cable_power.uid in pc.connections._component_cache
-    assert pc_power.uid in cable.connections._component_cache
+    assert pc.connections.connected_to(pc_power) is cable_power
+    assert cable.connections.connected_to(cable_power) is pc_power
 
     pc.connections.disconnect(pc_power, cable_power, other_manager=cable.connections)
 
-    assert pc_power.uid in pc.connections._component_cache
-    assert cable_power.uid not in pc.connections._component_cache
-    assert cable_power.uid in cable.connections._component_cache
-    assert pc_power.uid not in cable.connections._component_cache
+    assert pc.connections.connected_to(pc_power) is None
+    assert graph.get(cable_power.uid) is cable_power
+
+
+def test_ends_on_a_graph_and_held_standalone_do_not_connect() -> None:
+    graph = Graph()
+    pc = graph.add_node(kind=ConnectedDevice, label="pc")
+    pc_power = pc.add_connector("power", endpoint("pc-power-socket", "power", "socket"))
+    loose = ConnectedDevice(label="loose-cable")
+    loose_power = loose.add_connector("power", endpoint("loose-power-plug", "power", "plug"))
+
+    assert not pc.connections.can_connect(pc_power, loose_power, other_manager=loose.connections)
+    with pytest.raises(ValueError):
+        pc.connections.connect(pc_power, loose_power, other_manager=loose.connections)
+
+
+def test_standalone_devices_connect_without_a_graph() -> None:
+    pc = build_pc()
+    cable_bundle = build_pc_cable_bundle()
+
+    pairings = pc.connections.connect_group(cable_bundle.connections)
+
+    assert pc.connections.is_complete
+    for socket, plug in pairings:
+        assert pc.connections.connected_to(socket) is plug
+        assert cable_bundle.connections.connected_to(plug) is socket
+    with pytest.raises(ValueError):
+        Graph().add(pc)
 
 
 def test_pc_like_connection_group_completes_against_matching_cable_bundle() -> None:
-    pc = build_pc()
-    cable_bundle = build_pc_cable_bundle()
+    graph = Graph()
+    pc = build_pc(graph)
+    cable_bundle = build_pc_cable_bundle(graph)
 
     assert not pc.connections.is_complete
     assert pc.connections.can_connect_group(cable_bundle.connections)
@@ -237,8 +263,9 @@ def test_pc_like_connection_group_completes_against_matching_cable_bundle() -> N
 
 
 def test_pc_like_connection_group_rejects_incomplete_cable_bundle() -> None:
-    pc = build_pc()
-    cable_bundle = ConnectedDevice(label="incomplete-cable-bundle")
+    graph = Graph()
+    pc = build_pc(graph)
+    cable_bundle = graph.add_node(kind=ConnectedDevice, label="incomplete-cable-bundle")
     cable_bundle.add_connector("power", connector("cable-power-plug", "power", "plug"))
 
     assert not pc.connections.can_connect_group(cable_bundle.connections)
@@ -248,11 +275,13 @@ def test_pc_like_connection_group_rejects_incomplete_cable_bundle() -> None:
 
 
 def test_required_connection_slots_must_have_connectors() -> None:
-    pc = ConnectedDevice(
+    graph = Graph()
+    pc = graph.add_node(
+        kind=ConnectedDevice,
         label="pc",
         connections=DeviceConnectionGroup(required_connection_slots={"power"}),
     )
-    cable_bundle = build_pc_cable_bundle()
+    cable_bundle = build_pc_cable_bundle(graph)
 
     assert not pc.connections.is_complete
     assert not pc.connections.can_connect_group(cable_bundle.connections)

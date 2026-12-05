@@ -30,7 +30,7 @@ from tangl.mechanics.games import (
 from tangl.mechanics.games.aggregate_force_game import ForceCommitMove
 from tangl.mechanics.games.call_response_game import CallResponseGame
 from tangl.mechanics.games.corridor_game import CorridorGame, CorridorMove, TwentyTwoGame
-from tangl.mechanics.games.credentials_game import CredentialsGame
+from tangl.mechanics.games.credentials_game import CredentialsGame, CredentialsGameHandler
 from tangl.mechanics.games.game import Game, Move, RoundRecord
 from tangl.mechanics.games.enums import RoundResult
 from tangl.mechanics.games.incremental_game import IncrementalGame, IncrementalMove
@@ -99,13 +99,16 @@ def test_concrete_history_and_pending_types_survive_json_before_update(
     game_class: type[Game[Move]], player: Move, opponent: Move, pending: Move,
 ) -> None:
     game = game_class()
+    graph = Graph(label="typed_game_state")
+    block = graph.add_node(kind=GameStatePersistBlock, label="game", game_state=game)
+    if game_class is CredentialsGame:
+        # A credential shift has no candidates until setup builds them on the graph.
+        CredentialsGameHandler().setup(block.game)
     game.history.extend([
         RoundRecord(1, player, opponent, RoundResult.WIN),
         RoundRecord(2, opponent, None, RoundResult.CONTINUE),
     ])
     game.opponent_next_move = pending
-    graph = Graph(label="typed_game_state")
-    graph.add_node(kind=GameStatePersistBlock, label="game", game_state=game)
 
     after = _reload(graph, through_json=True)
 

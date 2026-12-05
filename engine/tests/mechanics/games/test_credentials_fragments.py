@@ -7,6 +7,9 @@ update across rounds.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import partial
+
 from tangl.core import Graph, Selector, TokenCatalog
 from tangl.journal.fragments import (
     ContentFragment,
@@ -37,8 +40,9 @@ from tangl.vm import Frame, VmPhaseCtx
 from engine.tests.mechanics.games.credentials_helpers import make_credential_case as CredentialCase
 
 
-def _case() -> CredentialCase:
+def _case(owner: object | None = None) -> CredentialCase:
     return CredentialCase(
+        owner=owner,
         candidate_name="Edda Marrow",
         presented_documents={
             "passport": "A worn passport.",
@@ -49,8 +53,9 @@ def _case() -> CredentialCase:
     )
 
 
-def _renderable_case() -> CredentialCase:
+def _renderable_case(owner: object | None = None) -> CredentialCase:
     return CredentialCase(
+        owner=owner,
         candidate_name="Edda Marrow",
         presented_documents={"passport": "A worn passport."},
         id_card=CredentialToken(indication=Indication.TRAVEL),
@@ -58,6 +63,7 @@ def _renderable_case() -> CredentialCase:
 
 
 def _attested_case(
+    owner: object | None = None,
     *,
     status: CredentialStatus = CredentialStatus.VALID,
     issuer_group: str | None = "immigration",
@@ -113,7 +119,7 @@ def _attested_case(
         candidate_name="Edda Marrow",
         presented_documents=presented_documents or {},
         packet_manager=materialize_packet(
-            owner=object(),
+            owner=owner,
             region=Region.LOCAL,
             purpose=Indication.WORK,
             id_card=CredentialToken(
@@ -134,8 +140,12 @@ def _attested_case(
     )
 
 
-def _game(*cases: CredentialCase) -> tuple[CredentialsGame, CredentialsGameHandler]:
-    game = CredentialsGame(roster=list(cases) or [_case()])
+CaseBuilder = Callable[..., CredentialCase]
+
+
+def _game(*builders: CaseBuilder) -> tuple[CredentialsGame, CredentialsGameHandler]:
+    """A standalone shift: no graph owner, so packets are plain slot policy."""
+    game = CredentialsGame(roster=[build() for build in builders or (_case,)])
     handler = CredentialsGameHandler()
     handler.setup(game)
     return game, handler
@@ -147,13 +157,13 @@ class _CredentialsBlock(HasGame, Block):
 
 
 def _live_game(
-    *cases: CredentialCase,
+    *builders: CaseBuilder,
 ) -> tuple[_CredentialsBlock, CredentialsGameHandler, VmPhaseCtx]:
+    """A shift on a graph: each case's packet is built on the block's graph."""
     graph = Graph(label="credential-journal")
-    block = graph.add_node(
-        kind=_CredentialsBlock,
-        label="checkpoint",
-        game_state=CredentialsGame(roster=list(cases) or [_case()]),
+    block = graph.add_node(kind=_CredentialsBlock, label="checkpoint")
+    block.game_state = CredentialsGame(
+        roster=[build(owner=block) for build in builders or (_case,)]
     )
     handler = block.game_handler
     handler.setup(block.game)
@@ -166,7 +176,7 @@ def _by_type(fragments, kind):
 
 class TestStructuredEmission:
     def test_initial_arrival_precedes_the_structured_packet_surface(self) -> None:
-        block, handler, ctx = _live_game(_renderable_case())
+        block, handler, ctx = _live_game(_renderable_case)
 
         fragments = handler.get_journal_fragments(block.game, ctx=ctx)
         content = _by_type(fragments, ContentFragment)
@@ -188,7 +198,7 @@ class TestStructuredEmission:
         )
 
     def test_same_candidate_moves_do_not_repeat_arrival_narration(self) -> None:
-        block, handler, ctx = _live_game(_renderable_case())
+        block, handler, ctx = _live_game(_renderable_case)
         handler.receive_move(block.game, ("inspect", "passport"))
 
         content = _by_type(handler.get_journal_fragments(block.game, ctx=ctx), ContentFragment)
@@ -197,7 +207,7 @@ class TestStructuredEmission:
         assert all("present their documents" not in fragment.content for fragment in content)
 
     def test_decision_introduces_exactly_one_next_candidate_after_its_outcome(self) -> None:
-        block, handler, ctx = _live_game(_case(), CredentialCase(candidate_name="Tomas Vey"))
+        block, handler, ctx = _live_game(_case, partial(CredentialCase, candidate_name="Tomas Vey"))
         handler.receive_move(block.game, ("inspect", "passport"))
         handler.receive_move(block.game, ("decide", "deny"))
 
@@ -226,7 +236,7 @@ class TestStructuredEmission:
         assert all("present their documents" not in fragment.content for fragment in content)
 
     def test_profile_can_replace_arrival_wording_with_the_same_bindings(self) -> None:
-        block, handler, ctx = _live_game(_renderable_case())
+        block, handler, ctx = _live_game(_renderable_case)
         block.game.presentation.candidate_arrival_template = (
             "Hall monitor meets {{ candidate_name }}: "
             "{{ render_as(candidate, 'presence_description') }}"
@@ -328,7 +338,7 @@ class TestStructuredEmission:
         assert candidate_uid(handler_a, game_a) != candidate_uid(handler_b, game_b)
 
     def test_no_structural_pieces_once_shift_complete(self) -> None:
-        game, handler = _game(_case())  # single-candidate shift
+        game, handler = _game(_case)  # single-candidate shift
         handler.receive_move(game, ("inspect", "passport"))
         handler.receive_move(game, ("decide", "deny"))
         assert game.shift_complete
@@ -341,7 +351,7 @@ class TestStructuredEmission:
     def test_arriving_candidate_pieces_on_non_final_decision(self) -> None:
         # Two-candidate shift: deciding case 0 advances to case 1, whose pieces
         # arrive alongside the "next traveler" prose.
-        game, handler = _game(_case(), CredentialCase(candidate_name="Tomas Vey"))
+        game, handler = _game(_case, partial(CredentialCase, candidate_name="Tomas Vey"))
         handler.receive_move(game, ("inspect", "passport"))
         handler.receive_move(game, ("decide", "deny"))
 
@@ -352,7 +362,8 @@ class TestStructuredEmission:
         assert candidate and candidate[0].content == "Tomas Vey"
 
     def test_component_documents_share_ordered_content_with_packet_prose(self) -> None:
-        case = CredentialCase(
+        case = partial(
+            CredentialCase,
             candidate_name="Edda Marrow",
             presented_documents={
                 "passport": "A blue passport.",
@@ -395,7 +406,7 @@ class TestStructuredEmission:
         assert "component_id" not in baggage.properties
 
     def test_visible_attestation_is_shared_by_packet_prose_and_document_piece(self) -> None:
-        block, handler, ctx = _live_game(_attested_case())
+        block, handler, ctx = _live_game(_attested_case)
 
         fragments = handler.get_journal_fragments(block.game, ctx=ctx)
         packet_prose = _by_type(fragments, ContentFragment)[1].content
@@ -416,7 +427,7 @@ class TestStructuredEmission:
         ] == permit.properties["visible_parts"]
 
     def test_visible_observations_are_ordered_and_shared_by_packet_and_piece(self) -> None:
-        block, handler, ctx = _live_game(_attested_case(valid_period=0))
+        block, handler, ctx = _live_game(partial(_attested_case, valid_period=0))
 
         fragments = handler.get_journal_fragments(block.game, ctx=ctx)
         packet_prose = _by_type(fragments, ContentFragment)[1].content
@@ -439,7 +450,7 @@ class TestStructuredEmission:
         ] == permit.properties["visible_parts"]
 
     def test_context_free_document_piece_includes_its_visible_attestation(self) -> None:
-        game, handler = _game(_attested_case(valid_period=0))
+        game, handler = _game(partial(_attested_case, valid_period=0))
 
         permit = next(
             piece
@@ -457,7 +468,7 @@ class TestStructuredEmission:
 
     def test_reissued_missing_seal_projects_an_ordinary_attestation(self) -> None:
         block, handler, ctx = _live_game(
-            _attested_case(
+            partial(_attested_case, 
                 status=CredentialStatus.MISSING_SEAL,
                 valid_period=0,
                 requestable=True,
@@ -486,7 +497,7 @@ class TestStructuredEmission:
 
     def test_reissued_bad_date_projects_an_ordinary_validity_line(self) -> None:
         block, handler, ctx = _live_game(
-            _attested_case(
+            partial(_attested_case, 
                 status=CredentialStatus.BAD_DATE,
                 valid_period=0,
                 requestable=True,
@@ -512,7 +523,7 @@ class TestStructuredEmission:
 
     def test_reissuing_a_permit_does_not_refresh_an_expired_id(self) -> None:
         block, handler, ctx = _live_game(
-            _attested_case(
+            partial(_attested_case, 
                 status=CredentialStatus.MISSING_SEAL,
                 valid_period=0,
                 id_status=CredentialStatus.EXPIRED,
@@ -566,7 +577,7 @@ class TestStructuredEmission:
         }
 
         for status, (attestation, validity) in expected.items():
-            block, handler, ctx = _live_game(_attested_case(status=status, valid_period=0))
+            block, handler, ctx = _live_game(partial(_attested_case, status=status, valid_period=0))
             permit = next(
                 piece
                 for piece in _by_type(
@@ -593,7 +604,7 @@ class TestStructuredEmission:
                 "An over-bright immigration seal sits beside the bearer line.",
             ),
         ):
-            block, handler, ctx = _live_game(_attested_case(status=status))
+            block, handler, ctx = _live_game(partial(_attested_case, status=status))
             fragments = handler.get_journal_fragments(block.game, ctx=ctx)
             permit = next(
                 piece
@@ -613,7 +624,7 @@ class TestStructuredEmission:
             CredentialStatus.EXPIRED,
             CredentialStatus.WRONG_HOLDER,
         ):
-            block, handler, ctx = _live_game(_attested_case(status=status))
+            block, handler, ctx = _live_game(partial(_attested_case, status=status))
             permit = next(
                 piece
                 for piece in _by_type(
@@ -629,10 +640,10 @@ class TestStructuredEmission:
 
     def test_non_attested_and_complete_replacement_documents_do_not_append_parts(self) -> None:
         no_attestation_block, no_attestation_handler, no_attestation_ctx = _live_game(
-            _attested_case(issuer_group=None)
+            partial(_attested_case, issuer_group=None)
         )
         replacement_block, replacement_handler, replacement_ctx = _live_game(
-            _attested_case(
+            partial(_attested_case, 
                 valid_period=0,
                 presented_documents={"Work Permit": "A hand-written work permit."}
             )
@@ -658,7 +669,8 @@ class TestStructuredEmission:
         assert replacement.properties["visible_parts"] == []
 
     def test_default_identity_projection_uses_the_same_recursive_portrait_text(self) -> None:
-        case = CredentialCase(
+        case = partial(
+            CredentialCase,
             candidate_name="Edda Marrow",
             presented_documents={"baggage": "A lacquered case."},
             id_card=CredentialToken(indication=Indication.TRAVEL),
@@ -685,15 +697,20 @@ class TestStructuredEmission:
         assert identity_piece.properties["look_description"] in identity_piece.content
 
     def test_procedural_default_identity_description_falls_through_to_portrait(self) -> None:
-        case = CredentialCase(
-            candidate_name="Edda Marrow",
-            id_card=CredentialToken(indication=Indication.TRAVEL),
-        )
         profile = CredentialPresentationProfile()
-        profile.render_case(case, [])
-        assert case.presented_documents[profile.identity_label] == profile.identity_description
+
+        def case(owner: object | None = None) -> CredentialCase:
+            built = CredentialCase(
+                owner=owner,
+                candidate_name="Edda Marrow",
+                id_card=CredentialToken(indication=Indication.TRAVEL),
+            )
+            profile.render_case(built, [])
+            return built
 
         block, handler, ctx = _live_game(case)
+        presented = block.game.active_case.presented_documents
+        assert presented[profile.identity_label] == profile.identity_description
         packet = block.game.active_case.packet_manager
         packet.resolve_subject(packet.bearer_id).look = Look(
             hair_color=HairColor.RED,
@@ -713,7 +730,8 @@ class TestStructuredEmission:
         assert identity_piece.content in packet_prose
 
     def test_duplicate_component_labels_have_distinct_fragment_uids(self) -> None:
-        case = CredentialCase(
+        case = partial(
+            CredentialCase,
             presented_documents={"travel permit": "A stamped travel permit."},
             packet=[
                 CredentialToken(indication=Indication.TRAVEL),
@@ -751,11 +769,13 @@ class TestStructuredEmission:
         } == {"travel permit"}
 
     def test_invalid_components_do_not_change_the_visible_piece_shape(self) -> None:
-        valid = CredentialCase(
+        valid = partial(
+            CredentialCase,
             presented_documents={"passport": "A passport."},
             id_card=CredentialToken(indication=Indication.TRAVEL),
         )
-        invalid = CredentialCase(
+        invalid = partial(
+            CredentialCase,
             presented_documents={"passport": "A passport."},
             id_card=CredentialToken(
                 indication=Indication.TRAVEL,
@@ -797,7 +817,8 @@ class TestStructuredEmission:
         )
 
     def test_unbound_projection_keeps_authored_document_text(self) -> None:
-        case = CredentialCase(
+        case = partial(
+            CredentialCase,
             presented_documents={"passport": "A stamped passport."},
             id_card=CredentialToken(indication=Indication.TRAVEL),
         )
@@ -817,7 +838,7 @@ class TestStructuredEmission:
         )
 
     def test_component_piece_projection_survives_graph_roundtrip(self) -> None:
-        block, handler, ctx = _live_game(_attested_case(valid_period=0))
+        block, handler, ctx = _live_game(partial(_attested_case, valid_period=0))
 
         def component_projection(active_handler, game, active_ctx):
             return [

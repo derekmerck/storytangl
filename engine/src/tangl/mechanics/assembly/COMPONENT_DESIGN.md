@@ -37,9 +37,12 @@ membership. Graph-backed component managers build on that shared primitive, addi
 slots, eligibility, capacities, budgets and facet behavior without a second
 authoritative membership store. They preserve owner binding, slot ordering,
 multi-assignment and transaction semantics.
-The standalone `SlottedContainer` owning backing is retained temporarily until
-[CarWars #41](https://github.com/derekmerck/carwars-gamebooks/issues/41); its
-shared slot, budget and eligibility policy remains after that backing retires.
+Detached construction and adoption are retired (CarWars #41, credentials): a
+graph-bound assembly is built on its owner's graph, at setup or at an accepted
+provisioning/materialization boundary, whichever timing the consumer needs.
+Previews and cost checks read recipes or specs and build nothing; rollback comes
+from the ledger, not from a second off-graph construction path. The shared slot,
+budget and eligibility policy remains.
 Countable singleton quantities belong to the countable wallet, and coordinated
 exchanges remain in the existing transaction mechanism. Each slot refers to a
 graph-owned wallet; empty prepared wallets persist.
@@ -66,11 +69,18 @@ validation, budget, and facet-discovery APIs:
 - `ComponentManager[CT]` is the owner-bound graph-aware specialization. It is embedded
   on a full graph member, persists with that owner, stores slot-to-wallet UUID
   references, and resolves wallet members through the owner's graph. Its `owner`
-  pointer, detached assignments, and transient construction cache are not constructor-form
-  data. Manager subclasses use the normal constructor-form path for local value fields;
-  graph-member component relationships are stored in the slot wallets. Detached
-  construction uses transient in-memory assignments until explicit owner adoption;
-  this CarWars dependency remains until [carwars-gamebooks #41](https://github.com/derekmerck/carwars-gamebooks/issues/41).
+  pointer is not constructor-form data. Manager subclasses use the normal
+  constructor-form path for local value fields; graph-member component relationships
+  are stored in the slot wallets. A manager with no graph owner is plain slot policy
+  over the components it holds (a standalone outfit or unit-test packet); it is never
+  adopted, and binding one that holds components to a graph owner is refused.
+  Building on the graph is preferred, but nothing requires a graph to build a
+  structured constellation (tests, previews, standalone examples). Three cases stay
+  distinct: pure policy/probe values, graph-bound construction, and forbidden
+  migration. Rebinding a populated graph-bound manager to an owner on another graph
+  is refused, leaving the original owner and both graphs unchanged.
+  Connector pairings resolve through the shared owner graph; without one, each
+  manager holds its peers directly. A graph-bound end never pairs with a held one.
 
 This is the intended middle between "full graph member" and "plain Pydantic blob":
 components remain full graph members when they need graph identity; embedded managers

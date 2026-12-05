@@ -107,7 +107,7 @@ def build_valid(
         hidden_facts={},
         packet_hidden_facts={},
         packet_manager=materialize_packet(
-            owner=owner or object(),
+            owner=owner,
             region=region,
             purpose=purpose,
             id_card=id_card,

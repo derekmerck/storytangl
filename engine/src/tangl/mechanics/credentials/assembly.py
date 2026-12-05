@@ -137,29 +137,6 @@ class CredentialPacketManager(ComponentManager[CredentialComponent]):
         json_schema_extra={"include": True},
     )
 
-    def bind_owner(self, owner: object) -> "CredentialPacketManager":
-        """Bind cached components and subject references to a graph owner."""
-
-        pending = [
-            component for components in self.assignments.values() for component in components
-        ]
-        super().bind_owner(owner)
-        registry = self._owner_registry()
-        if registry is None or not pending:
-            return self
-
-        subject_ids = {self.bearer_id}
-        subject_ids.update(component.subject_id for component in pending)
-        for subject_id in subject_ids:
-            if registry.get(subject_id) is None:
-                registry.add(
-                    HasSimpleLook(
-                        uid=subject_id,
-                        label=f"credential-subject-{subject_id}",
-                    )
-                )
-        return self
-
     def get_region(self) -> OriginId:
         return self.region
 
@@ -351,7 +328,7 @@ def default_credential_catalog() -> TokenCatalog[CredentialDefinition]:
 
 def materialize_packet(
     *,
-    owner: object,
+    owner: object | None,
     region: OriginId,
     purpose: IndicationId,
     id_card: CredentialToken | None,
@@ -361,7 +338,13 @@ def materialize_packet(
     catalog: TokenCatalog[CredentialDefinition] | None = None,
     bearer_id: UUID | None = None,
 ) -> CredentialPacketManager:
-    """Create an owner-bound graph packet from a factory's value-shaped output."""
+    """Create a packet from a factory's value-shaped output, on ``owner``'s graph.
+
+    With a graph owner, the packet's components and subjects are built on that
+    graph here, whether this runs at story setup or at a later accepted
+    boundary. With no owner, the packet is plain slot policy over the
+    components it holds; it cannot be bound to a graph afterwards.
+    """
 
     resolved_bearer_id = bearer_id or uuid4()
     manager = CredentialPacketManager(
