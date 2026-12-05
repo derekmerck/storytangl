@@ -158,8 +158,19 @@ def test_proxy_convictions_gate_moves(game):
     lucien = game().play(*LUCIEN)
     assert not lucien.offered(
         "Commission Victoire to forge an account book that names someone else (20 livres)")
+    assert "Withdraw the invoice" not in lucien.choices(), "nothing presented, nothing to withdraw"
     prince = game().play(*PRINCE)
     assert not prince.offered("Present the invoice for the white gown")
+
+
+def test_a_proxy_without_standing_is_said_and_sells_no_useless_forgery(game):
+    """On the crown route the Section counts you at nothing, and the prose says so."""
+    g = game().play(*POWER[:-3])
+    assert "you have no standing to put a single" in g.text()
+    g.play(MADELEINE)
+    assert "You have no standing left" in g.text()
+    assert not g.offered(
+        "Commission Victoire to forge an account book that names someone else (20 livres)")
 
 
 # --- Forgery ---------------------------------------------------------------------
@@ -173,7 +184,7 @@ def test_uncaught_forgery_wins(game):
     ledger = g.restored()
     case = _case(ledger, "madeleine")
     session = _session(ledger)
-    session.force_catch = False
+    session.catch_chance = 0.0
     assert session.rule(case) is D.PASS
     assert _player(ledger).ledger("suspicion") == 0
 
@@ -183,7 +194,7 @@ def test_caught_forgery_is_struck_withheld_stays_withheld_and_suspicion_rises(ga
     case, player = _case(ledger, "madeleine"), _player(ledger)
     genuine = player.get_asset("account_royalist_clientele")
     session = _session(ledger)
-    session.force_catch = True
+    session.catch_chance = 1.0
     assert session.rule(case) is D.DENY          # sabotage: restoring the invoice would PASS
     assert genuine not in case.packet.get_slot(CREDENTIAL_PACKET_SLOT)
     assert [p.label for p in case.presented()] == []
@@ -255,7 +266,6 @@ def test_forgery_roll_replays_from_before_the_forgery_exists(game):
         assert not _player(ledger).has_asset("account_royalist_clientele:forged")
         _choose(ledger, *COMMISSION)
         case = _case(ledger, "madeleine")
-        assert _session(ledger).force_catch is None
         forged = _player(ledger).get_asset("account_royalist_clientele:forged")
         outcomes.append((forged.uid, case.verdict, list(case.struck)))
     live = g.play(*COMMISSION).restored()
@@ -289,6 +299,7 @@ def test_the_docket_is_heard_in_any_order_from_one_purse(game):
     assert "Influence available: 2.0." in g.text()
     g.play("Let the committee rule", "Leave the Section house")
     assert "Madeleine: surveillance. Hélène: release." in g.text()
+    assert g.choices() == {}, "the coda is not a committee session"
 
 
 def test_a_ruled_case_cannot_be_charged_twice(game):

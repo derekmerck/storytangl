@@ -19,6 +19,18 @@ actors:
     kind: "salon_season.domain.Holder"
     name: "Victoire"
 
+  # Suitors you may bind as your proxy. Each one's limits are his own data:
+  # the session reads them when he sits as examiner.
+  lucien:
+    kind: "salon_season.domain.Proxy"
+    name: "Lucien"
+    refuses: [forge]                  # due process: he will not alter a dossier
+    accepts_documented_excuse: true   # a paper can show a concealment was declared
+  prince:
+    kind: "salon_season.domain.Proxy"
+    name: "the prince"
+    protects: [patron]                # he will not expose his cousin, your patron
+
   madeleine:
     name: "Madeleine"
     episodes:
@@ -43,27 +55,25 @@ actors:
               apprentices. Her best defence is an account book entry that names
               her customer. The customer was you.
 
-              {% if case.verdict %}The committee orders {{ case.ruling }}.{% else %}Influence available: {{ call.venue.available_influence(case) }}.{% endif %}
+              {% if case.verdict %}The committee orders {{ case.ruling }}.{% elif not call.venue.can_afford(case) and not case.presented() %}You have no standing left to put a paper before this committee. It will rule on the file alone.{% else %}Influence available: {{ call.venue.available_influence(case) }}.{% endif %}
             actions:
               - text: "Present the invoice for the white gown"
                 successor: hearing
-                conditions: ["case.can_present('account_royalist_clientele', call.venue)", "call.venue.examiner != 'prince'"]
+                conditions: ["case.can_present('account_royalist_clientele', call.venue)"]
                 effects: ["case.present('account_royalist_clientele')"]
               - text: "Withdraw the invoice"
                 successor: hearing
                 conditions: ["case.verdict is None", "'account_royalist_clientele' in [p.label for p in case.presented()]"]
+                unavailable_choice_disclosure: hide
                 effects: ["case.withdraw('account_royalist_clientele')"]
               - text: "Commission Victoire to forge an account book that names someone else (20 livres)"
                 successor: hearing
-                conditions:
-                  - "case.verdict is None"
-                  - "call.venue.examiner != 'lucien'"
-                  - "player.ledger('livres') >= 20"
-                  - "not player.has_asset('account_royalist_clientele:forged')"
+                conditions: ["case.can_forge('account_royalist_clientele:forged', call.venue)"]
                 effects: ["case.forge('account_royalist_clientele:forged')"]
               - text: "Present the forged account book"
                 successor: hearing
                 conditions: ["case.can_present('account_royalist_clientele:forged', call.venue)"]
+                unavailable_choice_disclosure: hide
                 effects: ["case.present('account_royalist_clientele:forged')"]
               - text: "Let the committee rule"
                 successor: hearing
@@ -90,7 +100,7 @@ actors:
               émigrés in secret. She tells the committee its clerk writes like a
               pig. The file does not mention her servants.
 
-              {% if case.verdict %}The committee orders {{ case.ruling }}.{% else %}Influence available: {{ call.venue.available_influence(case) }}.{% endif %}
+              {% if case.verdict %}The committee orders {{ case.ruling }}.{% elif not call.venue.can_afford(case) and not case.presented() %}You have no standing left to put a paper before this committee. It will rule on the file alone.{% else %}Influence available: {{ call.venue.available_influence(case) }}.{% endif %}
             actions:
               - text: "Present her steward's letter"
                 successor: hearing
@@ -99,6 +109,7 @@ actors:
               - text: "Withdraw the letter"
                 successor: hearing
                 conditions: ["case.verdict is None", "'letter_emigre_remittances' in [p.label for p in case.presented()]"]
+                unavailable_choice_disclosure: hide
                 effects: ["case.withdraw('letter_emigre_remittances')"]
               - text: "Let the committee rule"
                 successor: hearing
@@ -130,7 +141,7 @@ scenes:
       fitting:
         kind: "salon_season.domain.PaperBlock"
         papers:
-          account_royalist_clientele: {about: madeleine, provenance: fitting}
+          account_royalist_clientele: {about: madeleine, provenance: fitting, names: [patron]}
         content: |
           Madeleine pins silk around you and talks faster than she sews. She
           will extend credit for a gown, she says, because your patron's name
@@ -242,17 +253,20 @@ scenes:
     title: "The Section surveillance committee"
     # The docket: the session names who comes before it, and each accused
     # brings her own case (an episode she owns, offered here once).
-    tags: [committee_session]
     roles:
       madeleine: {actor_ref: madeleine}
       helene: {actor_ref: helene}
     blocks:
       session:
         kind: "salon_season.domain.SessionBlock"
+        tags: [committee_session]   # where the accused bring their cases
         reading: late_1793
         content: |
-          {% if session.adjourned() %}The committee has heard its docket.{% else %}The Section committee sits in what was a chapel. Your proxy takes
-          the examiner's chair. Influence available: {{ session.available_influence() }}.{% endif %}
+          {% if session.adjourned() %}The committee has heard its docket.{% elif not session.can_afford() %}The Section committee sits in what was a chapel. {{ session.examiner.name | capitalize }}
+          takes the examiner's chair, but the Section reads your record as worth
+          {{ session.available_influence() }}: you have no standing to put a single
+          paper before it, and it will rule on the file alone.{% else %}The Section committee sits in what was a chapel. {{ session.examiner.name | capitalize }}
+          takes the examiner's chair. Influence available: {{ session.available_influence() }}.{% endif %}
         actions:
           - text: "Leave the Section house"
             successor: end

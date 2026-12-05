@@ -193,11 +193,32 @@ class Holder(HasAssets, Actor):
     """A non-protagonist who can hold evidence (the landlord, Victoire)."""
 
 
+class Proxy(Actor):
+    """A suitor you may bind as your proxy. In committee he is the examiner.
+
+    His limits are his own data, so a third proxy is one actor and no script
+    edits. ``refuses`` names moves he will not make for you; ``protects`` names
+    people he will not let a paper expose; ``accepts_documented_excuse`` is his
+    discretion over a concealed charge answered by a paper.
+    """
+
+    refuses: set[str] = Field(default_factory=set)
+    protects: set[str] = Field(default_factory=set)
+    accepts_documented_excuse: bool = False
+
+    def will(self, move: str) -> bool:
+        return move not in self.refuses
+
+    def will_present(self, piece: CredentialComponent) -> bool:
+        return not any(f"names:{name}" in piece.tags for name in self.protects)
+
+
 class PaperSpec(BaseModel):
     """An authored paper: whom it is about, and the Season event it records."""
 
     about: str
     provenance: str
+    names: list[str] = Field(default_factory=list)  # others the paper exposes
     definition: str | None = None  # catalog id when the label is not one
     forged: bool = False
 
@@ -215,7 +236,11 @@ def _provision_paper(label: str, spec: PaperSpec, *, at: Block) -> CredentialCom
         label=label,
         token_from=_definition(spec.definition or label).label,
         subject_id=subject_id(spec.about),
-        tags={f"provenance:{spec.provenance}", *(["forged"] if spec.forged else [])},
+        tags={
+            f"provenance:{spec.provenance}",
+            *(f"names:{name}" for name in spec.names),
+            *(["forged"] if spec.forged else []),
+        },
     )
     at.graph.add(paper)
     return paper
@@ -235,11 +260,6 @@ RULING = {
     CredentialDisposition.DENY: "surveillance",
     CredentialDisposition.ARREST: "referral",
 }
-# Examiner discretion: the proxy is the committee member who reads the record.
-# Concealing a charge is itself a crime, but "I declared it; here is the paper"
-# is an excuse the examiner may accept (Derek, Dec 4). Lucien's due process takes
-# a documented excuse; the prince has no pull in a Section committee. (guess)
-ACCEPTS_DOCUMENTED_EXCUSE = {"lucien": True, "prince": False}
 PIECE_COST = 2  # influence per piece the player puts in front of the committee
 FORGERY_FEE = 20  # livres to Victoire
 
@@ -254,17 +274,16 @@ class SessionBlock(Block):
 
     reading: str
     catch_chance: float = 0.35
-    force_catch: bool | None = None  # test seam: pin the catch roll
 
     @property
     def player(self) -> Debutante:
         return self.graph.find_one(Selector(has_kind=Debutante))
 
     @property
-    def examiner(self) -> str | None:
-        """The proxy you bound in 1789 (see TRANSLATION_NOTE: not yet a Role)."""
+    def examiner(self) -> Proxy:
+        """The proxy you bound in 1789, by name until Roles can be cast from play."""
 
-        return self.player.proxy
+        return self.graph.find_one(Selector(has_kind=Proxy, label=self.player.proxy))
 
     @property
     def rules(self) -> Restrictions:
@@ -287,6 +306,11 @@ class SessionBlock(Block):
         pending = case.preview_cost() if case is not None else 0
         return self.player.influence(self.reading) - spent - pending
 
+    def can_afford(self, case: CaseBlock | None = None) -> bool:
+        """Whether you have the standing to put one more paper before the committee."""
+
+        return PIECE_COST <= self.available_influence(case)
+
     def notices(self, piece: CredentialComponent) -> bool:
         """Whether this committee notices this paper: a fact of the pair, not a fresh draw.
 
@@ -296,8 +320,6 @@ class SessionBlock(Block):
         reading of the same paper.
         """
 
-        if self.force_catch is not None:
-            return self.force_catch
         return Random(f"{self.uid}:{piece.uid}").random() < self.catch_chance
 
     def findings(self, case: CaseBlock) -> dict[str, str]:
@@ -308,7 +330,7 @@ class SessionBlock(Block):
         """
 
         answered = {piece.indication for piece in case.presented()}
-        excused = ACCEPTS_DOCUMENTED_EXCUSE.get(self.examiner, False) and any(
+        excused = self.examiner.accepts_documented_excuse and any(
             charge.concealed and charge.indication in answered for charge in case.charges
         )
         return {FindingKey.DISCLOSURE: Finding.DECLARED} if excused else {}
@@ -451,8 +473,20 @@ class CaseBlock(Block):
     def can_present(self, label: str, session: SessionBlock) -> bool:
         return (
             self.verdict is None
-            and any(piece.label == label for piece in self.pool())
-            and PIECE_COST <= session.available_influence(self)
+            and any(piece.label == label and session.examiner.will_present(piece)
+                    for piece in self.pool())
+            and session.can_afford(self)
+        )
+
+    def can_forge(self, label: str, session: SessionBlock) -> bool:
+        """Victoire's forgery is for sale only if your proxy would put it in."""
+
+        return (
+            self.verdict is None
+            and session.examiner.will("forge")
+            and not self.player.has_asset(label)
+            and self.player.ledger("livres") >= FORGERY_FEE
+            and session.can_afford(self)
         )
 
     def present(self, label: str) -> None:
@@ -523,5 +557,5 @@ def prepare_holders(*, caller: StoryGraph, **_kw) -> None:
         holder.prepare_discrete_wallet()
 
 
-for _cls in (Debutante, Holder, PaperBlock, SessionBlock, CaseBlock):
+for _cls in (Debutante, Holder, Proxy, PaperBlock, SessionBlock, CaseBlock):
     _cls.model_rebuild(_types_namespace={"UUID": UUID})

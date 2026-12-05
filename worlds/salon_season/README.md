@@ -6,9 +6,24 @@ has one Season week in 1789, a four-year boundary that rereads the record, and
 one Section committee session. In that session the player assembles two case
 packets out of things that happened in the Season.
 
-It is rough on purpose. The prose is scaffolding, and the numbers are guesses
-(see [OUTLINE.md](OUTLINE.md)). Its question is the design's §6 question:
-does the player remember what happened, and feel differently about using it now?
+The prose is still scaffolding, and the numbers are first guesses (see
+[OUTLINE.md](OUTLINE.md) for the beats and cast). The world shows that the flip
+happens: one record, read by two regimes, decides who lives. Making the flip
+hurt is the next content pass.
+
+## How to run
+
+From the repository root, start `poetry run tangl-cli`, then enter:
+
+```text
+create_user salon-reader
+run_script worlds/salon_season/cli_witness.txt
+```
+
+The script binds Lucien, presents the invoice and the letter, and frees both
+accused. Or use `create_story salon_season` and choose freely. Try the prince
+with "Power" at the Palais-Royal: the stronger 1789 record leaves you no
+standing in 1793.
 
 ## What it exercises
 
@@ -25,20 +40,32 @@ does the player remember what happened, and feel differently about using it now?
   presents. The truth is a separately derived `ScenarioOffer`.
 - **Costs that outlive a case.** Committed influence carries over from one case
   to the next. A caught forgery is struck and raises suspicion.
-- **Proxy limits and discretion.** Lucien won't forge. The prince won't
-  present the invoice. As examiner, Lucien accepts a documented excuse for a
-  concealed charge; the prince carries no such weight.
+- **Proxy limits and discretion, as data on the suitor.** Lucien won't forge.
+  The prince won't present a paper that names your patron. As examiner, Lucien
+  accepts a documented excuse for a concealed charge; the prince doesn't.
+
+Taint is shown at the boundary but is only a readout so far.
 
 Everything is world-local, with no engine changes.
-[TRANSLATION_NOTE.md](TRANSLATION_NOTE.md) lists where the brief's Appendix A
-disagrees with main, and what the world does about each case.
+[TRANSLATION_NOTE.md](TRANSLATION_NOTE.md) states how the brief maps onto the
+engine.
 
-## Witness
+## Witnesses
 
-`engine/tests/loaders/test_salon_season_world.py` plays the world through the
-Service with JSON file persistence. It checks every Appendix C item except
-Challenge, which is not built. Whether a concealed charge can be excused is
-left to the examiner's discretion, and the proxy is the examiner.
+- `engine/tests/loaders/test_salon_season_world.py` plays the world through
+  the Service, with JSON file persistence. It covers:
+  - the flip, and that the boundary writes nothing;
+  - the truth derived from Season state;
+  - presenting and sandbagging under each proxy;
+  - forgery, caught and uncaught, including replay from before the forgery
+    exists;
+  - committed influence across cases;
+  - the docket heard in either order;
+  - a closed record once a case is ruled;
+  - the retrospective reversal, where the winning 1789 answer costs Hélène her
+    freedom in 1793.
+- `apps/cli/tests/test_world_cli_witnesses.py` runs `cli_witness.txt` through
+  the real CLI to the coda.
 
 ## Not here yet
 

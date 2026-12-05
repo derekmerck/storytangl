@@ -158,6 +158,16 @@ def test_balance_of_power_cli_witness() -> None:
     assert "**1990.**" in transcript
 
 
+def test_salon_season_cli_witness() -> None:
+    transcript = _run_world_script("salon_season")
+    assert _proof_class("salon_season") == "finite"
+    assert "record as 4.0 influence" in transcript
+    assert "Lucien\ntakes the examiner's chair." in transcript
+    assert transcript.count("The committee orders release.") == 2
+    assert "Madeleine: release. Hélène: release." in transcript
+    assert transcript.rstrip().endswith("No available choices.")
+
+
 def test_scoped_local_action_through_cli(tmp_path: Path, monkeypatch) -> None:
     from tangl.service import world_registry
 

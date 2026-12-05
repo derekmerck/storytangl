@@ -1,0 +1,16 @@
+create_story salon_season
+do 1
+do 1
+do 1
+do 1
+do 1
+do 1
+do 1
+do 1
+do 2
+do 1
+do 4
+do 3
+do 1
+do 3
+do 1
