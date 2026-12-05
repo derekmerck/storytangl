@@ -40,7 +40,6 @@ from .provisioner import (
     StubProvisioner,
     UpdateCloneProvisioner,
     ProvisionPolicy,
-    _template_hash_value,
 )
 from .requirement import (
     Requirement,
@@ -575,29 +574,44 @@ class Resolver:
     def _fanout_affordance_tags(cls, fanout: Fanout[Any]) -> set[str]:
         return {"dynamic", "fanout", cls._fanout_edge_tag(fanout)}
 
-    def _iter_fanout_affordances(self, fanout: Fanout[Any]) -> Iterator[Affordance[Any]]:
-        source = fanout.predecessor
-        if source is None or fanout.registry is None:
-            return
-
-        marker = self._fanout_edge_tag(fanout)
-        for affordance in source.edges_out(Selector(has_kind=Affordance)):
-            tags = getattr(affordance, "tags", set()) or set()
-            if marker not in tags:
-                continue
-            yield affordance
-
-    def _clear_fanout_affordances(
+    def _reconcile_fanout_affordances(
         self,
         fanout: Fanout[Any],
+        source: Node,
         *,
         _ctx: VmPhaseCtx | None = None,
     ) -> None:
+        """Hold ``fanout``'s affordances to its providers, one per binding address.
+
+        A binding lives at ``instance_uid(fanout, provider)``, so its provider is
+        fixed by its address. A provider that stays keeps its affordance untouched
+        unless the fan-out's terms changed, in which case only the terms are
+        refreshed; a new provider gets an affordance at its address; one no
+        longer eligible has its affordance retired. The provider itself is not
+        touched: it may be shared with other receivers' bindings.
+        """
         graph = fanout.registry
-        if graph is None:
-            return
-        for affordance in list(self._iter_fanout_affordances(fanout)):
-            graph.remove(affordance.uid, _ctx=_ctx)
+        wanted = {instance_uid(fanout.uid, provider.uid): provider for provider in fanout.providers}
+        held = source.edges_out(Selector(has_kind=Affordance, has_tags={self._fanout_edge_tag(fanout)}))
+        for affordance in list(held):
+            if affordance.uid not in wanted:
+                graph.remove(affordance.uid, _ctx=_ctx)
+        terms = self._clone_requirement(fanout.requirement)
+        for uid, provider in wanted.items():
+            affordance = graph.get(uid)
+            if affordance is None:
+                affordance = Affordance(
+                    uid=uid,
+                    registry=graph,
+                    predecessor_id=source.uid,
+                    requirement=terms.model_copy(deep=True),
+                    tags=self._fanout_affordance_tags(fanout),
+                )
+            elif self._clone_requirement(affordance.requirement) != terms:
+                affordance.requirement = terms.model_copy(deep=True)
+            else:
+                continue
+            affordance.set_provider(provider, _ctx=_ctx)
 
     def gather_fanout_offers(
         self,
@@ -621,55 +635,6 @@ class Resolver:
         graph: Any,
         _ctx: VmPhaseCtx | None = None,
     ) -> PT | None:
-        def _existing_instance_for_template() -> PT | None:
-            candidate = offer.candidate
-            if not isinstance(candidate, EntityTemplate):
-                return None
-
-            candidate_label = candidate.get_label()
-            candidate_hash = _template_hash_value(candidate)
-
-            for entity_group in self.location_entity_groups:
-                for existing in entity_group:
-                    if not isinstance(existing, RegistryAware):
-                        continue
-                    if existing.registry is not graph:
-                        continue
-
-                    existing_path = getattr(existing, "path", None)
-                    if isinstance(existing_path, str) and existing_path == candidate_label:
-                        return existing
-
-                    if getattr(existing, "templ_hash", None) == candidate_hash:
-                        return existing
-
-            return None
-
-        target_ctx = offer.target_ctx
-        if isinstance(target_ctx, str) and target_ctx:
-            existing = self._find_existing_path_node(graph, target_ctx, _scope(_ctx))
-            if isinstance(existing, RegistryAware):
-                try:
-                    if requirement.satisfied_by(existing):
-                        return existing
-                except Exception as exc:
-                    logger.debug(
-                        "fanout existing-path reuse failed for requirement=%s target_ctx=%s",
-                        requirement,
-                        target_ctx,
-                        exc_info=exc,
-                    )
-
-        if offer.policy & ProvisionPolicy.CREATE:
-            existing = _existing_instance_for_template()
-            if existing is not None:
-                try:
-                    if requirement.satisfied_by(existing):
-                        return existing
-                except Exception:
-                    pass
-                return None
-
         parent = self._execute_build_chain(
             requirement=requirement,
             offer=offer,
@@ -741,19 +706,9 @@ class Resolver:
             accepted_offers.append(offer)
 
         fanout.set_providers(providers, _ctx=_ctx)
-        self._clear_fanout_affordances(fanout, _ctx=_ctx)
-
         source = fanout.predecessor
         if source is not None:
-            affordance_tags = self._fanout_affordance_tags(fanout)
-            for provider in providers:
-                affordance = Affordance(
-                    registry=graph,
-                    predecessor_id=source.uid,
-                    requirement=self._clone_requirement(fanout.requirement),
-                    tags=set(affordance_tags),
-                )
-                affordance.set_provider(provider, _ctx=_ctx)
+            self._reconcile_fanout_affordances(fanout, source, _ctx=_ctx)
 
         requirement = fanout.requirement
         stamp_requirement_resolution(requirement, _ctx=_ctx)
@@ -1036,10 +991,16 @@ class Resolver:
 
     @staticmethod
     def _creates_at_site(offer: ProvisionOffer) -> bool:
-        """Whether ``offer`` makes a declared child at a site, where it has an address."""
+        """Whether ``offer`` makes a declared child at a site, where it has an address.
+
+        An empty ``target_ctx`` is the root site: a template offered with no
+        request context is a top-level declaration and lives at
+        ``instance_uid(graph, template)``. Only ``None`` (an inline fallback,
+        say) means the offer names no site.
+        """
         return (
             bool(offer.policy & ProvisionPolicy.CREATE)
-            and bool(offer.target_ctx)
+            and offer.target_ctx is not None
             and isinstance(offer.candidate, EntityTemplate)
         )
 

@@ -18,8 +18,9 @@ from tangl.journal.fragments import ChoiceFragment, ContentFragment
 from tangl.story import Action, Block, InitMode, Scene, StoryGraph
 from tangl.story.dispatch import on_story_materialized, on_story_ready
 from tangl.story.concepts.asset import AssetTransactionManager, HasAssets
-from tangl.story.scoped_offers import ScopedActionOffer, add_local_action_offer, withdraw_offer
-from tangl.vm.provision.provisioner import _next_provision_uid
+from tangl.story.scoped_offers import (
+    ScopedActionOffer, add_local_action_offer, local_offer_uid, withdraw_offer,
+)
 from tangl.vm import (
     Dependency,
     ProvisionPolicy,
@@ -1540,30 +1541,24 @@ def reconcile_local_offers(
 ) -> None:
     """Hold ``location``'s ``family`` offers to ``wanted`` (offer label -> Action fields).
 
-    A declaration whose content is unchanged keeps its offer, and so ordinary
-    scoped reconciliation keeps its Action; a changed one is replaced; one no
-    longer wanted is withdrawn. Live state belongs in the declaration's
-    availability, not in its fields, so it gates rather than reconstructs.
+    Each declaration lives at ``local_offer_uid(location, family, label)``. One whose content
+    is unchanged keeps its offer, and so ordinary scoped reconciliation keeps its
+    Action; a changed one has its whole template replaced, so a field the new one
+    omits does not survive; one no longer wanted is withdrawn. Live state belongs
+    in the declaration's availability, not in its fields, so it gates rather than
+    reconstructs.
     """
     graph = location.graph
-    held = {offer.get_label(): offer
-            for offer in location.edges_out(Selector(has_kind=ScopedActionOffer))
-            if family in offer.tags}
-    for label, offer in held.items():
-        if label not in wanted:
+    addresses = {local_offer_uid(location, family, label): label for label in wanted}
+    for offer in list(location.edges_out(Selector(has_kind=ScopedActionOffer, has_tags={family}))):
+        if offer.uid not in addresses:
             withdraw_offer(offer, ctx=ctx)
-    for label, fields in wanted.items():
-        template = EntityTemplate[Action](payload=Action(label=label, **fields))
-        offer = held.get(label)
-        if offer is not None and offer.action_template.content_hash() == template.content_hash():
-            continue
-        # Replace the whole declaration, so a field the new one omits does not survive.
-        uid = offer.action_template.payload.uid if offer else _next_provision_uid(_ctx=ctx)
-        template = EntityTemplate[Action](payload=template.payload.evolve(uid=uid))
+    for uid, label in addresses.items():
+        template = EntityTemplate[Action](payload=Action(label=label, **wanted[label]))
+        offer = graph.get(uid)
         if offer is None:
-            offer = add_local_action_offer(location, template, ctx=ctx, label=label)
-            offer.tags = {family}
-        else:
+            add_local_action_offer(location, template, family=family, label=label)
+        elif offer.action_template.content_hash() != template.content_hash():
             offer.action_template = template
 
 

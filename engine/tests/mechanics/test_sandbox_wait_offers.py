@@ -158,3 +158,27 @@ def test_same_checkpoint_creates_same_wait_declaration_and_action():
         offer = restored.graph.get(action.offer_id)
         identities.append((action.uid, action.templ_hash, offer.uid, offer.action_template.uid))
     assert identities[0] == identities[1]
+
+
+def test_offer_families_sharing_a_label_keep_separate_declarations() -> None:
+    """An occurrence label is scoped by its family: reusing one never aliases a declaration."""
+    from tangl.mechanics.sandbox.handlers import reconcile_local_offers
+    from tangl.story.scoped_offers import ScopedActionOffer, local_offer_uid
+    from tangl.vm.runtime.frame import PhaseCtx
+
+    graph = Graph(label="families")
+    road = SandboxLocation(label="road")
+    graph.add(road)
+    ctx = PhaseCtx(graph=graph, cursor_id=road.uid)
+    reconcile_local_offers(road, "fam_a", {"go": dict(successor_ref="current", text="A")}, ctx=ctx)
+    reconcile_local_offers(road, "fam_b", {"go": dict(successor_ref="current", text="B")}, ctx=ctx)
+
+    a, b = (graph.get(local_offer_uid(road, family, "go")) for family in ("fam_a", "fam_b"))
+    assert a is not b
+    assert (a.tags, a.action_template.payload.text) == ({"fam_a"}, "A")
+    assert (b.tags, b.action_template.payload.text) == ({"fam_b"}, "B")
+
+    reconcile_local_offers(road, "fam_a", {}, ctx=ctx)
+
+    assert list(road.edges_out(Selector(has_kind=ScopedActionOffer))) == [b]
+    assert b.action_template.payload.text == "B"
