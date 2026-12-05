@@ -285,10 +285,10 @@ def test_menu_fanout_action_shape() -> None:
 
 
 def test_menu_fanout_reprojection_and_provider_removal_cleanup() -> None:
-    """Audit-table row: "Menu fanout" (cleanup owner: `_clear_dynamic_menu_actions`).
+    """Audit-table row: "Menu fanout" (cleanup owner: `MenuBlock.project_menu_actions`).
 
-    Re-running PLANNING replaces the family's edges wholesale (fresh uids, no
-    duplicates); a provider leaving the fanout requirement clears its action
+    Re-running PLANNING finds each binding's action at its address (same uids,
+    no duplicates); a provider leaving the fanout requirement clears its action
     and only its action.
     """
     graph, hub = _enter_menu_hub()
@@ -303,8 +303,8 @@ def test_menu_fanout_reprojection_and_provider_removal_cleanup() -> None:
     assert {choice.text for choice in render_block_choices(
         caller=hub, ctx=PhaseCtx(graph=graph, cursor_id=hub.uid),
     )} == {"Listen to Aria", "Brew tea"}
-    # Wholesale replacement is the current contract: stale uids are gone.
-    assert initial_ids.isdisjoint({action.uid for action in refreshed})
+    # Find and reuse: each binding's action lives at instance_uid(menu, affordance).
+    assert {action.uid for action in refreshed} == initial_ids
 
     brew = next(node for node in graph.values() if getattr(node, "label", None) == "brew")
     brew.tags.discard("activity")
@@ -893,9 +893,20 @@ def test_adventure_hazard_is_a_live_route_guard_on_the_retained_exit() -> None:
 # Inventory: "Eager-world inheritances" in AFFORDANCE_MODEL.md.
 
 
+def _two_menu_hubs() -> tuple[Graph, list[Block]]:
+    """Two hubs fanning out over the same activities: one selector, two receivers."""
+    script = _menu_script()
+    blocks = script["scenes"]["lab"]["blocks"]
+    blocks.append({**next(block for block in blocks if block["label"] == "hub"), "label": "hub_b"})
+    graph = World.from_script_data(script_data=script).create_story(
+        "menu_characterization", init_mode=InitMode.EAGER,
+    ).graph
+    return graph, [graph.find_one(Selector(label=label)) for label in ("hub", "hub_b")]
+
+
 def _menu_family():
-    graph, hub = _enter_menu_hub()
-    return [hub], lambda node: _provision(node, graph), lambda node: _dynamic_actions(
+    graph, hubs = _two_menu_hubs()
+    return hubs, lambda node: _provision(node, graph), lambda node: _dynamic_actions(
         node, "dynamic", "fanout", "menu",
     )
 
@@ -903,8 +914,8 @@ def _menu_family():
 def _fanout_affordance_family():
     from tangl.vm.provision import Affordance
 
-    graph, hub = _enter_menu_hub()
-    return [hub], lambda node: _provision(node, graph), lambda node: [
+    graph, hubs = _two_menu_hubs()
+    return hubs, lambda node: _provision(node, graph), lambda node: [
         edge for edge in node.edges_out(Selector(has_kind=Affordance))
         if "fanout" in (edge.tags or set())
     ]
@@ -945,8 +956,6 @@ def _incremental_family():
     "builds new ones, so re-planning unchanged inputs mints fresh uids."
 ))
 @pytest.mark.parametrize("family", [
-    pytest.param(_fanout_affordance_family, id="resolver-fanout-affordances"),
-    pytest.param(_menu_family, id="menu-actions"),
     pytest.param(_incremental_family, id="sandbox-incremental"),
 ])
 def test_replanning_unchanged_inputs_keeps_instance_ids(family) -> None:
@@ -954,12 +963,33 @@ def test_replanning_unchanged_inputs_keeps_instance_ids(family) -> None:
 
 
 @pytest.mark.parametrize("family", [
+    pytest.param(_fanout_affordance_family, id="resolver-fanout-affordances"),
+    pytest.param(_menu_family, id="menu-actions"),
     pytest.param(_game_move_family, id="game-moves"),
     pytest.param(_sandbox_movement_family, id="sandbox-movement"),
 ])
 def test_converged_families_keep_instance_ids(family) -> None:
-    """Families on retained offers or keyed reconcile: the witness above, now passing."""
+    """Families whose edges live at derived addresses: the witness above, now passing."""
     _assert_replanning_keeps_instance_ids(family)
+
+
+def test_one_provider_fanned_out_at_two_receivers_has_one_binding_at_each() -> None:
+    """A binding's address is its fan-out and its provider, so two hubs never share one."""
+    from tangl.core import instance_uid
+    from tangl.vm.provision import Affordance, Fanout
+
+    graph, hubs = _two_menu_hubs()
+    for hub in hubs:
+        _provision(hub, graph)
+    aria = graph.find_one(Selector(label="aria"))
+
+    for hub in hubs:
+        fanout = next(hub.edges_out(Selector(has_kind=Fanout)))
+        binding = graph.get(instance_uid(fanout.uid, aria.uid))
+        assert isinstance(binding, Affordance)
+        assert binding.predecessor is hub and binding.successor is aria
+        choice = graph.get(instance_uid(hub.uid, binding.uid))
+        assert isinstance(choice, Action) and choice.successor is aria
 
 
 def _assert_replanning_keeps_instance_ids(family) -> None:

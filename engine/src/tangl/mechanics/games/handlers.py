@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING, Any
-from uuid import UUID, uuid5
+from uuid import UUID
 
 from pydantic import TypeAdapter
 
-from tangl.core import Priority, Selector
+from tangl.core import Priority, Selector, instance_uid
 
 from tangl.mechanics.games import GamePhase, GameResult, RoundResult
 from tangl.story import Action, StoryGraph
@@ -31,14 +31,14 @@ _GAME_MOVE_TAGS = ("dynamic", "fanout", "game")
 
 
 def _game_move_uid(host: HasGame, move: Any) -> UUID:
-    """A move offer is one application of the host's move family to one move.
+    """A move offer's address: the host, keyed by the move.
 
     Maker and receiver are the host; the move itself, in the handler's declared
     schema, is the only move-defining input. Labels and input contracts are
     current terms, not identity.
     """
     key = TypeAdapter(host.game_handler.move_cls).dump_json(move).decode()
-    return uuid5(host.uid, f"game_move:{key}")
+    return instance_uid(host.uid, f"game_move:{key}")
 
 
 def project_game_moves(host: HasGame, *, ctx: Context) -> list[Action]:

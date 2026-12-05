@@ -176,22 +176,22 @@ def test_menu_action_text_precedence_uses_provider_metadata() -> None:
     assert "archive" in texts
 
 
-def test_menu_refresh_rebuilds_actions_and_removes_stale_choices() -> None:
+def test_menu_refresh_keeps_staying_choices_and_retires_stale_ones() -> None:
     result = _create_story()
     _, hub = _enter_hub(result)
-    initial_actions = _dynamic_menu_actions(hub)
-    initial_ids = {action.uid for action in initial_actions}
-
     brew = _block(result.graph, "brew")
+    initial = {action.successor_id: action.uid for action in _dynamic_menu_actions(hub)}
+
     brew.tags.discard("activity")
 
     ctx = PhaseCtx(graph=result.graph, cursor_id=hub.uid)
     do_provision(hub, ctx=ctx)
-    refreshed_actions = _dynamic_menu_actions(hub)
+    refreshed = {action.successor_id: action.uid for action in _dynamic_menu_actions(hub)}
 
     assert "Brew tea" not in _choice_texts(hub)
-    assert initial_ids.isdisjoint({action.uid for action in refreshed_actions})
-    assert len(refreshed_actions) == 4
+    assert initial[brew.uid] not in result.graph
+    del initial[brew.uid]
+    assert refreshed == initial
 
 
 def test_frozen_shape_eager_init_prebuilds_menu_actions() -> None:
