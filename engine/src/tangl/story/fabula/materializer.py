@@ -675,6 +675,7 @@ class StoryMaterializer:
                     provider_kind=Actor,
                     ref_key="actor_ref",
                     templ_ref_key="actor_template_ref",
+                    criteria_key="actor_criteria",
                 )
             )
             requirements.extend(
@@ -683,6 +684,7 @@ class StoryMaterializer:
                     provider_kind=Location,
                     ref_key="location_ref",
                     templ_ref_key="location_template_ref",
+                    criteria_key="location_criteria",
                 )
             )
         if isinstance(node, Block):
@@ -696,6 +698,7 @@ class StoryMaterializer:
         provider_kind: type[GraphItem],
         ref_key: str,
         templ_ref_key: str,
+        criteria_key: str,
     ) -> list[tuple[str, Requirement]]:
         requirements: list[tuple[str, Requirement]] = []
         for index, spec in enumerate(specs):
@@ -703,21 +706,42 @@ class StoryMaterializer:
                 continue
 
             label = self._coerce_str(spec.get("label")) or f"dep_{index}"
-            identifier = self._coerce_str(spec.get(ref_key) or spec.get(templ_ref_key))
-            requirement_kwargs: dict[str, Any] = {
-                "has_kind": provider_kind,
-                "provision_policy": self._resolve_policy(
-                    spec.get("policy") or spec.get("requirement_policy")
-                ),
-                "hard_requirement": True,
-            }
-            if identifier is not None:
-                requirement_kwargs["has_identifier"] = identifier
-                requirement_kwargs["authored_path"] = identifier
-                requirement_kwargs["is_qualified"] = self._is_qualified_path(identifier)
-
-            requirements.append((label, Requirement(**requirement_kwargs)))
+            requirements.append((label, self._requirement_from_spec(
+                spec, provider_kind=provider_kind, ref_key=ref_key, templ_ref_key=templ_ref_key,
+                criteria_key=criteria_key,
+            )))
         return requirements
+
+    def _requirement_from_spec(
+        self,
+        spec: Mapping[str, Any],
+        *,
+        provider_kind: type[GraphItem],
+        ref_key: str,
+        templ_ref_key: str,
+        criteria_key: str,
+    ) -> Requirement:
+        """Lower one compiled role or setting spec to its Requirement.
+
+        The dependency kind fixes the provider kind, the reference keys fix its
+        identity, and the authored criteria (``actor_criteria`` or
+        ``location_criteria``) narrow it further. The compiler has already
+        refused criteria that restate kind or identity.
+        """
+        identifier = self._coerce_str(spec.get(ref_key) or spec.get(templ_ref_key))
+        requirement_kwargs: dict[str, Any] = {
+            **(spec.get(criteria_key) or {}),
+            "has_kind": provider_kind,
+            "provision_policy": self._resolve_policy(
+                spec.get("policy") or spec.get("requirement_policy")
+            ),
+            "hard_requirement": bool(spec.get("hard", True)),
+        }
+        if identifier is not None:
+            requirement_kwargs["has_identifier"] = identifier
+            requirement_kwargs["authored_path"] = identifier
+            requirement_kwargs["is_qualified"] = self._is_qualified_path(identifier)
+        return Requirement(**requirement_kwargs)
 
     def _media_requirements_from_specs(self, *, node: Block) -> list[tuple[str, Requirement]]:
         requirements: list[tuple[str, Requirement]] = []
@@ -799,6 +823,7 @@ class StoryMaterializer:
                     provider_kind=Actor,
                     ref_key="actor_ref",
                     templ_ref_key="actor_template_ref",
+                    criteria_key="actor_criteria",
                     state=state,
                 )
                 self._wire_dependencies_for_specs(
@@ -808,6 +833,7 @@ class StoryMaterializer:
                     provider_kind=Location,
                     ref_key="location_ref",
                     templ_ref_key="location_template_ref",
+                    criteria_key="location_criteria",
                     state=state,
                 )
             if isinstance(node, Block):
@@ -818,6 +844,7 @@ class StoryMaterializer:
                     provider_kind=Actor,
                     ref_key="actor_ref",
                     templ_ref_key="actor_template_ref",
+                    criteria_key="actor_criteria",
                     state=state,
                 )
                 self._wire_dependencies_for_specs(
@@ -827,6 +854,7 @@ class StoryMaterializer:
                     provider_kind=Location,
                     ref_key="location_ref",
                     templ_ref_key="location_template_ref",
+                    criteria_key="location_criteria",
                     state=state,
                 )
 
@@ -1058,25 +1086,16 @@ class StoryMaterializer:
         provider_kind: type[GraphItem],
         ref_key: str,
         templ_ref_key: str,
+        criteria_key: str,
         state: _MaterializationState,
     ) -> None:
         for index, spec in enumerate(specs):
             label = self._coerce_str(spec.get("label")) or f"dep_{index}"
             identifier = self._coerce_str(spec.get(ref_key) or spec.get(templ_ref_key))
-            policy = self._resolve_policy(spec.get("policy") or spec.get("requirement_policy"))
-            hard = bool(spec.get("hard", True))
-
-            requirement_kwargs: dict[str, Any] = {
-                "has_kind": provider_kind,
-                "provision_policy": policy,
-                "hard_requirement": hard,
-            }
-            if identifier is not None:
-                requirement_kwargs["has_identifier"] = identifier
-                requirement_kwargs["authored_path"] = identifier
-                requirement_kwargs["is_qualified"] = self._is_qualified_path(identifier)
-
-            requirement = Requirement(**requirement_kwargs)
+            requirement = self._requirement_from_spec(
+                spec, provider_kind=provider_kind, ref_key=ref_key, templ_ref_key=templ_ref_key,
+                criteria_key=criteria_key,
+            )
             dep_kwargs: dict[str, Any] = {
                 "registry": state.graph,
                 "label": label,
@@ -1100,7 +1119,9 @@ class StoryMaterializer:
                     scope=source,
                     kind=provider_kind,
                 )
-                if isinstance(candidate, provider_kind):
+                # A referenced provider that fails the criteria stays unbound;
+                # the resolver reports it rather than casting it anyway.
+                if candidate is not None and dep.satisfied_by(candidate):
                     dep.set_provider(candidate)
 
     @staticmethod

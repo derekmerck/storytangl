@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from typing import Any, Optional, TYPE_CHECKING, Type
 
-from pydantic import Field, model_validator
+from pydantic import Field
 
-from tangl.type_hints import Expr, UniqueLabel, StringMap
+from tangl.type_hints import UniqueLabel, StringMap
 from tangl.core import Entity
 from tangl.ir.core_ir import BaseScriptItem
 from .actor_script_models import ActorScript
@@ -32,34 +32,19 @@ class SettingScript(BaseScriptItem):
         from tangl.story import Setting
         return Setting
 
-    location_template: Optional[LocationScript] = Field(None, json_schema_extra={'visit_field': True})
     location_ref: Optional[UniqueLabel] = None
     location_template_ref: Optional[UniqueLabel] = Field(
         None,
         description="Reference to template in :attr:`World.template_registry`.",
     )
-    location_overrides: Optional[dict[str, Any]] = Field(
+    location_criteria: Optional[StringMap] = Field(
         None,
-        description="Overrides applied when instantiating from a template reference.",
+        description=(
+            "Selector criteria every provider must meet. Combines with a "
+            "reference: the referenced location must also match."
+        ),
     )
-    location_criteria: Optional[StringMap] = None
-    location_conditions: Optional[list[Expr]] = None
     requirement_policy: Optional[str] = Field(
         None,
         description="Provisioning policy such as ``EXISTING`` or ``CREATE``.",
     )
-
-    assets: list[AssetsScript] = None   # assets associated with the setting
-    extras: list[ActorScript] = None   # extras associated with the setting
-
-    @model_validator(mode="after")
-    def _validate_reference_exclusivity(self) -> SettingScript:
-        """Ensure mutually exclusive location template sources."""
-
-        if self.location_template is not None and self.location_template_ref is not None:
-            msg = (
-                f"Setting '{self.label}': Cannot combine inline template and template reference"
-            )
-            raise ValueError(msg)
-
-        return self

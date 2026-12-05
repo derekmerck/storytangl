@@ -520,6 +520,20 @@ _COMPILER_HANDLED_KEYS = frozenset(
 )
 
 
+# The vocabulary of a role or setting spec, by the scene/block field that
+# holds it: reference keys, the criteria key, and any keys only that dependency
+# kind carries. The materializer lowers each spec to one Requirement, so a key
+# outside this vocabulary is authored intent nothing honours.
+_DEPENDENCY_SPEC_KEYS = frozenset({"label", "policy", "requirement_policy", "hard"})
+_PROVIDER_SPECS: dict[str, tuple[tuple[str, str], str, frozenset[str]]] = {
+    "roles": (("actor_ref", "actor_template_ref"), "actor_criteria", frozenset({"grants"})),
+    "settings": (("location_ref", "location_template_ref"), "location_criteria", frozenset()),
+}
+# Criteria narrow a provider; they do not restate what the dependency kind and
+# the reference keys already own.
+_STRUCTURAL_CRITERIA = frozenset({"has_kind", "is_instance", "has_identifier", "identifier", "alias"})
+
+
 def _is_empty_authored_value(value: Any) -> bool:
     """Return ``True`` for authored values that carry nothing to lose.
 
@@ -929,8 +943,14 @@ class StoryCompiler:
                 authored_path=scene_authored_path,
             )
             scene_kind_fields = getattr(scene_kind, "model_fields", {})
-            scene_roles = self._normalize_list(scene_data.get("roles"))
-            scene_settings = self._normalize_list(scene_data.get("settings"))
+            scene_roles = self._dependency_specs(
+                scene_data.get("roles"), field_name="roles",
+                authored_path=f"{scene_authored_path}.roles",
+            )
+            scene_settings = self._dependency_specs(
+                scene_data.get("settings"), field_name="settings",
+                authored_path=f"{scene_authored_path}.settings",
+            )
             receiver = self._receiver_criteria(
                 scene_data.get("receiver"), authored_path=f"{scene_authored_path}.receiver",
             )
@@ -1072,8 +1092,14 @@ class StoryCompiler:
                     field_name="offered_actions",
                 )
 
-                block_roles = self._normalize_list(block_data.get("roles"))
-                block_settings = self._normalize_list(block_data.get("settings"))
+                block_roles = self._dependency_specs(
+                    block_data.get("roles"), field_name="roles",
+                    authored_path=f"{block_authored_path}.roles",
+                )
+                block_settings = self._dependency_specs(
+                    block_data.get("settings"), field_name="settings",
+                    authored_path=f"{block_authored_path}.settings",
+                )
                 block_kind = self._resolve_kind(
                     block_data.get("kind") or block_data.get("block_cls"),
                     fallback=Block, collector=collector, authored_path=block_authored_path,
@@ -1393,6 +1419,42 @@ class StoryCompiler:
             except Exception as exc:
                 raise ValueError(f"{authored_path}.{key} does not evaluate: {exc}") from exc
         return dict(value)
+
+    @staticmethod
+    def _dependency_specs(value: Any, *, field_name: str, authored_path: str) -> list[dict[str, Any]]:
+        """Normalize role or setting specs, refusing keys nothing honours.
+
+        A spec names its provider by reference, by criteria, or both, and the
+        materializer lowers it to one Requirement. Criteria are ``Selector``
+        criteria over the provider. They are not checked against a base kind's
+        fields, because a world's provider kinds carry their own; a criterion
+        a provider lacks fails closed, as an unresolved dependency.
+        """
+        reference_keys, criteria_key, own_keys = _PROVIDER_SPECS[field_name]
+        allowed = _DEPENDENCY_SPEC_KEYS | set(reference_keys) | {criteria_key} | own_keys
+        specs = StoryCompiler._normalize_list(value)
+        for index, spec in enumerate(specs):
+            path = f"{authored_path}[{index}]"
+            unknown = sorted(
+                key for key, item in spec.items()
+                if key not in allowed
+                and key not in _COMPILER_HANDLED_KEYS
+                and not key.startswith("_")
+                and not _is_empty_authored_value(item)
+            )
+            if unknown:
+                raise ValueError(f"{path} has keys no {field_name} spec honours: {unknown}; "
+                                 f"criteria go under {criteria_key!r}")
+            criteria = spec.get(criteria_key)
+            if criteria is None:
+                continue
+            if not isinstance(criteria, dict) or not criteria or not all(isinstance(key, str) for key in criteria):
+                raise ValueError(f"{path}.{criteria_key} must be a nonempty mapping of selector criteria")
+            claimed = sorted(_STRUCTURAL_CRITERIA & set(criteria))
+            if claimed:
+                raise ValueError(f"{path}.{criteria_key} cannot set {claimed}: the dependency "
+                                 f"kind and {reference_keys[0]!r} own provider kind and identity")
+        return specs
 
     @staticmethod
     def _normalize_mapping(value: Any) -> list[tuple[int, str, dict[str, Any]]]:
