@@ -2,6 +2,10 @@ label: composed_beat_demo
 scripts: script.yaml
 domain_module: composed_beat_demo.domain
 metadata:
+  catalog:
+    category: "Small Pieces"
+    intent: "Journal gather → enrich → compose, including cross-phase contribution and post-merge assembly."
+    highlight: "You want to control how several semantic contributions become one narrated beat."
   title: "Fogbound Manifest"
   description: "A focused journal-beat composition walkthrough: gather, enrich, compose."
   author: "StoryTangl Team"

@@ -2,5 +2,9 @@ label: incremental_yard
 scripts: script.yaml
 domain_module: incremental_yard.domain
 metadata:
+  catalog:
+    category: "Small Pieces"
+    intent: "Repeated re-entry, accumulation, and cycle resolution."
+    highlight: "You want a small incremental/planning loop."
   title: "The Salvage Yard"
   description: "A small planning loop that proves repeated re-entry and cycle resolution."

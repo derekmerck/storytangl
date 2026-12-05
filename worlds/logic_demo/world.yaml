@@ -2,5 +2,9 @@ label: logic_demo
 scripts: script.yaml
 domain_module: logic_demo.domain
 metadata:
+  catalog:
+    category: "Advanced"
+    intent: "Can authored graph topology and traversal perform computation without handing arbitrary code to `exec`/`eval`? The world contains parity, half-adder, and full-adder machines plus a sparse narrative skin over the same topology."
+    highlight: "Includes parity, half-adder and full-adder machines."
   title: "Loomworks"
   description: "A graph-as-computation proof: parity and adder machines executed through authored topology and traversal rather than eval/exec."

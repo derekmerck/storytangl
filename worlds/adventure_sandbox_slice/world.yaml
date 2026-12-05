@@ -7,6 +7,10 @@ assets:
     source: assets.yaml
 
 metadata:
+  catalog:
+    category: "Game Recipes"
+    intent: "A *Colossal Cave*-style spatial adventure slice: locations, inventory, light, locks, darkness, and projected affordances."
+    highlight: "The text UI can disguise the current typed choice frontier as completable command phrases, producing a parser-like interaction without a second parser runtime."
   title: "Grand Grotto"
   description: "A Colossal Cave-style sandbox slice with projected spatial affordances and parser-like text interaction."
   start_at: adventure.entrance

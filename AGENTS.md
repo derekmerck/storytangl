@@ -244,8 +244,9 @@ full type map and rationale.**
   collection's ownership/promotion guidance rather than listing unimplemented
   concepts as playable demos. Moving a premise into docs does not close its work.
 - A new demo world must include a README stating intent, how to run it, and the
-  capability its maintained witnesses actually demonstrate. Add an intent/brag
-  line (or optional representative image) to `worlds/README.md` in the same PR.
+  capability its maintained witnesses actually demonstrate. Add catalog metadata to
+  its tracked `world.yaml` and run `poetry run python scripts/world_catalog.py` in
+  the same PR. See the [catalog instructions](worlds/README.md#world-inventory).
   Preserve narrow fixtures when a sibling showcase would make their purpose clearer.
 - Prefer one continuous implementation task and one design/planning task in a
   shared checkout. Do not require a new thread, branch, worktree, or contract

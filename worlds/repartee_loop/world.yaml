@@ -2,6 +2,10 @@ label: repartee_loop
 scripts: script.yaml
 domain_module: repartee_loop.domain
 metadata:
+  catalog:
+    category: "Game Recipes"
+    intent: "A battle-of-wits loop in the tradition of *Monkey Island*: lose to learn a response, retain it, recognize the matching call later, and reuse it."
+    highlight: "CLI floor plus pygame map, staged sprites, animation, and a swappable visual reskin. The alternate art pack is **Marmoset Orbital Station**: the graph, prose, choices, and staging semantics stay the same while the presentation changes."
   title: "Marmoset Island"
   stage_extent: {width: 320, height: 200}
   ui_preferences:

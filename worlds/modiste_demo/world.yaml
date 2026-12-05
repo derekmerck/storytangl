@@ -3,6 +3,10 @@ scripts: script.yaml
 domain_module: modiste_demo.domain
 media_dir: resources
 metadata:
+  catalog:
+    category: "Small Pieces"
+    intent: "A world-scoped catalogue and interactive, source-traceable SVG figures."
+    highlight: "You want to explore outfit and palette choices."
   title: The Modiste's Catalogue
   description: A small catalogue-ingestion witness for the Salon Season prototype.
   start_at: studio.catalogue

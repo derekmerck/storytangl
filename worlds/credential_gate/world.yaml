@@ -6,6 +6,10 @@ assets:
     catalog: border
     source: credential_types.reference.yaml
 metadata:
+  catalog:
+    category: "Game Recipes"
+    intent: "Inspection and disposition in the tradition of *Papers, Please*: examine evidence against rules, then rule on the case."
+    highlight: "Structured credential packets, inspection, mediation, and disposition over the shared credentials mechanic."
   title: "The Checkpoint"
   description: "A checkpoint shift: inspect a roster of travelers and rule on each disposition."
   proof_class: finite

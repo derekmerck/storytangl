@@ -2,5 +2,9 @@ label: colony_loop
 scripts: script.yaml
 domain_module: colony_loop.domain
 metadata:
+  catalog:
+    category: "Game Recipes"
+    intent: "Production → force conversion → raid → attrition/reward fed back into the production shell."
+    highlight: "Demonstrates composition: two small kernels constrain the same durable state instead of appearing as disconnected minigames."
   title: "Hungry Colony"
   description: "An incremental shell that converts production into force, risks it in a raid, and feeds the aftermath back into the loop."
