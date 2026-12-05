@@ -10,6 +10,7 @@ Conceptual layers
    available outgoing actions.
 2. :class:`Scene` groups blocks into containers with source and sink contracts.
 3. :class:`Action` links blocks through choices, redirects, and continuations.
+4. :class:`Draw` keeps the chance a block's visit settled while it was planned.
 
 Design intent
 -------------
@@ -19,7 +20,8 @@ movement rules to :mod:`tangl.vm`.
 
 from .action import Action
 from .block import Block
+from .draw import Draw
 from .menu_block import MenuBlock
 from .scene import Scene
 
-__all__ = ["Action", "Block", "MenuBlock", "Scene"]
+__all__ = ["Action", "Block", "Draw", "MenuBlock", "Scene"]
