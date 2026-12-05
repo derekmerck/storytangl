@@ -117,15 +117,19 @@ def test_keyboard_and_pointer_open_submit_exactly_once(harness, opening):
         if opening == "keyboard":
             return [key(pygame.K_2)]
         rect = next(rect for rect, action in stage.hitboxes if isinstance(action, BeginText))
-        return [pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
-                                   pos=stage.window_point(rect.center))]
+        return [
+            pygame.event.Event(kind, button=1, pos=stage.window_point(rect.center))
+            for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP)
+        ]
 
     def submit(stage):
         if opening == "keyboard":
             return [key(pygame.K_RETURN)]
         rect = next(rect for rect, action in stage.hitboxes if isinstance(action, SubmitText))
-        return [pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
-                                   pos=stage.window_point(rect.center))]
+        return [
+            pygame.event.Event(kind, button=1, pos=stage.window_point(rect.center))
+            for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP)
+        ]
 
     run([open_editor, [key(pygame.K_3, "3"), key(pygame.K_b, "b"), text(value)], submit])
     assert calls == [(choice.edge_id, {"text": value})]
@@ -142,8 +146,10 @@ def test_cancel_and_background_clicks_do_not_commit(harness, cancel):
         if cancel == "keyboard":
             return [key(pygame.K_ESCAPE)]
         rect = next(rect for rect, action in stage.hitboxes if isinstance(action, CancelSelection))
-        return [pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
-                                   pos=stage.window_point(rect.center))]
+        return [
+            pygame.event.Event(kind, button=1, pos=stage.window_point(rect.center))
+            for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP)
+        ]
 
     run([[key(pygame.K_2)], [text("not committed"),
          pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(0, 0)),

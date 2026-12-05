@@ -388,3 +388,33 @@ def test_density_two_map_plate_and_footer_stay_within_the_stage(tmp_path) -> Non
         )
     finally:
         pygame.quit()
+
+
+def test_map_pointer_feedback_tracks_the_topmost_live_hitbox(stage, frame) -> None:
+    live, locked = PLATE.regions[:2]
+    stage.draw(frame)
+    idle = pygame.image.tobytes(stage.window, "RGB")
+    assert not stage.move_pointer(_centre(stage, locked))
+    stage.draw(frame)
+    assert pygame.image.tobytes(stage.window, "RGB") == idle
+
+    assert stage.move_pointer(_centre(stage, live))
+    stage.draw(frame)
+    hover = pygame.image.tobytes(stage.window, "RGB")
+    assert hover != idle
+    stage.press_pointer()
+    stage.draw(frame)
+    assert pygame.image.tobytes(stage.window, "RGB") not in (idle, hover)
+
+    # The numbered legend and the region offer the same Action, but releasing
+    # on the legend is still a drag off the original control.
+    _, action = stage.pressed_hitbox
+    legend = next(
+        box for box, candidate in reversed(stage.hitboxes)
+        if candidate == action
+    )
+    assert stage.move_pointer(stage.window_point(legend.center))
+    assert stage.release_pointer() is None
+    stage.move_pointer(_centre(stage, live))
+    stage.press_pointer()
+    assert stage.release_pointer() == action

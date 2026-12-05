@@ -86,6 +86,13 @@ def _key(code: int) -> pygame.event.Event:
     return pygame.event.Event(pygame.KEYDOWN, {"key": code, "mod": 0, "unicode": ""})
 
 
+def _click(position: tuple[int, int]) -> list[pygame.event.Event]:
+    return [
+        pygame.event.Event(kind, button=1, pos=position)
+        for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP)
+    ]
+
+
 def _run(events: list[pygame.event.Event]) -> None:
     pygame.init()
     for event in [*events, pygame.event.Event(pygame.QUIT)]:
@@ -212,10 +219,33 @@ def test_mouse_click_commits_the_choice_under_the_cursor(
     position = stage.window_point(rect.center)
     pygame.quit()
 
-    _run([pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": position})])
+    _run(_click(position))
 
     assert [edge for edge, _payload in committed] == [action.edge_id]
     assert action.edge_id == gated[1].edge_id, "only the available choice is clickable"
+
+
+@pytest.mark.parametrize("ending", ["release-only", "press-only", "drag-off", "focus-loss"])
+def test_mouse_needs_a_matching_press_and_release(
+    gated, committed, monkeypatch, ending,
+) -> None:
+    def events(stage):
+        rect, _ = stage.hitboxes[0]
+        point = stage.window_point(rect.center)
+        down, up = _click(point)
+        off = stage.window_point((stage.logical_size[0] - 1, stage.logical_size[1] - 1))
+        sequences = {
+            "release-only": [up],
+            "press-only": [down],
+            "drag-off": [down, pygame.event.Event(pygame.MOUSEMOTION, pos=off),
+                         pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=off)],
+            "focus-loss": [down, pygame.event.Event(pygame.WINDOWFOCUSLOST), up],
+        }
+        return [*sequences[ending], pygame.event.Event(pygame.QUIT)]
+
+    monkeypatch.setattr(client, "_next_events", events)
+    client.main(["--world", WORLD])
+    assert committed == []
 
 
 def test_scroll_keys_move_the_view_without_committing(
@@ -289,7 +319,7 @@ def test_viewport_events_are_independent_and_never_commit(
             box = next(box for box, action in stage.hitboxes
                        if isinstance(action, ScrollText) and action.region == region and action.delta == 1)
             point = stage.window_point(box.center)
-            return [pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": point})]
+            return _click(point)
         return [pygame.event.Event(pygame.KEYDOWN, {
             "key": pygame.K_PAGEDOWN if "page" in kind else pygame.K_DOWN,
             "mod": pygame.KMOD_SHIFT if kind.startswith("shift") else 0,
@@ -437,9 +467,7 @@ def test_a_click_on_a_piece_commits_what_its_number_commits(
     position = stage.window_point(rect.center)
     pygame.quit()
 
-    _run([_key(pygame.K_1), pygame.event.Event(
-        pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": position}
-    )])
+    _run([_key(pygame.K_1), *_click(position)])
 
     assert action == PickPiece(piece_id="0:passport")
     assert committed == [(packet.edge_id, {"piece_ids": ["0:passport"]})]
@@ -829,8 +857,7 @@ def test_page_advance_click_does_not_also_activate_a_newly_revealed_choice(
             return [pygame.event.Event(pygame.QUIT)]
         rect = next(rect for rect, action in stage.hitboxes
                     if isinstance(action, PassagePage) and action.end)
-        return [pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
-                                   pos=stage.window_point(rect.center))]
+        return _click(stage.window_point(rect.center))
 
     monkeypatch.setattr(client, "_next_events", events)
     client.main(["--world", WORLD])

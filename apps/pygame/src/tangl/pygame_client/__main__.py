@@ -531,6 +531,12 @@ def _play(args: argparse.Namespace, bridge: PygameSessionBridge, music: MusicPla
                 continue
             if event.type == pygame.NOEVENT:
                 continue
+            pointer_changed = False
+            if event.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+                pointer_changed = stage.move_pointer(event.pos)
+            elif event.type in (pygame.WINDOWLEAVE, pygame.WINDOWFOCUSLOST):
+                pointer_changed = stage.move_pointer(None)
+                stage.pressed_hitbox = None
             if stage.help.open:
                 if stage.help.handle(event, stage.display_scale):
                     if not stage.help.open:
@@ -542,6 +548,7 @@ def _play(args: argparse.Namespace, bridge: PygameSessionBridge, music: MusicPla
                         _text_input_rect(stage, pending)
                 continue
             if stage.help.requested(event, stage.display_scale):
+                stage.pressed_hitbox = None
                 stage.help.show(_help_lines(stage, frame, pending, music))
                 help_focus_changed = True
                 if isinstance(pending, PendingText):
@@ -554,6 +561,7 @@ def _play(args: argparse.Namespace, bridge: PygameSessionBridge, music: MusicPla
                 continue
             if isinstance(pending, PendingText) and not _text_current(pending, bridge, frame):
                 pending = None
+                stage.pressed_hitbox = None
                 stale_text = True
                 pygame.key.stop_text_input()
                 stage.draw(frame, media_visibility=bridge.media_visibility())
@@ -561,21 +569,25 @@ def _play(args: argparse.Namespace, bridge: PygameSessionBridge, music: MusicPla
                 continue
             if event.type == pygame.KEYDOWN and _music_key(event, music):
                 continue
+            if event.type in (pygame.KEYDOWN, pygame.MOUSEWHEEL) and stage.pressed_hitbox is not None:
+                stage.pressed_hitbox = None
+                pointer_changed = True
             if (not isinstance(pending, PendingText) and stage.chrome is not None
                     and stage.chrome.handle_event(event, stage.display_scale)):
+                if event.type != pygame.MOUSEMOTION:
+                    stage.pressed_hitbox = None
                 stage.draw(frame, pending, media_visibility=bridge.media_visibility())
                 continue
             action: Action | None = None
-            if isinstance(pending, PendingText):
-                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    action = stage.hit(event.pos)
-                else:
-                    action = pending.handle(event)
-                if action is None:
-                    stage.draw(frame, pending, media_visibility=bridge.media_visibility())
-                    continue
-            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                action = stage.hit(event.pos)
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                stage.press_pointer()
+                pointer_changed = True
+            elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                action = stage.release_pointer()
+                pointer_changed = True
+            elif isinstance(pending, PendingText):
+                action = pending.handle(event)
+                pointer_changed = True
             elif event.type == pygame.MOUSEWHEEL:
                 action = stage.wheel(pygame.mouse.get_pos(), -event.y)
             elif event.type == pygame.KEYDOWN:
@@ -630,6 +642,8 @@ def _play(args: argparse.Namespace, bridge: PygameSessionBridge, music: MusicPla
                     action = _keyed(stage, frame, pending, position)
 
             if action is None:
+                if pointer_changed:
+                    stage.draw(frame, pending, media_visibility=bridge.media_visibility())
                 continue
             was_text = isinstance(pending, PendingText)
             pending, envelope = _apply(bridge, stage, frame, pending, action)
