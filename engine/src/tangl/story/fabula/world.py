@@ -495,10 +495,11 @@ class World(TraversableGraphFactory):
     def story_materialize_template(
         self,
         template,
-        _ctx: VmPhaseCtx | None = None,
+        _ctx: VmPhaseCtx | None,
+        uid: UUID,
     ):
         """Compatibility hook delegating story materialization to the helper."""
-        return StoryMaterializer().story_materialize_template(template, _ctx=_ctx)
+        return StoryMaterializer().story_materialize_template(template, _ctx, uid)
 
     def story_post_materialize(
         self,

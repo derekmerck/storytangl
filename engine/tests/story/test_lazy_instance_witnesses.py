@@ -18,13 +18,15 @@ from __future__ import annotations
 
 import pytest
 
+import copy
+
 from tangl.core import Selector, instance_uid
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.story import Action, Block, InitMode, World
 from tangl.story.episode import Scene
-from tangl.story.fabula.materializer import StoryMaterializer
-from tangl.vm import Ledger
-from tangl.vm.provision import MaterializeRole
+from tangl.story.fabula.materializer import StoryMaterializer, action_destination_requirement
+from tangl.vm import Dependency, Ledger, ProvisionPolicy
+from tangl.vm.provision import MaterializeRole, Resolver
 from tangl.vm.provision.materialization import materialize_template_entity
 from tangl.vm.runtime.frame import PhaseCtx
 
@@ -153,3 +155,80 @@ def test_two_lairs_are_independent_through_reopen_and_replay() -> None:
     walk.ledger.rollback_to_step(before_south, reason="replay")
     assert walk.ledger.graph.get(south_den.uid) is None
     assert walk.enter_den().uid == south_den.uid
+
+
+def test_a_child_is_provisioned_in_its_requesters_instance_not_the_readers() -> None:
+    """The den is prepared while the reader still stands in the south town.
+
+    Choosing "Seek the lair" readies the mouth's own destinations before the
+    reader arrives, so the requester (the mouth's action) is not the reader's
+    cursor. Its derived context scopes the lookup to the south lair.
+    """
+    walk = _Walk()
+    walk.apply_lair(walk.cursor)  # north's lair, never visited
+    walk.choose("Walk south")
+    south_lair = walk.apply_lair(walk.cursor)
+    den_declaration = walk.world.find_template("lair.den")
+
+    walk.choose("Seek the lair")
+
+    dens = list(walk.ledger.graph.find_all(Selector(has_kind=Block, label="den")))
+    assert [den.uid for den in dens] == [instance_uid(south_lair.uid, den_declaration.uid)]
+
+
+def test_reprovisioning_a_declared_child_finds_it_without_rebuilding_it(monkeypatch) -> None:
+    walk = _Walk()
+    walk.choose("Walk south")
+    south_lair = walk.apply_lair(walk.cursor)
+    made: list[str] = []
+    finalized: list[str] = []
+    materialize, post_materialize = (
+        StoryMaterializer.story_materialize_template, StoryMaterializer.story_post_materialize,
+    )
+    monkeypatch.setattr(StoryMaterializer, "story_materialize_template", lambda self, template, *args: (
+        made.append(template.get_label()) or materialize(self, template, *args)
+    ))
+    monkeypatch.setattr(StoryMaterializer, "story_post_materialize", lambda self, **kw: (
+        finalized.append(kw["entity"].get_label()) or post_materialize(self, **kw)
+    ))
+    walk.choose("Seek the lair")
+    den = walk.ledger.graph.get(instance_uid(south_lair.uid, walk.world.find_template("lair.den").uid))
+    assert (made.count("lair.den"), finalized.count("den")) == (1, 1)
+    den.locals["hoard"] = "silver"
+
+    # A second request for the same declaration from the same site, allowed
+    # only to create: the address is found first, so nothing is made.
+    go_deeper = next(e for e in walk.cursor.edges_out(Selector(has_kind=Action)) if e.text == "Go deeper")
+    requirement = action_destination_requirement(go_deeper)
+    requirement.provision_policy = ProvisionPolicy.CREATE
+    again = Dependency(registry=walk.graph, label="destination", predecessor_id=go_deeper.uid,
+                       requirement=requirement)
+    ctx = walk.ledger.get_frame()._make_ctx().derive(cursor_id=walk.cursor.uid)
+    allocations = walk.ledger.allocation_counter
+    made.clear(), finalized.clear()
+
+    assert Resolver.from_ctx(ctx).resolve_dependency(again, _ctx=ctx)
+
+    assert again.successor is den and den.locals["hoard"] == "silver"
+    assert (made, finalized) == ([], [])
+    assert walk.ledger.allocation_counter == allocations
+
+
+DECLARED_LAIR_WORLD = copy.deepcopy(LAIR_WORLD)
+DECLARED_LAIR_WORLD["scenes"]["towns"]["blocks"]["north"]["actions"].append(
+    {"text": "Visit the old lair", "successor": "lair.mouth"},
+)
+
+
+@pytest.mark.parametrize("mode", [InitMode.EAGER, InitMode.LAZY])
+def test_eager_and_lazy_place_the_declared_den_at_the_same_address(mode: InitMode) -> None:
+    world = World.from_script_data(script_data=DECLARED_LAIR_WORLD)
+    graph = world.create_story(f"declared_{mode.value}", init_mode=mode).graph
+    ledger = Ledger.from_graph(graph, entry_id=graph.initial_cursor_id)
+    for text in ("Visit the old lair", "Go deeper"):
+        edges = ledger.cursor.edges_out(Selector(has_kind=Action))
+        ledger.resolve_choice(next(edge for edge in edges if edge.text == text).uid)
+
+    lair = graph.get(instance_uid(graph.uid, world.find_template("lair").uid))
+    assert ledger.cursor.uid == instance_uid(lair.uid, world.find_template("lair.den").uid)
+    assert ledger.cursor.parent is lair

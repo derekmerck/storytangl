@@ -361,6 +361,7 @@ class TestResolverPreviewAndExecution:
                 *,
                 allow_stubs=False,
                 preferred_offers=(),
+                defer_site_creation=False,
                 _ctx=None,
             ):
                 requirement.selected_offer_policy = ProvisionPolicy.CREATE

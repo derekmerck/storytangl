@@ -61,6 +61,10 @@ def in_scope(item: GraphItem, scope: GraphItem | None) -> bool:
     wherever ``scope`` sits inside an instance of some declaration, only that
     instance's copy of it, and of anything under it, is visible. An item none
     of whose declarations encloses ``scope`` is shared by every scope.
+
+    This filters and does not rank. Recursive applications (one declaration
+    twice in an ancestry) are not settled here; see "Eager-world inheritances"
+    in AFFORDANCE_MODEL.md.
     """
     if scope is None:
         return True

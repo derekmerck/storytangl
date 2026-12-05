@@ -14,7 +14,7 @@ from tangl.media.media_resource import MediaDep
 from tangl.media.media_resource.media_provisioning import MediaInventoryProvisioner
 from tangl.vm.ctx import VmPhaseCtx
 from tangl.vm.runtime.frame import PhaseCtx
-from tangl.vm.provision.materialization import place_provider, resolve_story_materialize_hook
+from tangl.vm.provision.materialization import resolve_story_materialize_hook
 from tangl.vm import (
     Affordance,
     Blocker,
@@ -191,10 +191,11 @@ class StoryMaterializer:
     def story_materialize_template(
         self,
         template: EntityTemplate,
-        _ctx: VmPhaseCtx | None = None,
+        _ctx: VmPhaseCtx | None,
+        uid: UUID,
     ) -> GraphItem:
-        """Materialize one story template payload with resolver-stable uid rules."""
-        return template.materialize(uid=_next_provision_uid(_ctx=_ctx))
+        """Materialize one story template payload with the uid provisioning chose."""
+        return template.materialize(uid=uid)
 
     def story_post_materialize(
         self,
@@ -581,21 +582,22 @@ class StoryMaterializer:
         if entry_template is None:
             return None
 
-        entry_node = graph.get(instance_uid(container.uid, entry_template.uid))
-        if entry_node is None:
-            story_materialize = resolve_story_materialize_hook(_ctx)
-            entry_node = materialize_template_entity(
-                entry_template,
-                _ctx=_ctx,
-                role=MaterializeRole.PROVISION_LEAF,
-                story_materialize=story_materialize,
-            )
-            if not isinstance(entry_node, TraversableNode):
-                return None
-            entry_node = place_provider(entry_node, parent=container, graph=graph)
-            graph.add(entry_node, _ctx=_ctx)
-            attach_child(container, entry_node)
+        address = instance_uid(container.uid, entry_template.uid)
+        entry_node = graph.get(address)
+        if entry_node is not None:
+            return entry_node
 
+        entry_node = materialize_template_entity(
+            entry_template,
+            _ctx=_ctx,
+            role=MaterializeRole.PROVISION_LEAF,
+            story_materialize=resolve_story_materialize_hook(_ctx),
+            uid=address,
+        )
+        if not isinstance(entry_node, TraversableNode):
+            return None
+        graph.add(entry_node, _ctx=_ctx)
+        attach_child(container, entry_node)
         container.finalize_container_contract()
         self.story_post_materialize(
             template=entry_template,

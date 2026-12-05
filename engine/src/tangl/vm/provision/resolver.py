@@ -11,6 +11,7 @@ from tangl.core import (
     Priority,
     RegistryAware,
     in_scope,
+    instance_uid,
     TemplateRegistry,
     Node,
     Selector,
@@ -24,7 +25,6 @@ from .materialization import (
     MaterializeRole,
     attach_child,
     materialize_template_entity,
-    place_provider,
     resolve_story_materialize_hook,
     resolve_story_post_materialize_hook,
     resolve_story_preview_requirement_hook,
@@ -201,12 +201,14 @@ class Resolver:
         _ctx: VmPhaseCtx | None = None,
         role: MaterializeRole | str = MaterializeRole.PROVISION_LEAF,
         story_materialize: Any = None,
+        uid: UUID | None = None,
     ) -> Entity:
         return materialize_template_entity(
             template,
             _ctx=_ctx,
             role=role,
             story_materialize=story_materialize,
+            uid=uid,
         )
 
     def _resolve_target_path_for_requirement(
@@ -668,18 +670,20 @@ class Resolver:
                     pass
                 return None
 
-        provider = offer.callback(_ctx=_ctx)
-        if provider is None:
-            return None
-        if not isinstance(provider, RegistryAware):
-            raise TypeError("Fanout providers must be RegistryAware")
-
         parent = self._execute_build_chain(
             requirement=requirement,
             offer=offer,
             graph=graph,
             _ctx=_ctx,
         )
+        if self._creates_at_site(offer):
+            provider, created = self._provide_at_site(offer, parent=parent, graph=graph, _ctx=_ctx)
+        else:
+            provider, created = offer.callback(_ctx=_ctx), self._offer_materializes_runtime_entity(offer)
+        if provider is None:
+            return None
+        if not isinstance(provider, RegistryAware):
+            raise TypeError("Fanout providers must be RegistryAware")
 
         provider = self._attach_and_finalize_provider(
             requirement=requirement,
@@ -687,6 +691,7 @@ class Resolver:
             provider=provider,
             graph=graph,
             parent=parent,
+            created=created,
             _ctx=_ctx,
         )
 
@@ -775,8 +780,15 @@ class Resolver:
         *,
         allow_stubs: bool = False,
         preferred_offers: Iterable[ProvisionOffer] = (),
+        defer_site_creation: bool = False,
         _ctx: VmPhaseCtx | None = None,
     ) -> tuple[Optional[PT], Optional[ProvisionOffer], list[ProvisionOffer]]:
+        """Select the first offer that yields a provider.
+
+        With ``defer_site_creation``, a creation at a site is selected without
+        constructing anything (provider ``None``): the caller finds or makes it
+        at its address once the site exists (:meth:`_provide_at_site`).
+        """
         offers = self.gather_offers(
             requirement,
             allow_stubs=allow_stubs,
@@ -810,6 +822,8 @@ class Resolver:
                 "alternatives": [summarize_offer(offer) for offer in offers[:5]],
             }
 
+            if defer_site_creation and self._creates_at_site(selected_offer):
+                return None, selected_offer, offers
             provider = selected_offer.callback(_ctx=_ctx)
             if provider is not None:
                 return provider, selected_offer, offers
@@ -1007,12 +1021,11 @@ class Resolver:
             template,
             _ctx=_ctx,
             role=MaterializeRole.PROVISION_INTERMEDIATE,
+            uid=instance_uid((parent or graph).uid, template.uid),
         )
         if not isinstance(created, RegistryAware):
             raise TypeError("Structural template materialization must yield RegistryAware nodes")
-        created = place_provider(created, parent=parent, graph=graph)
-        if created.registry is not graph:
-            graph.add(created, _ctx=_ctx)
+        graph.add(created, _ctx=_ctx)
         return created, template
 
     @staticmethod
@@ -1020,6 +1033,34 @@ class Resolver:
         return bool(
             offer.policy & (ProvisionPolicy.CREATE | ProvisionPolicy.CLONE)
         ) or isinstance(offer.candidate, EntityTemplate)
+
+    @staticmethod
+    def _creates_at_site(offer: ProvisionOffer) -> bool:
+        """Whether ``offer`` makes a declared child at a site, where it has an address."""
+        return (
+            bool(offer.policy & ProvisionPolicy.CREATE)
+            and bool(offer.target_ctx)
+            and isinstance(offer.candidate, EntityTemplate)
+        )
+
+    @staticmethod
+    def _provide_at_site(
+        offer: ProvisionOffer,
+        *,
+        parent: Any | None,
+        graph: Any,
+        _ctx: VmPhaseCtx | None = None,
+    ) -> tuple[Any, bool]:
+        """Find or make ``offer``'s declared child at its address under ``parent``.
+
+        The address comes first, so nothing is constructed or allocated when the
+        child already lives there. Returns the provider and whether it is new.
+        """
+        address = instance_uid((parent or graph).uid, offer.candidate.uid)
+        existing = graph.get(address)
+        if existing is not None:
+            return existing, False
+        return offer.callback(_ctx=_ctx, uid=address), True
 
     @staticmethod
     def _offer_template(offer: ProvisionOffer) -> EntityTemplate | None:
@@ -1119,14 +1160,10 @@ class Resolver:
         provider: PT,
         graph: Any,
         parent: Any | None,
+        created: bool,
         _ctx: VmPhaseCtx | None = None,
         admission_required: bool = True,
     ) -> PT:
-        if offer.target_ctx and provider.registry is None:
-            # A declared child placed at its site takes its address there,
-            # and finds what is already there instead of duplicating it.
-            provider = place_provider(provider, parent=parent, graph=graph)
-
         if not isinstance(provider, RegistryAware):
             raise TypeError("Provisioned providers must be RegistryAware")
 
@@ -1136,7 +1173,7 @@ class Resolver:
         if getattr(provider, "parent", None) is not parent:
             attach_child(parent, provider)
 
-        if self._offer_materializes_runtime_entity(offer):
+        if created:
             self._post_materialize_entity(
                 entity=provider,
                 template=self._offer_template(offer),
@@ -1220,7 +1257,8 @@ class Resolver:
         dependency: Dependency,
         provider: PT,
         offer: ProvisionOffer,
-        parent: Any | None = None,
+        parent: Any | None,
+        created: bool,
         _ctx: VmPhaseCtx | None = None,
     ) -> bool:
         provider = self._attach_and_finalize_provider(
@@ -1229,6 +1267,7 @@ class Resolver:
             provider=provider,
             graph=dependency.registry,
             parent=parent,
+            created=created,
             _ctx=_ctx,
             admission_required=dependency.label != "destination",
         )
@@ -1654,13 +1693,10 @@ class Resolver:
             requirement=dependency.requirement,
             allow_stubs=allow_stubs,
             preferred_offers=preferred_offers,
+            defer_site_creation=True,
             _ctx=_ctx,
         )
-        if provider is None:
-            return False
-
         if selected_offer is None:
-            dependency.requirement.resolution_reason = "provider_none"
             return False
 
         if selected_offer.policy & ProvisionPolicy.STUB:
@@ -1685,7 +1721,6 @@ class Resolver:
             Edge.set_successor(dependency, provider, _ctx=_ctx)
             return True
 
-        parent = None
         try:
             parent = self._execute_build_chain(
                 requirement=dependency.requirement,
@@ -1694,11 +1729,18 @@ class Resolver:
                 _ctx=_ctx,
                 admission_required=dependency.label != "destination",
             )
+            if provider is None:
+                provider, created = self._provide_at_site(
+                    selected_offer, parent=parent, graph=dependency.registry, _ctx=_ctx,
+                )
+            else:
+                created = self._offer_materializes_runtime_entity(selected_offer)
             self._bind_dependency_provider(
                 dependency=dependency,
                 provider=provider,
                 offer=selected_offer,
                 parent=parent,
+                created=created,
                 _ctx=_ctx,
             )
         except (ValueError, TypeError, RuntimeError):

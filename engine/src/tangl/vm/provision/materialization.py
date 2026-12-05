@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from enum import StrEnum
 from typing import Any, Callable
+from uuid import UUID
 
-from tangl.core import Entity, EntityTemplate, RegistryAware, instance_uid
+from tangl.core import Entity, EntityTemplate
 
 from ..ctx import VmPhaseCtx
 from .provisioner import _next_provision_uid, _template_hash_value
@@ -77,38 +78,29 @@ def materialize_template_entity(
     *,
     _ctx: Any = None,
     role: MaterializeRole | str = MaterializeRole.PROVISION_LEAF,
-    story_materialize: Callable[[EntityTemplate, Any], Entity] | None = None,
+    story_materialize: Callable[[EntityTemplate, Any, UUID], Entity] | None = None,
+    uid: UUID | None = None,
 ) -> Entity:
-    """Materialize one template using the shared VM provisioning contract."""
+    """Materialize one template using the shared VM provisioning contract.
+
+    ``uid`` is the provider's final id, given from the outset: a declared
+    child's address at its site (:func:`~tangl.core.instance_uid`). Without
+    one, the provider takes the context's next allocation.
+    """
     if isinstance(role, str):
         role = MaterializeRole(role)
 
-    if role in (MaterializeRole.INIT, MaterializeRole.PROVISION_INTERMEDIATE):
-        provider = template.materialize(uid=_next_provision_uid(_ctx=_ctx))
-    elif role is MaterializeRole.PROVISION_LEAF:
-        if callable(story_materialize):
-            provider = story_materialize(template, _ctx)
-        else:
-            provider = template.materialize(uid=_next_provision_uid(_ctx=_ctx))
+    uid = uid or _next_provision_uid(_ctx=_ctx)
+    if role is MaterializeRole.PROVISION_LEAF and callable(story_materialize):
+        provider = story_materialize(template, _ctx, uid)
     else:
-        raise ValueError(f"Unsupported materialization role: {role!r}")
+        provider = template.materialize(uid=uid)
 
     if not isinstance(provider, Entity):
         raise TypeError("Template materialization must yield Entity-compatible providers")
     provider.templ_id = template.uid
     provider.templ_hash = _template_hash_value(template)
     return provider
-
-
-def place_provider(provider: RegistryAware, *, parent: Any | None, graph: Any) -> RegistryAware:
-    """Address a freshly made declared ``provider`` at its site under ``parent``.
-
-    Its id is :func:`~tangl.core.instance_uid` of the instance it lives in (the
-    graph at top level) and its declaration, so whatever already lives at that
-    address is returned instead of a duplicate.
-    """
-    uid = instance_uid((parent or graph).uid, provider.templ_id)
-    return graph.get(uid) or provider.evolve(uid=uid)
 
 
 def attach_child(parent: Any, child: Any) -> None:

@@ -1040,40 +1040,65 @@ PR.
 | --- | --- | --- | --- |
 | 4. Clear and recreate, not find and reuse | `Resolver._clear_fanout_affordances`; `_clear_dynamic_menu_actions` (`story/system_handlers.py`); `_clear_dynamic_sandbox_actions` for asset, lock, fixture and mob; ~~movement and map travel~~ (retained offers since #236's map slice) (`mechanics/sandbox/handlers.py`); `_clear_incremental_actions` (`mechanics/sandbox/incremental.py`); ~~game moves~~ (find and reuse since the #741 game-move slice: `project_game_moves`, uid `uuid5(host, move)`); underneath, `_next_provision_uid` mints sequence ids, not derived ones | `mechanics/test_projection_characterization.py::test_replanning_unchanged_inputs_keeps_instance_ids` (one case per family) | **Instance**: the retain key above (declaration occurrence, receiving site, construction inputs) becomes the uid, so re-planning unchanged inputs finds and keeps its edges. Flip the family's reprojection characterization test, which pins fresh uids today, in the same PR. |
 
-#### Instance-relative identity (rows 1–3, paid)
+#### Instance-relative identity (rows 1–3: witnesses pass, families not fully retired)
 
-Rows 1–3 were one assumption seen from three sites. They retired together
-under one rule, and their witnesses now pass:
+The three characterized witnesses for rows 1–3 pass under one rule. The
+assumption families they sample are not fully retired: the residual sites are
+listed at the end of this section.
 
 - **Address.** A runtime node made from declaration `D` at its declared site
   has id `instance_uid(A, D)` = `uuid5(A, D)`. `A` is the instance it lives in:
   the live instance of `D`'s declared parent, or the graph itself for a
-  top-level declaration. An *application*, meaning a template applied away
+  top-level declaration. EAGER and LAZY therefore give a declared node the same
+  id relative to its graph. An *application*, meaning a template applied away
   from its site (a lair near each town), is the one node whose id is not
   derived this way. Its id will be `uuid5(template, anchor, existence inputs)`
-  once authors can name those (step 4 of #741). Until then, applications are
-  made by hand and take the allocator's id.
-- **Scope.** `in_scope(item, scope)` (`core/graph.py`) is the single lookup
-  rule. Seen from `scope`, an item is visible unless it or one of its
-  ancestors was made from the same declaration as a nearer instance around
-  `scope`. So lookup resolves inside the nearest enclosing instance first, then
-  outwards, and a node that no enclosing declaration covers (Aria's
-  conversation) is shared by every site.
-- **Placement.** `place_provider` (`vm/provision/materialization.py`) gives a
-  freshly made declared child its address under its parent, or returns what
-  already lives there. It replaced `_existing_target_provider` and
-  `_find_existing_child_for_template`. The eager factory places by the same
-  address, so `_TemplateIndex.parent_instances` applies a child declaration once
-  in each parent instance.
+  once authors can name those (step 4 of #741). Until then the witnesses make
+  applications by hand, and they take the allocator's id. That is enough for
+  this rule, not proof of the application contract.
+- **Address first.** The address is computed before anything is built: build
+  the chain to the site, look the address up, and construct only on a miss,
+  with the final uid supplied from the outset (`Resolver._provide_at_site`,
+  the structural chain, `_ensure_runtime_container_entry`, and the eager
+  factory). The story materialize hook receives that uid. A found child costs
+  no construction, no allocation and no materialized callback.
+  Post-materialization runs only when something was created, not because the
+  selected offer was a CREATE.
+- **Scope.** `in_scope(item, scope)` (`core/graph.py`) is the visibility rule.
+  Seen from `scope`, an item is hidden if it or one of its ancestors was made
+  from the same declaration as a nearer instance around `scope`. Lookup
+  resolves inside the nearest enclosing instance first, then outwards. A node
+  that no enclosing declaration covers (Aria's conversation) is shared by every
+  site. The scope is the requester's derived context cursor. A destination
+  readied before the reader arrives is scoped to the action's block, not to the
+  reader. `in_scope` only filters. Among candidates visible from outside both
+  instances it ranks nothing, so a bare `lair` seen from a town is still
+  ambiguous between applications.
 - **Persistence.** Nothing new is persisted. `templ_id`, uid and membership are
   enough, and a reopened story finds children by the same arithmetic. Saved
-  stories from before this change carry allocator ids and are not migrated.
+  stories from before this change carry allocator ids and are not migrated. Run
+  the Cedar and CWGB fresh-story suites before advancing their pins.
 
-Sites that still assume one node per declaration, and that no witness reaches
-yet: `_TemplateIndex.resolve_materialized_node` (an edge declared inside a
-template applied twice), `_existing_instance_for_template` in fan-out (reuse by
-`templ_hash`, which #788 owns), `World._entry_nodes_for_templates`, and EAGER
-scene-owner resolution.
+**Deferred to step 4 (authored applications):**
+
+- *Recursive applications.* A template applied inside its own instance (a
+  lair within a lair) puts one declaration twice in a candidate's ancestry.
+  `in_scope` compares every occurrence with the requester's nearest one, so it
+  would hide even the correct inner child. Which occurrence governs belongs to
+  authored application semantics, and the implementation does not settle it.
+- *Applications as ledger events.* Hand-made applications are not recorded
+  steps. Rollback returns to the last step that contained them.
+
+**Residual single-instance sites, with no witness yet:**
+
+- `_TemplateIndex.resolve_materialized_node`: an edge declared inside a
+  template that is applied twice.
+- `World._entry_nodes_for_templates`: entry selection.
+- EAGER scene-owner resolution in `_run_topology_passes`.
+- A lair placed off its declaration path, inside a town scene, still cannot
+  provision its den, because the path walk starts at top level.
+- Fan-out reuse by `templ_hash` in `_existing_instance_for_template`, owned by
+  #788.
 
 Notes from the audit:
 
