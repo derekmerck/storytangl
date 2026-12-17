@@ -553,11 +553,15 @@ rather than only more mechanics screens.
 ## Routine Maintenance: institutional farce and social physics
 
 **Stage:** concept seed; no implementation selected.
-**Provenance:** *Paranoia* (incompatible obligations and concealed loyalties),
-*Prom Week* / Comme il Faut (social exchanges and directed motivations),
-*Papers, Please* (institutional rules as expressive mechanics), Gogol's
-*Dead Souls*, *The Overcoat* and *The Nose*, Kafka, Goncharov's *Oblomov*,
-and the Peter Principle. An original setting, not an adaptation.
+**Provenance:** *Paranoia* {cite}`gelber_paranoia_1984` (incompatible
+obligations and concealed loyalties), *Prom Week* / Comme il Faut
+{cite}`mccoy_prom_2012,mccoy_comme_2011` (social exchanges and directed
+motivations), *Papers, Please* {cite}`pope_papers_2013-1` (institutional rules
+as expressive mechanics), Gogol's *Dead Souls*, *The Overcoat* and *The Nose*
+{cite}`gogol_dead_1842,gogol_overcoat_1842,gogol_nose_1836`, Kafka
+{cite}`kafka_trial_1925,kafka_castle_1926`, Goncharov's *Oblomov*
+{cite}`goncharov_oblomov_1859`, and the Peter Principle {cite}`peter_peter_1969`.
+An original setting, not an adaptation.
 **Related:** [#665, social situations as a second slotted-episode consumer](https://github.com/derekmerck/storytangl/issues/665),
 [Geopolitical Constellations](geopolitical-constellations.md),
 [Salon Season](salon-season.md), {ref}`The Unobserved Day <wd-unobserved-day>`
