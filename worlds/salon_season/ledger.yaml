@@ -1,0 +1,8 @@
+# Counters that are not favor. Readouts never see these (A.1).
+livres:
+  units: livres
+  description: Money. Renown and alignment ignore it.
+committed_influence:
+  description: Influence spent through your proxy. It never comes back (A.2).
+suspicion:
+  description: The Terror's meter pointed at you.
