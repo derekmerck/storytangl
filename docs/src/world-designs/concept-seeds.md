@@ -548,6 +548,217 @@ for Patient Zero without requiring a universal robot framework or paperdoll firs
 A showcase expansion would add recurring people and pressures to the workshop,
 rather than only more mechanics screens.
 
+
+(wd-routine-maintenance)=
+## Routine Maintenance: institutional farce and social physics
+
+**Stage:** concept seed; no implementation selected.
+**Provenance:** *Paranoia* (incompatible obligations and concealed loyalties),
+*Prom Week* / Comme il Faut (social exchanges and directed motivations),
+*Papers, Please* (institutional rules as expressive mechanics), Gogol's
+*Dead Souls*, *The Overcoat* and *The Nose*, Kafka, Goncharov's *Oblomov*,
+and the Peter Principle. An original setting, not an adaptation.
+**Related:** [#665, social situations as a second slotted-episode consumer](https://github.com/derekmerck/storytangl/issues/665),
+[Geopolitical Constellations](geopolitical-constellations.md),
+[Salon Season](salon-season.md), {ref}`The Unobserved Day <wd-unobserved-day>`
+and {ref}`Second Bell <wd-second-bell>`. This is a possible additional
+consumer, not a replacement for #665's proposed comparison or a change to its scope.
+
+**Premise and experiential invariant.** You are the benevolent Computer
+responsible for a small, ostensibly efficient administrative institution.
+A lightbulb needs replacing. You have nearly unlimited formal authority
+but cannot change the bulb yourself. Your highly selected maintenance team
+must do it for you. Their public obligations conflict with private interests,
+their instructions conflict with one another, and some of their very
+identities may violate regulations. They are required to expose each other's
+transgressions while concealing their own. Something interesting is almost
+inevitable. **The Computer genuinely wants the lightbulb changed; the comedy
+is watching reasonable interventions make that objective progressively
+harder to achieve.** Do not make the Computer secretly malicious or rely
+on a succession of unrelated random disasters.
+
+### Genre and form
+
+This is an inversion of the usual *Paranoia* focalization. A citizen navigates
+an absurd institution; an administrator tries to make an institution work
+through citizens it cannot directly control. The latter is the primary
+experiment; the former is a possible alternate reading of the same history.
+The external task is deliberately trivial. The dramatic uncertainty concerns
+allegiance, motivation, information, authority and the unintended consequences
+of intervention, not the physics of maintenance.
+
+Like *Papers, Please*, the work should lose something essential if either
+its narrative or its mechanics is removed. Issuing a clearance, evaluating
+a report, or rewarding a worker is not an interruption in the fiction:
+it is how the player participates in the fiction's central conflict.
+An elaborate physical simulation or a collection of scripted jokes would
+miss the point. Concentrate interactive complexity where dramatic uncertainty
+resides.
+
+### Social nouns, verbs, and independent centers of agency
+
+Start with a small cast of durable people, offices, assignments, credentials,
+resources, rules and directed relationships. Each person has public duties,
+private objectives, a few capabilities and locally held beliefs. Distinguish
+what happened, what someone witnessed, what someone reported, and what
+another party inferred. Trust, familiarity, dependence, complicity and
+romantic attachment are not interchangeable.
+
+Administrative verbs such as assign, authorize, promote, investigate,
+reprimand and commend have both an intended institutional effect and a social
+interpretation. Authorizing Jenkins to collect a restricted bulb removes
+a logistical obstacle, but Smith may interpret the exceptional clearance
+as evidence that Jenkins has compromised the Computer. Smith's subsequent
+report can be sincerely believed, strategically misleading, or both.
+The same transaction can elicit different responses from different people.
+
+This is the lesson of *Dead Souls*: Chichikov offers the same absurd
+transaction to successive landowners, but sentimentality, commercial anxiety,
+gambling, bargaining and acquisitiveness turn it into a different social
+puzzle every time. The transaction is simple; the people are the puzzle.
+*The Overcoat* and *The Nose* suggest that an object or official rank can
+transform social significance without changing intrinsic capability.
+Kafka supplies the institution's independent absurd logic; *Oblomov*
+suggests dysfunction internalized as individual inertia.
+
+Multiple human players are not necessary for the structural experiment.
+Several independent centers of agency, each with its own preferences and
+information, are enough to test the premise. Tabletop improvisation and
+the pleasure of dismantling another human's excuse are distinct expressive
+qualities that a single-player version need not claim to reproduce.
+
+### Organizational pathology as executable policy
+
+The Computer's objective and its administrative model are distinct.
+It observes proxies, selects interventions, and receives reports from
+interested parties. Its interventions change the population it is trying
+to understand. A small repertoire of locally intelligible but defective
+policies can produce farce through composition:
+
+| Inspiration | Defective inference or policy | Consequence |
+|---|---|---|
+| Peter Principle | Success in one role implies fitness for the next. | Promote the only competent technician out of maintenance. |
+| Goodhart / Campbell | Reward the measured proxy as if it were the objective. | Workers optimize reports rather than repairs. |
+| Parkinson's Law (satirical extrapolation) | Unoccupied personnel require new duties. | Reporting offices proliferate. |
+| Streetlight effect | Treat easily observed facts as the most relevant evidence. | Hidden problems disappear from the dashboard. |
+| Attribution error | Explain every failure as a personnel defect. | Punish workers for mutually incompatible instructions. |
+| Escalation of commitment | Prior investment justifies further investment. | Preserve a failing program at increasing cost. |
+| Survivorship bias | Survivors prove the policy effective. | Repeat the assignments that eliminated everyone else. |
+
+These are deliberately defective fictional policies inspired by the named
+principles, not formal definitions or empirical models of them.
+
+A technician repairs the bulb, is promoted to supervisor, and is replaced
+by someone who cannot repair it. The resulting failures prompt mandatory
+reports. The supervisor excels at reporting and is promoted again. Eventually
+the department produces excellent reports in complete darkness. Each step
+has an intelligible local cause; the chain, not a prewritten punchline,
+is the joke.
+
+### Misprovisioning as an expressive instrument
+
+*Dragon's Dogma*'s accidental beloved casting is a useful negative
+precedent: routine interactions with a merchant could make that character
+the dramatic love interest without the relationship having been earned.
+The error is not flexible casting itself, but mistaking an available proxy
+for the semantic requirements of the role. A romance might instead provision
+opportunities for attachment to develop before committing the role.
+
+Here the same pathology can be intentional. Jenkins and Smith happen to
+work effectively together. The Computer infers romantic compatibility from
+a transient correlation and issues a mandatory marriage license as a reward.
+Smith objects that they are already married; the Computer removes the
+redundant administrative relationship. Subsequent arguments are recorded
+as further evidence of frequent communication and thus compatibility.
+
+**Distinguish an engine that makes a semantic error from a fictional agent
+that makes a semantic error.** The authoritative fabula records the actual
+work history, the Computer's inference, the legal assignment, and the
+participants' responses separately. Issuing a marriage license may establish
+a legal relationship; it must not silently establish affection, consent or
+romantic attachment. The defective inference belongs to the agent's policy,
+not to the engine's role semantics. The inference and its observable
+consequences should be reproducible. The system's errors can then generate
+the evidence that appears to validate its errors.
+
+### Progression and presentation
+
+The immediate task can reduce to three conditions: someone possesses a
+replacement bulb, has access to the fixture, and is willing to replace it.
+The Computer can modify incentives and permissions, but willingness is
+not equivalent to authorization. Feasibility, volition, response/outcome
+and rendering remain distinct (as in #665).
+
+Retain history between assignments: a vending machine repair, then a
+birthday party for the Computer. Survivors remember betrayals, preferential
+treatment and successful accusations. Rules introduced to solve the first
+problem become constraints on the second. This is an inversion of
+*Groundhog Day*: instead of a protagonist accumulating wisdom in a reset
+world, the institution accumulates dysfunction around a protagonist with
+a straightforward purpose. Success can mean actually fixing the bulb,
+not merely obtaining a favorable report; failure may be a functioning
+bureaucracy with no functioning light.
+
+Present reports, orders, testimony and occasional witnessed incidents
+with explicit attribution. The Computer's administrative dashboard may
+be wrong without the journal or runtime becoming incoherent. Provide
+enough discoverable causal evidence that the player can formulate and
+test a better policy; hidden information must not reduce play to arbitrary
+guessing. An eventual policy-editing mode could let the player diagnose
+and amend the defective rules, but no general policy editor is required
+for the initial experiment.
+
+**StoryTangl connection.** Existing graph entities, role provisioning,
+predicates/effects, scoped affordances, attributed JOURNAL and replay are
+candidate rails for an original, world-owned social model. #665 provides
+the relevant proposed separation of binding, eligibility, preference,
+response and realization; The Unobserved Day supplies the adjacent
+autonomous-event experiment. Neither establishes a shipped general social
+agent runtime. Start with explicit advancement and bounded local
+behaviors, not real-time background execution, a universal psychology
+engine, LLM agents, or multiplayer lanes. Keep intentional classification
+errors in world policy, and use ordinary committed state and journal
+effects rather than a competing simulation authority.
+
+**Unresolved questions.** How small can the social vocabulary be before
+behavior becomes repetitive? How can the Computer learn enough to act
+without omnisciently reading private motives? Which contradictory rules
+are deliberately authored, and which emerge from ordinary policy updates?
+Can an intervention change later exchanges without requiring every
+interaction to know the whole cast? How much of the humor is genuinely
+generated by causal composition, and how much depends on authored
+realization? Should a successful intervention be allowed to resolve the
+predicament cleanly? (Yes for the initial proof; do not force farce by
+invalidating legitimate success.)
+
+**First playable proof / unlock.** One office, three or four recurring
+workers, one fixture, one replacement bulb, two conflicting obligations,
+a private affiliation, and a handful of administrative verbs. Begin with a
+solvable baseline and introduce a limited social complication. Provide
+explicitly advanced responses and at least two seeded traces: a successful
+repair and a plausible intervention that creates a new obstacle through
+changed trust, clearance, assignment or belief. Include one proxy-driven
+misclassification (promotion or mandatory marriage), an attributable report,
+and a downstream response to the new state. Compare actual task completion
+with reported success. Replay the traces through normal runtime/Service and
+a text client; preserve the distinction between fact and inference on reload.
+
+**Falsifiers.** If every worker merely executes the Computer's orders, the
+social-agency claim fails. If the same exchange yields the same response
+regardless of relevant motives and history, the social-composition claim
+fails. If the joke requires an arbitrary scripted disaster rather than a
+traceable consequence, the policy-composition claim fails. If a legal role
+assignment silently rewrites private attachment, the epistemic distinction
+fails. If the player cannot discover enough to improve their decisions,
+the resulting opacity is a design problem, not evidence of successful satire.
+
+A second assignment, accumulating regulations, alternate citizen
+focalization, automatic story sifting and reusable social abstractions
+are follow-up experiments only. Record shared versus bespoke implementation
+if this seed is selected, and let demonstrated reuse motivate extraction.
+The first proof is a genre étude, not a new engine subsystem.
+
+
 (wd-second-bell)=
 ## Second Bell
 
