@@ -440,6 +440,9 @@ them.
 **Evidence.**  Replacing the prose, the media, or the dressing of a mechanic
 leaves the reachable equivalence classes unchanged.
 
+See [Shape, Appearance, and Narrative Rendering](#shape-appearance-and-narrative-rendering)
+for the joint-model research extension and its limits.
+
 #### 8. A walk is reproducible up to an equivalence
 
 **Thesis.**  Two walks can differ in seed, in choices, or in both.
@@ -831,6 +834,190 @@ parameters and the prose are entangled.
 not yet instrumented.  The graph structure *implies* these parameters;
 extracting them requires analytics tooling that is on the research
 roadmap.  See the research agenda for "Narrative Shape Space" directions.
+
+---
+
+## Shape, Appearance, and Narrative Rendering
+
+*Research addendum to working theses 1, 5, 7 and 8 and Parametric Story
+Space. This sharpens the representational analogy; it defines no new runtime
+contract.*
+
+The more general thesis is that an experienced narrative is a **realization
+of a fabula under particular traversal and discourse rules**, not the fabula
+itself. The graph is a useful discretization of that space, not a claim that
+all stories are intrinsically graphs. The source might equally be a
+passage graph, a simulated history, a set of dramatic constraints, or an
+interpretation of an existing text. Its representation must be adequate
+for the operations we expect of it; arbitrary source formats are not
+automatically executable or semantically equivalent.
+
+In the rendering analogy, we have an embedding of selected narrative
+structure into an experienced medium. "Embedding" here is an informal
+claim about realization and correspondence, not a mathematical assertion
+of injectivity, metric preservation, or invertibility. A telling can omit
+events, conceal identity, change order or compress duration; distinct
+histories can produce indistinguishable tellings. Conversely, the same
+history can admit very different tellings. In an interactive work, the
+presentation and available interactions affect the reader's next choice:
+the whole experience is a feedback process, not just a projection of a
+finished story.
+
+### Geometry-first and observation-first models
+
+Computer graphics provides a more precise analogy than the opposition
+between authored and emergent stories. A geometric renderer explicitly
+represents the surfaces and material relationships that govern appearance.
+A sampled-field renderer can instead retain observations and recover
+only as much geometry as the task requires.
+
+Levoy's [*Display of Surfaces from Volume Data* (1988)](https://graphics.stanford.edu/papers/volume-cga88/)
+is an instructive intermediate case. A reconstructed medical volume is a
+sampled spatial field: local gradients can serve as approximate surface
+normals, voxel values and classification functions can suggest material
+boundaries, or explicit isosurfaces can be extracted when useful. Explicit
+surface topology is not a prerequisite for visualization. His UNC
+[dissertation (1989)](https://graphics.stanford.edu/papers/volume-dissertation/)
+also considers mixtures of analytic geometry and sampled data. The
+[radiation treatment planning work (1990)](https://graphics.stanford.edu/~levoy/publications.html)
+combined anatomy, dose contours and analytic beam geometry in the same
+visualization. This lineage is particularly resonant with the designer's
+subsequent work in UNC radiotherapy visualization.
+
+Levoy and Hanrahan's [*Light Field Rendering* (1996)](https://graphics.stanford.edu/papers/light/)
+moves further toward observation-first rendering: novel views can be
+resampled from directional radiance observations without explicit depth
+or object correspondences. CT/MR volumes and optical light fields are not
+the same mathematical object (spatial scalar field versus directional
+radiance field); the analogy is their ability to render without first
+recovering a discrete surface model. Monte Carlo evaluation is orthogonal
+to this representational choice: sampled radiance can itself come from
+stochastic transport over geometry. The later resampling operation need
+not solve transport again.
+
+| Geometry-first emphasis | Observation-first emphasis |
+| --- | --- |
+| Explicit objects, boundaries, constraints | Sampled evidence, implicit structure |
+| Correspondence makes extrapolation and intervention tractable | Direct observations avoid premature structural commitments |
+| Incorrect models bias the result | Sparse or ambiguous samples limit the result |
+| Symbolic fabula and role-bound episodes | Simulated traces, authored passages, learned discourse |
+
+Neither pole is sufficient in general. An explicit model is a useful
+compression and regularizer, not necessarily a more truthful description;
+an observation-first account does not imply that there is no underlying
+structure. A statistical language model may encode narrative regularities
+implicitly without exposing a reliable, editable causal model.
+
+### Coupling shape and appearance
+
+The enduring contribution of Cootes, Edwards and Taylor's Active
+Appearance Models {cite}`cootes_active_2001` is the relationship between
+the representations, not just the particular statistical techniques:
+corresponding shape landmarks establish a common reference frame for
+appearance variation, appearance informs shape fitting, and their
+correlations are modeled jointly. The analogy to narrative is bidirectional.
+
+- Given a structural configuration and discourse rules, what realizations
+  express it convincingly?
+- Given prose or a realized trace, what structural configurations could
+  account for it?
+- Given a desired dramatic situation, what admissible history would support it?
+- Given that history, does its telling actually convey the intended situation?
+
+An author can iterate between interpretation, constrained construction,
+execution and realization rather than treating one representation as a
+one-way compilation target. The
+[Specialized Projections](SEMANTIC_PROJECTIONS.md) principle and the
+{ref}`Causal Spine and Narrative Grafting <wd-causal-spine>` seed already
+describe bounded instances of this workflow. The AAM analogy does not
+establish that narrative has a low-dimensional linear shape space, that
+its landmarks have unique correspondence, or that literary quality is
+measurable by a universal residual. A parametric story space is a
+hypothesis about useful descriptors, not ground truth independent of
+the selected abstraction and the reader's interpretation.
+
+### Constrain the predicament; sift the history
+
+Story sifting {cite}`ryan_curating_2018,kreminski_felt_2019,kreminski_winnow_2021`
+recognizes significant patterns in simulated history and supports their
+subsequent telling. The forward approach can resemble Monte Carlo
+storytelling when we generate many candidate histories hoping some exhibit
+interesting stakes. That is a valid approach, but sifting need not be
+random or retrospective only, and simulation need not start from an
+undirected sample of all possible worlds.
+
+The complementary construction problem is to seek a configuration that
+already admits a dramatic situation: incompatible obligations, a contested
+role, a concealed affiliation. Let reusable affordances and independent
+actor preferences determine its consequences. Use the same characterization
+of a situation, where possible, to recognize its occurrence and guide the
+construction of its preconditions. Sifting can then discover the significance
+of the actual history, not manufacture facts that did not occur.
+
+An immersive sim offers improvised solutions to authored problems through
+composable world rules. The narrative counterpart is to provision the
+problem at the level of dramatic requirements rather than prescribe every
+event. A betrayal could be a desired dramatic landmark without committing
+its participants or precise circumstances prematurely. This is not a
+license to force the betrayal regardless of play: honor prior commitments,
+supply credible antecedents, and permit an alternate realization or an
+honest failure to satisfy the requirement. Otherwise flexible casting is
+merely concealed railroading.
+
+Genre conditions this correspondence. What matters mechanically should
+also matter dramatically; the administrative procedure in *Papers, Please*
+is its central moral predicament, not a reward gate before the story.
+Interactions need not be competitively fair, and authors may deliberately
+bias their outcomes (thesis 7). The intended experience of agency does not
+require sovereignty over the story, but the reader's actions must retain
+intelligible significance. A coherent short traversal may leave most of
+a world's authored possibilities unexperienced. Unvisited or foreclosed
+possibilities are not necessarily waste; reuse should economize on
+structure while preserving the specificity of its cast and realization.
+
+### Discourse as a transfer function; provisional structure
+
+A volume-rendering transfer function makes selected properties of the
+same data salient. Similarly, focalization, selection, ordering, pacing
+and presentation can emphasize different aspects of one committed
+history. In *Routine Maintenance*, the Computer's favorable performance
+report and a worker's account of institutional failure can arise from
+the same events without becoming competing accounts of what actually
+happened in the runtime. The report may be mistaken; its attribution and
+the facts underlying it should remain distinct. This is a metaphor for
+discourse, not a proposed continuous narrative field or transfer-function
+API.
+
+Premature segmentation also loses information. Affinity, familiarity,
+dependence, trust and attachment are different observations or modeled
+relations. A sequence of cooperative exchanges may suggest a relationship
+without establishing romantic interest. A historical pattern may become
+an explicit concept when supported and useful for future planning, but
+recognizing a pattern is not itself a diegetic state transition. A new
+commitment belongs on ordinary provisioning or update paths, not in
+a retrospective renderer. The *Dragon's Dogma* accidental beloved
+casting is a caution about treating a proxy as a semantic role; in
+bureaucratic farce a fictional administrator can intentionally make that
+error without the engine endorsing it.
+
+**Evidence / falsifiers.** Start with a bounded committed history and
+realize it in two materially different discourses while preserving the
+referents and causal facts appropriate to each. For a second witness,
+construct a viable dramatic configuration from a small set of constraints,
+execute alternative choices through ordinary Ledger transitions, and
+assess whether the realized experiences convey the intended tension.
+Compare the constructive approach with forward simulation and sifting
+using declared costs (authored primitives, simulated steps, rejected
+candidates) and human judgment of dramatic fitness; do not presume the
+constructive approach always wins. If a telling changes committed facts
+without an explicit transition, or a supposedly improvised outcome has
+no support in the history, the claimed correspondence fails. None of
+these proofs requires a new VM, a learned metric, or a general story
+sifter.
+
+The objective is not to model every possible thing about a world or its
+telling, but to make the correspondence between the representations
+explicit enough to exploit, test and revise it.
 
 ---
 
