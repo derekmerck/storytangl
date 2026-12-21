@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from typing import Any, Optional, TYPE_CHECKING, ClassVar, Type
 
-from pydantic import Field, model_validator
+from pydantic import Field
 
-from tangl.type_hints import Expr, UniqueLabel, StringMap
+from tangl.type_hints import UniqueLabel, StringMap
 from tangl.core import Entity
 from tangl.lang.gens import Gens
 from tangl.ir.core_ir import BaseScriptItem
@@ -46,18 +46,18 @@ class RoleScript(BaseScriptItem):
         from tangl.story import Role
         return Role
 
-    actor_template: Optional[ActorScript] = Field(None, json_schema_extra={'visit_field': True})
     actor_ref: Optional[UniqueLabel] = None
     actor_template_ref: Optional[UniqueLabel] = Field(
         None,
         description="Reference to template in :attr:`World.template_registry`.",
     )
-    actor_overrides: Optional[dict[str, Any]] = Field(
+    actor_criteria: Optional[StringMap] = Field(
         None,
-        description="Overrides applied when instantiating from a template reference.",
+        description=(
+            "Selector criteria every provider must meet, e.g. ``{has_tags: [proxy]}``. "
+            "Combines with a reference: the referenced actor must also match."
+        ),
     )
-    actor_criteria: Optional[StringMap] = None
-    actor_conditions: Optional[list[Expr]] = None
     requirement_policy: Optional[str] = Field(
         None,
         description="Provisioning policy such as ``EXISTING`` or ``CREATE``.",
@@ -71,19 +71,5 @@ class RoleScript(BaseScriptItem):
             "while the role binding is active. See RoleGrant."
         ),
     )
-
-    assets: list[AssetsScript] = None     # assets associated with the role, titles, gold badge for sherif
-
-    @model_validator(mode="after")
-    def _validate_reference_exclusivity(self) -> RoleScript:
-        """Ensure mutually exclusive actor template sources."""
-
-        if self.actor_template is not None and self.actor_template_ref is not None:
-            msg = (
-                f"Role '{self.label}': Cannot combine inline template and template reference"
-            )
-            raise ValueError(msg)
-
-        return self
 
 # class ExtrasScript ... ?

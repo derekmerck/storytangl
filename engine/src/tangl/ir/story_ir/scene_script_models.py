@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 def _role_spec_missing_references(spec: dict[str, Any]) -> bool:
     return not any(
         spec.get(field)
-        for field in ('actor_ref', 'actor_template', 'actor_template_ref')
+        for field in ('actor_ref', 'actor_template_ref', 'actor_criteria')
     )
 
 
@@ -63,7 +63,7 @@ def _expand_role_shorthands(value: Any) -> Any:
                 normalized = dict(spec)
                 if _role_spec_missing_references(normalized):
                     logger.warning(
-                        "Role '%s' has no actor_ref/template/template_ref, "
+                        "Role '%s' has no actor_ref/actor_template_ref/actor_criteria, "
                         "inferring actor_ref='%s'", label, label,
                     )
                     normalized.setdefault('actor_ref', label)
@@ -108,12 +108,12 @@ def _expand_setting_shorthands(value: Any) -> Any:
                     normalized.get(field)
                     for field in (
                         'location_ref',
-                        'location_template',
                         'location_template_ref',
+                        'location_criteria',
                     )
                 ):
                     logger.warning(
-                        "Setting '%s' has no location_ref/template/template_ref, "
+                        "Setting '%s' has no location_ref/location_template_ref/location_criteria, "
                         "inferring location_ref='%s'", label, label,
                     )
                     normalized.setdefault('location_ref', label)
