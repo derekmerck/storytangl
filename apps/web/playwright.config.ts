@@ -7,6 +7,7 @@ export default defineConfig({
     'attribution.spec.ts',
     'stage.spec.ts',
     'preferences.spec.ts',
+    'music.spec.ts',
   ],
   fullyParallel: false,
   workers: 1,

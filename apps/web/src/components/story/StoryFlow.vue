@@ -22,11 +22,13 @@ import {
   isGroupFragment,
   isChoiceFragment,
   isMediaFragment,
+  mediaContentUrl,
   normalizeEnvelope,
 } from './fragmentUtils'
 import type { PreferenceValues } from '@/worldPreferences'
 import { isStagedMedia, type StageExtent } from './stage'
 import { foldSteps } from './stageFold'
+import { mediaElement, mediaRole } from './fragmentViewUtils'
 
 const { $http, $debug, $verbose } = useGlobal()
 const storyRoutePrefix = import.meta.env.VITE_STORY_ROUTE_PREFIX || '/story'
@@ -125,6 +127,10 @@ const applyEnvelope = async (envelope: RuntimeEnvelope) => {
       applyControlFragment(nextRegistry, fragment)
       continue
     }
+
+    // Playable music belongs to the session player, even in restored history.
+    if (envelope.presentation && isMediaFragment(fragment) && mediaRole(fragment) === 'music' &&
+        mediaElement(fragment) === 'audio' && mediaContentUrl(fragment)) continue
 
     nextRegistry[fragment.uid] = fragment
     renderFragments.push(fragment)
