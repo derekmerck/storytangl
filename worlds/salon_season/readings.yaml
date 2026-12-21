@@ -1,0 +1,24 @@
+# One reading per episode: the institution's weights over the SAME favor
+# record. Changing episode swaps the reading and writes nothing (A.1).
+# `rules` is the Law of Suspects as this episode applies it, keyed
+# estate -> charge -> restriction level. All numbers are first guesses.
+
+season_1789:
+  title: Spring 1789
+  influence: {crown: 1.0, bourgeoisie: 0.5}
+  taint: {revolution: 0.5}
+  rules: {}
+
+late_1793:
+  title: Late 1793
+  influence: {revolution: 1.0, bourgeoisie: 0.5}
+  taint: {crown: 1.0}
+  rules:
+    third_estate:
+      liberty: with_id
+      royalist_clientele: with_permit
+      emigre_remittances: with_permit
+    second_estate:
+      liberty: with_id
+      royalist_clientele: with_permit
+      emigre_remittances: with_permit

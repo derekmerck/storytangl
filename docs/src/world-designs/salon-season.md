@@ -1,7 +1,9 @@
 # Salon Season
 
-**Status:** design brief, revised 2026-10-16 after review on PR #568. Nothing is
-built.
+**Status:** design brief, revised 2026-10-16 after review on PR #568. A rough
+first slice (#669) now lives in [`worlds/salon_season`](https://github.com/derekmerck/storytangl/tree/main/worlds/salon_season),
+with a [translation note](https://github.com/derekmerck/storytangl/blob/main/worlds/salon_season/TRANSLATION_NOTE.md) that
+rechecks Appendix A against the engine.
 
 - All three engine checkpoints are approved (Appendix A).
 - Four contract defects were found in review and are fixed here: offer target
@@ -655,11 +657,11 @@ consumer's first ask on #702).
 - Character arcs need no hierarchical owners. Owned episodes already reference
   their owner without making it a namespace ancestor.
 
-**Sequencing.** The first slice (#669) can hand-wire its two cases: that is the
-receiver-first baseline. Moving them to character-owned episodes with a proxy-Role
-power at the session, then adding a third case, is this world's extension
-experiment. It needs nothing beyond what has landed, as long as the case reads
-world state rather than the session's Roles (point 2). Thermidor waits for points 1, 3 and 4. It is
+**Sequencing.** The first slice (#669) hand-wired its two cases as the
+receiver-first baseline. Since Dec 5 they are character-owned episodes, and the
+session is read through `call.venue`. The proxy is not yet a Role: script role
+criteria don't reach casting yet ([#801](https://github.com/derekmerck/storytangl/issues/801)). Adding a third
+case is the next step of this extension experiment. Thermidor waits for points 1, 3 and 4. It is
 the natural sponsor-owned consumer, and the reason not to build it as a table.
 
 Illustrative, in the landed syntax where it exists:
@@ -833,6 +835,29 @@ budget. It adds:
 - the committed-influence charge at commit.
 
 Inspection mode (`credential_gate`, `hall_monitor`) is untouched.
+
+**Amendments from the built world.**
+
+- **The pool is the holder's wallet, not an `unpresented` slot.** Holdings are
+  graph-owned, and membership is not exclusive. Presenting a piece co-assigns it
+  to the packet, and the holder keeps it.
+- **The examiner owns the budget.** Capacity is the session's reading of the
+  presenter's wallet, net of committed influence. Cost is per piece on the case
+  packet. Neither the packet nor its owner sees all three.
+- **Severity tiers and examiner discretion.**
+  - Criminal contraband is a crime whatever is presented.
+  - Mid-level contraband that is declared and yielded earns amnesty.
+  - Concealing contraband is a crime. But "I forgot", or "I declared it, here is
+    the paper", is left to the examiner's discretion: the kernel's `DISCLOSURE`
+    finding.
+  - Any forgery is a crime, because it shows intent to deceive. The intent is
+    the presenter's, not the accused's. A caught forgery is struck, the accused
+    is judged on the rest of the record, and the presenter's suspicion rises.
+  - A wrong seal or signature is ambiguous, and the examiner decides.
+- **The proxy is the examiner.** His limits and his discretion are data on the
+  suitor.
+- The design direction for wrong signatures is on
+  [#669](https://github.com/derekmerck/storytangl/issues/669).
 
 ### A.3 Checkpoint 3: no generic offer (approved)
 
