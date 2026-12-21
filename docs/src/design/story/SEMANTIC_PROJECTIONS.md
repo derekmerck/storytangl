@@ -79,6 +79,12 @@ does not change who spoke or what happened.
 
 ## Bidirectional authoring without a parallel world
 
+This is a bounded instance of the joint representation problem discussed in
+[Shape, Appearance, and Narrative Rendering](philosophy.md#shape-appearance-and-narrative-rendering):
+structure guides realization and realized evidence informs structural revision.
+Neither representation needs to be a lossless inverse of the other, and a
+proposed interpretation does not acquire runtime authority by being plausible.
+
 The same idea supports a creative loop:
 
 ```text
