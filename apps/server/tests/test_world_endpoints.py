@@ -1,17 +1,11 @@
-
-import pytest
-
-
 def test_world_info(client):
     worlds = client.get("system/worlds")
     assert worlds.status_code == 200
-    payload = worlds.json()
-    assert payload
-    world_id = payload[0]["label"]
+    # Discovery also includes worlds with optional presentation channels.
+    world_id = "reference"
+    assert world_id in {world["label"] for world in worlds.json()}
 
     response = client.get(f"world/{world_id}/info")
-    if response.status_code == 404:
-        pytest.skip("Legacy reference world bundle is not yet v38 codec-compatible.")
     assert response.status_code == 200
     discovery = response.json()
     assert [channel["channel_id"] for channel in discovery["channels"]] == [
