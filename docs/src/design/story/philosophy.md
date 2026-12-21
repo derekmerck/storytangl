@@ -1000,6 +1000,110 @@ casting is a caution about treating a proxy as a semantic role; in
 bureaucratic farce a fictional administrator can intentionally make that
 error without the engine endorsing it.
 
+### Selection, combination and the literary antecedent
+
+There is a parallel intellectual lineage in literary theory, independent
+of the graphics analogy. In Roman Jakobson's
+[*Two Aspects of Language and Two Types of Aphasic Disturbances* (1956)](https://web.mit.edu/morrishalle/pubworks/papers/1956_Jakobson_Halle_Fundamentals_of_Language.pdf),
+the two organizing operations of language are selection and substitution
+(the axis of similarity, associated with metaphor), and combination and
+contexture (the axis of contiguity, associated with metonymy). David
+Lodge's [*The Modes of Modern Writing* (1977)](https://obnb.uk/p7407007-the-modes-of-modern-writing-metaphor-metonymy-and-the-typology-of-modern-literature)
+extends the distinction into literary analysis, treating the relative
+emphasis on these poles as a way of characterizing modes of writing.
+
+This is a direct antecedent to the designer's conceptual vocabulary:
+conceptual landmarks identify the things that can be recruited into a
+narrative; role relationships specify how they fit together. The open
+edge is an especially useful expression of the distinction: a
+relationship may be specified before one of its participants is known.
+A role establishes a space of possible substitutions; binding a
+particular participant establishes a particular combination. The
+requirements of the combination help determine which substitutions
+are admissible, and the consequences of selecting one participant may
+change the available combinations downstream.
+
+For example, a pursuer, a petitioner and a protector are structural roles
+in a dramatic situation. Which existing concepts can fill them depends
+on their histories and relationships as well as their types. Replacing
+the protector with the petitioner's estranged sibling preserves a role
+but changes the meaning of the episode; establishing a betrayal between
+the same two people changes the relational structure. These are not
+independent axes of variation.
+
+The analogy is operational rather than a literal identification of
+nouns or nodes with metaphors, and edges with metonymies. Selection can
+apply to relations as well as entities; combination is not necessarily
+causal or temporal, and resemblance alone does not establish role
+compatibility. Jakobson and Lodge offer a vocabulary for understanding why
+both axes matter. StoryTangl adds explicit requirements, contextual
+provisioning and a committed history against which the adequacy of a
+combination can be tested.
+
+### One traversal, several observations, several scales
+
+Levoy's 1988 volume-rendering work offers a more specific precedent
+than treating discourse as a transfer function. Classification, shading
+and compositing are distinct computations over sampled evidence.
+The same viewing trajectory can be sampled and interpreted in different
+ways and at different resolutions:
+
+| Observation along a ray | Corresponding narrative operation |
+| --- | --- |
+| Detect an isovalue crossing or a strong gradient suggesting a boundary; a coarse representation may suffice | Detect an episode boundary or a salient change in the chosen state features |
+| Use the local normalized gradient as a surface-normal proxy for directional shading; near-tangency to the view can indicate a contour | Emphasize an occurrence according to the observer's perspective and the direction of change in a selected narrative relation |
+| Classify samples into material contributions and accumulate or composite them under a transfer function | Accumulate evidence of cooperation, betrayal or institutional failure across occurrences; selectively surface that evidence in a report or telling |
+
+These are illustrative uses of a shared ray, not a requirement that
+every computation use identical samples or sampling intervals. Opacity
+compositing, for example, is generally order-dependent. In narrative
+we need not assume a continuous field, scalar gradient, universal
+metric or uniform step size. The comparable abstraction is a path
+through evidence, a choice of features and scale, and a rule governing
+how that evidence is interpreted or accumulated.
+
+The reader's choice cursor is just one such path. An overlay may consume
+the same committed steps at a different cadence, traverse a projection
+of their relationships, or navigate journal-space rather than choice-space.
+These are different traversal domains: replaying or interpreting a
+journal is not following an actionable edge in the world again.
+A local interaction may advance the reader's cursor without advancing
+any episode-scale pattern; a single occurrence may satisfy several
+patterns at once. There need not be a separate VM or execution lane
+for each observer.
+
+A Propp-function overlay, for example, might maintain a cursor over a
+particular morphological pattern. It advances when there is a witness
+that the current function has been satisfied (see Theoretical Heritage
+and #766), not simply when a block with the corresponding label was
+visited. Opening a gate may realize violation of an interdiction if
+an earlier order established one, or be an entirely ordinary action
+otherwise. Conversely, disclosing a prohibited secret might realize
+the same function without involving a gate. A macro-level transition
+can therefore be supported by very different micro-level traversals.
+The next unsatisfied function describes a new set of dramatic demands:
+if the overlay participates in planning, those demands may inform
+the offers and dependencies used to recruit concepts and episodes.
+They do not authorize fabricating the witness or forcing the reader
+through a predetermined sequence of actions.
+
+Similarly, a journal-space observer could assemble a thread of broken
+promises across otherwise unrelated scenes, while an institutional
+observer tracks administrative compliance over the same interval.
+Neither needs to reconstruct every intervening choice in the reader's
+interface. A report can then emphasize one pattern without making
+claims on behalf of the underlying history that its evidence does
+not support. Genre itself may help select which features deserve this
+attention.
+
+Distinguish a derived observation from an active planner. A passive
+overlay should be recoverable from committed evidence and its declared
+interpretation, without mutating the world. An active overlay may
+participate in normal planning, provisioning and update; any consequential
+choice of binding or progression that is not recoverable from history
+must be accounted for in replay. This is a separation of authority, not
+a demand for new cursor classes, a separate scheduler, or a new phase bus.
+
 **Evidence / falsifiers.** Start with a bounded committed history and
 realize it in two materially different discourses while preserving the
 referents and causal facts appropriate to each. For a second witness,
@@ -1011,7 +1115,12 @@ using declared costs (authored primitives, simulated steps, rejected
 candidates) and human judgment of dramatic fitness; do not presume the
 constructive approach always wins. If a telling changes committed facts
 without an explicit transition, or a supposedly improvised outcome has
-no support in the history, the claimed correspondence fails. None of
+no support in the history, the claimed correspondence fails. For the
+multi-scale observer, test the same local action with and without its
+required antecedent, and two different actions that satisfy the same
+higher-order function. Check that advancing an interpretive journal
+cursor does not mutate the world, and that an active overlay affects
+future offers only through ordinary planning and provisioning. None of
 these proofs requires a new VM, a learned metric, or a general story
 sifter.
 
@@ -1135,7 +1244,10 @@ different work in different walks: opening a gate violates an interdiction
 only in a walk where the order was given.  A subgraph template can be
 written to produce a function, but whether a walk realizes it is a question
 about that walk's history.  The engine can answer it, and the answer is a
-witness, not a tag (#766).
+witness, not a tag (#766). See also the discussion of multi-scale
+observation in Shape, Appearance, and Narrative Rendering: a function
+cursor may advance on such a witness independently of the reader's
+choice cursor.
 
 The engine is designed to validate these theories empirically: if Bal's
 three layers genuinely capture independent concerns, then modifying the
