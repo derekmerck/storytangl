@@ -440,6 +440,9 @@ them.
 **Evidence.**  Replacing the prose, the media, or the dressing of a mechanic
 leaves the reachable equivalence classes unchanged.
 
+See [Shape, Appearance, and Narrative Rendering](#shape-appearance-and-narrative-rendering)
+for the joint-model research extension and its limits.
+
 #### 8. A walk is reproducible up to an equivalence
 
 **Thesis.**  Two walks can differ in seed, in choices, or in both.
@@ -834,6 +837,299 @@ roadmap.  See the research agenda for "Narrative Shape Space" directions.
 
 ---
 
+## Shape, Appearance, and Narrative Rendering
+
+*Research addendum to working theses 1, 5, 7 and 8 and Parametric Story
+Space. This sharpens the representational analogy; it defines no new runtime
+contract.*
+
+The more general thesis is that an experienced narrative is a **realization
+of a fabula under particular traversal and discourse rules**, not the fabula
+itself. The graph is a useful discretization of that space, not a claim that
+all stories are intrinsically graphs. The source might equally be a
+passage graph, a simulated history, a set of dramatic constraints, or an
+interpretation of an existing text. Its representation must be adequate
+for the operations we expect of it; arbitrary source formats are not
+automatically executable or semantically equivalent.
+
+In the rendering analogy, we have an embedding of selected narrative
+structure into an experienced medium. "Embedding" here is an informal
+claim about realization and correspondence, not a mathematical assertion
+of injectivity, metric preservation, or invertibility. A telling can omit
+events, conceal identity, change order or compress duration; distinct
+histories can produce indistinguishable tellings. Conversely, the same
+history can admit very different tellings. In an interactive work, the
+presentation and available interactions affect the reader's next choice:
+the whole experience is a feedback process, not just a projection of a
+finished story.
+
+### Geometry-first and observation-first models
+
+Computer graphics provides a more precise analogy than the opposition
+between authored and emergent stories. A geometric renderer explicitly
+represents the surfaces and material relationships that govern appearance.
+A sampled-field renderer can instead retain observations and recover
+only as much geometry as the task requires.
+
+Levoy's [*Display of Surfaces from Volume Data* (1988)](https://graphics.stanford.edu/papers/volume-cga88/)
+is an instructive intermediate case. A reconstructed medical volume is a
+sampled spatial field: local gradients can serve as approximate surface
+normals, voxel values and classification functions can suggest material
+boundaries, or explicit isosurfaces can be extracted when useful. Explicit
+surface topology is not a prerequisite for visualization. His UNC
+[dissertation (1989)](https://graphics.stanford.edu/papers/volume-dissertation/)
+also considers mixtures of analytic geometry and sampled data. The
+[radiation treatment planning work (1990)](https://graphics.stanford.edu/~levoy/publications.html)
+combined anatomy, dose contours and analytic beam geometry in the same
+visualization. This lineage is particularly resonant with the designer's
+subsequent work in UNC radiotherapy visualization.
+
+Levoy and Hanrahan's [*Light Field Rendering* (1996)](https://graphics.stanford.edu/papers/light/)
+moves further toward observation-first rendering: novel views can be
+resampled from directional radiance observations without explicit depth
+or object correspondences. CT/MR volumes and optical light fields are not
+the same mathematical object (spatial scalar field versus directional
+radiance field); the analogy is their ability to render without first
+recovering a discrete surface model. Monte Carlo evaluation is orthogonal
+to this representational choice: sampled radiance can itself come from
+stochastic transport over geometry. The later resampling operation need
+not solve transport again.
+
+| Geometry-first emphasis | Observation-first emphasis |
+| --- | --- |
+| Explicit objects, boundaries, constraints | Sampled evidence, implicit structure |
+| Correspondence makes extrapolation and intervention tractable | Direct observations avoid premature structural commitments |
+| Incorrect models bias the result | Sparse or ambiguous samples limit the result |
+| Symbolic fabula and role-bound episodes | Simulated traces, authored passages, learned discourse |
+
+Neither pole is sufficient in general. An explicit model is a useful
+compression and regularizer, not necessarily a more truthful description;
+an observation-first account does not imply that there is no underlying
+structure. A statistical language model may encode narrative regularities
+implicitly without exposing a reliable, editable causal model.
+
+### Coupling shape and appearance
+
+The enduring contribution of Cootes, Edwards and Taylor's Active
+Appearance Models {cite}`cootes_active_2001` is the relationship between
+the representations, not just the particular statistical techniques:
+corresponding shape landmarks establish a common reference frame for
+appearance variation, appearance informs shape fitting, and their
+correlations are modeled jointly. The analogy to narrative is bidirectional.
+
+- Given a structural configuration and discourse rules, what realizations
+  express it convincingly?
+- Given prose or a realized trace, what structural configurations could
+  account for it?
+- Given a desired dramatic situation, what admissible history would support it?
+- Given that history, does its telling actually convey the intended situation?
+
+An author can iterate between interpretation, constrained construction,
+execution and realization rather than treating one representation as a
+one-way compilation target. The
+[Specialized Projections](SEMANTIC_PROJECTIONS.md) principle and the
+{ref}`Causal Spine and Narrative Grafting <wd-causal-spine>` seed already
+describe bounded instances of this workflow. The AAM analogy does not
+establish that narrative has a low-dimensional linear shape space, that
+its landmarks have unique correspondence, or that literary quality is
+measurable by a universal residual. A parametric story space is a
+hypothesis about useful descriptors, not ground truth independent of
+the selected abstraction and the reader's interpretation.
+
+### Constrain the predicament; sift the history
+
+Story sifting {cite}`ryan_curating_2018,kreminski_felt_2019,kreminski_winnow_2021`
+recognizes significant patterns in simulated history and supports their
+subsequent telling. The forward approach can resemble Monte Carlo
+storytelling when we generate many candidate histories hoping some exhibit
+interesting stakes. That is a valid approach, but sifting need not be
+random or retrospective only, and simulation need not start from an
+undirected sample of all possible worlds.
+
+The complementary construction problem is to seek a configuration that
+already admits a dramatic situation: incompatible obligations, a contested
+role, a concealed affiliation. Let reusable affordances and independent
+actor preferences determine its consequences. Use the same characterization
+of a situation, where possible, to recognize its occurrence and guide the
+construction of its preconditions. Sifting can then discover the significance
+of the actual history, not manufacture facts that did not occur.
+
+An immersive sim offers improvised solutions to authored problems through
+composable world rules. The narrative counterpart is to provision the
+problem at the level of dramatic requirements rather than prescribe every
+event. A betrayal could be a desired dramatic landmark without committing
+its participants or precise circumstances prematurely. This is not a
+license to force the betrayal regardless of play: honor prior commitments,
+supply credible antecedents, and permit an alternate realization or an
+honest failure to satisfy the requirement. Otherwise flexible casting is
+merely concealed railroading.
+
+Genre conditions this correspondence. What matters mechanically should
+also matter dramatically; the administrative procedure in *Papers, Please*
+is its central moral predicament, not a reward gate before the story.
+Interactions need not be competitively fair, and authors may deliberately
+bias their outcomes (thesis 7). The intended experience of agency does not
+require sovereignty over the story, but the reader's actions must retain
+intelligible significance. A coherent short traversal may leave most of
+a world's authored possibilities unexperienced. Unvisited or foreclosed
+possibilities are not necessarily waste; reuse should economize on
+structure while preserving the specificity of its cast and realization.
+
+### Discourse as a transfer function; provisional structure
+
+A volume-rendering transfer function makes selected properties of the
+same data salient. Similarly, focalization, selection, ordering, pacing
+and presentation can emphasize different aspects of one committed
+history. In *Routine Maintenance*, the Computer's favorable performance
+report and a worker's account of institutional failure can arise from
+the same events without becoming competing accounts of what actually
+happened in the runtime. The report may be mistaken; its attribution and
+the facts underlying it should remain distinct. This is a metaphor for
+discourse, not a proposed continuous narrative field or transfer-function
+API.
+
+Premature segmentation also loses information. Affinity, familiarity,
+dependence, trust and attachment are different observations or modeled
+relations. A sequence of cooperative exchanges may suggest a relationship
+without establishing romantic interest. A historical pattern may become
+an explicit concept when supported and useful for future planning, but
+recognizing a pattern is not itself a diegetic state transition. A new
+commitment belongs on ordinary provisioning or update paths, not in
+a retrospective renderer. The *Dragon's Dogma* accidental beloved
+casting is a caution about treating a proxy as a semantic role; in
+bureaucratic farce a fictional administrator can intentionally make that
+error without the engine endorsing it.
+
+### Selection, combination and the literary antecedent
+
+There is a parallel intellectual lineage in literary theory, independent
+of the graphics analogy. In Roman Jakobson's
+[*Two Aspects of Language and Two Types of Aphasic Disturbances* (1956)](https://web.mit.edu/morrishalle/pubworks/papers/1956_Jakobson_Halle_Fundamentals_of_Language.pdf),
+the two organizing operations of language are selection and substitution
+(the axis of similarity, associated with metaphor), and combination and
+contexture (the axis of contiguity, associated with metonymy). David
+Lodge's [*The Modes of Modern Writing* (1977)](https://obnb.uk/p7407007-the-modes-of-modern-writing-metaphor-metonymy-and-the-typology-of-modern-literature)
+extends the distinction into literary analysis, treating the relative
+emphasis on these poles as a way of characterizing modes of writing.
+
+This is a direct antecedent to the designer's conceptual vocabulary:
+conceptual landmarks identify the things that can be recruited into a
+narrative; role relationships specify how they fit together. The open
+edge is an especially useful expression of the distinction: a
+relationship may be specified before one of its participants is known.
+A role establishes a space of possible substitutions; binding a
+particular participant establishes a particular combination. The
+requirements of the combination help determine which substitutions
+are admissible, and the consequences of selecting one participant may
+change the available combinations downstream.
+
+For example, a pursuer, a petitioner and a protector are structural roles
+in a dramatic situation. Which existing concepts can fill them depends
+on their histories and relationships as well as their types. Replacing
+the protector with the petitioner's estranged sibling preserves a role
+but changes the meaning of the episode; establishing a betrayal between
+the same two people changes the relational structure. These are not
+independent axes of variation.
+
+The analogy is operational rather than a literal identification of
+nouns or nodes with metaphors, and edges with metonymies. Selection can
+apply to relations as well as entities; combination is not necessarily
+causal or temporal, and resemblance alone does not establish role
+compatibility. Jakobson and Lodge offer a vocabulary for understanding why
+both axes matter. StoryTangl adds explicit requirements, contextual
+provisioning and a committed history against which the adequacy of a
+combination can be tested.
+
+### One traversal, several observations, several scales
+
+Levoy's 1988 volume-rendering work offers a more specific precedent
+than treating discourse as a transfer function. Classification, shading
+and compositing are distinct computations over sampled evidence.
+The same viewing trajectory can be sampled and interpreted in different
+ways and at different resolutions:
+
+| Observation along a ray | Corresponding narrative operation |
+| --- | --- |
+| Detect an isovalue crossing or a strong gradient suggesting a boundary; a coarse representation may suffice | Detect an episode boundary or a salient change in the chosen state features |
+| Use the local normalized gradient as a surface-normal proxy for directional shading; near-tangency to the view can indicate a contour | Emphasize an occurrence according to the observer's perspective and the direction of change in a selected narrative relation |
+| Classify samples into material contributions and accumulate or composite them under a transfer function | Accumulate evidence of cooperation, betrayal or institutional failure across occurrences; selectively surface that evidence in a report or telling |
+
+These are illustrative uses of a shared ray, not a requirement that
+every computation use identical samples or sampling intervals. Opacity
+compositing, for example, is generally order-dependent. In narrative
+we need not assume a continuous field, scalar gradient, universal
+metric or uniform step size. The comparable abstraction is a path
+through evidence, a choice of features and scale, and a rule governing
+how that evidence is interpreted or accumulated.
+
+The reader's choice cursor is just one such path. An overlay may consume
+the same committed steps at a different cadence, traverse a projection
+of their relationships, or navigate journal-space rather than choice-space.
+These are different traversal domains: replaying or interpreting a
+journal is not following an actionable edge in the world again.
+A local interaction may advance the reader's cursor without advancing
+any episode-scale pattern; a single occurrence may satisfy several
+patterns at once. There need not be a separate VM or execution lane
+for each observer.
+
+A Propp-function overlay, for example, might maintain a cursor over a
+particular morphological pattern. It advances when there is a witness
+that the current function has been satisfied (see Theoretical Heritage
+and #766), not simply when a block with the corresponding label was
+visited. Opening a gate may realize violation of an interdiction if
+an earlier order established one, or be an entirely ordinary action
+otherwise. Conversely, disclosing a prohibited secret might realize
+the same function without involving a gate. A macro-level transition
+can therefore be supported by very different micro-level traversals.
+The next unsatisfied function describes a new set of dramatic demands:
+if the overlay participates in planning, those demands may inform
+the offers and dependencies used to recruit concepts and episodes.
+They do not authorize fabricating the witness or forcing the reader
+through a predetermined sequence of actions.
+
+Similarly, a journal-space observer could assemble a thread of broken
+promises across otherwise unrelated scenes, while an institutional
+observer tracks administrative compliance over the same interval.
+Neither needs to reconstruct every intervening choice in the reader's
+interface. A report can then emphasize one pattern without making
+claims on behalf of the underlying history that its evidence does
+not support. Genre itself may help select which features deserve this
+attention.
+
+Distinguish a derived observation from an active planner. A passive
+overlay should be recoverable from committed evidence and its declared
+interpretation, without mutating the world. An active overlay may
+participate in normal planning, provisioning and update; any consequential
+choice of binding or progression that is not recoverable from history
+must be accounted for in replay. This is a separation of authority, not
+a demand for new cursor classes, a separate scheduler, or a new phase bus.
+
+**Evidence / falsifiers.** Start with a bounded committed history and
+realize it in two materially different discourses while preserving the
+referents and causal facts appropriate to each. For a second witness,
+construct a viable dramatic configuration from a small set of constraints,
+execute alternative choices through ordinary Ledger transitions, and
+assess whether the realized experiences convey the intended tension.
+Compare the constructive approach with forward simulation and sifting
+using declared costs (authored primitives, simulated steps, rejected
+candidates) and human judgment of dramatic fitness; do not presume the
+constructive approach always wins. If a telling changes committed facts
+without an explicit transition, or a supposedly improvised outcome has
+no support in the history, the claimed correspondence fails. For the
+multi-scale observer, test the same local action with and without its
+required antecedent, and two different actions that satisfy the same
+higher-order function. Check that advancing an interpretive journal
+cursor does not mutate the world, and that an active overlay affects
+future offers only through ordinary planning and provisioning. None of
+these proofs requires a new VM, a learned metric, or a general story
+sifter.
+
+The objective is not to model every possible thing about a world or its
+telling, but to make the correspondence between the representations
+explicit enough to exploit, test and revise it.
+
+---
+
 ## The Observer Roles
 
 ```{storytangl-topic}
@@ -948,7 +1244,10 @@ different work in different walks: opening a gate violates an interdiction
 only in a walk where the order was given.  A subgraph template can be
 written to produce a function, but whether a walk realizes it is a question
 about that walk's history.  The engine can answer it, and the answer is a
-witness, not a tag (#766).
+witness, not a tag (#766). See also the discussion of multi-scale
+observation in Shape, Appearance, and Narrative Rendering: a function
+cursor may advance on such a witness independently of the reader's
+choice cursor.
 
 The engine is designed to validate these theories empirically: if Bal's
 three layers genuinely capture independent concerns, then modifying the
