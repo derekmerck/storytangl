@@ -8,6 +8,8 @@ import StoryStatus from '@/components/StoryStatus.vue'
 import WorldPreferences from '@/components/WorldPreferences.vue'
 import StoryFlow from '@/components/story/StoryFlow.vue'
 import StoryMusic from '@/components/story/StoryMusic.vue'
+import StoryVoice from '@/components/story/StoryVoice.vue'
+import { barkUrl } from '@/components/story/fragmentViewUtils'
 import { DEFAULT_STAGE_EXTENT } from '@/components/story/stage'
 import type { InfoState, RuntimeEnvelope, StoryFragment, UserInfo } from '@/types'
 import { useGlobal } from '@/composables/globals'
@@ -35,13 +37,27 @@ const writePending = ref(false)
 const sessionError = ref<string | null>(null)
 const sessionUncertain = ref(false)
 const activeSession = ref<{ envelope: RuntimeEnvelope; choiceIds: string[] } | null>(null)
-const { $http } = useGlobal()
+const { $http, remapURL } = useGlobal()
 const sessionBusy = computed(
   () => sessionLoading.value || writePending.value || sessionUncertain.value
 )
 
 const music = ref<StoryFragment | null>(null)
 let musicLedger: string | undefined
+const barkClips = ref<string[]>([])
+const ducked = ref(false)
+const deliveredBarks = new Set<string>()
+
+const presentBarks = (envelope: RuntimeEnvelope) => {
+  const clips: string[] = []
+  for (const fragment of envelope.fragments) {
+    const url = barkUrl(fragment)
+    if (!url || deliveredBarks.has(fragment.uid)) continue
+    deliveredBarks.add(fragment.uid)
+    clips.push(remapURL(url))
+  }
+  barkClips.value = clips
+}
 
 const syncMusic = (envelope: RuntimeEnvelope) => {
   const ledger = envelope.metadata?.ledger_id
@@ -53,7 +69,9 @@ const syncMusic = (envelope: RuntimeEnvelope) => {
 }
 
 const resetSession = ({ keepMusic = false } = {}) => {
+  barkClips.value = []
   if (!keepMusic) {
+    deliveredBarks.clear()
     music.value = null
     musicLedger = undefined
   }
@@ -165,7 +183,10 @@ const startStory = async (worldId: string) => {
         })
       ).data
     )
-    if (generation === sessionGeneration.value) activateSession(envelope, envelope)
+    if (generation === sessionGeneration.value) {
+      activateSession(envelope, envelope)
+      presentBarks(envelope)
+    }
   } catch {
     if (generation === sessionGeneration.value) {
       sessionError.value = 'Story creation failed. Check the current story before trying again.'
@@ -278,8 +299,9 @@ const normalizeInfoState = (value: unknown): InfoState | null => {
   }
 }
 
-const handleStoryUpdate = (envelope: RuntimeEnvelope) => {
+const handleStoryUpdate = (envelope: RuntimeEnvelope, fresh: boolean) => {
   syncMusic(envelope)
+  if (fresh) presentBarks(envelope)
   const initialStep = activeSession.value?.envelope.step
   if (initialStep != null && envelope.step != null && envelope.step > initialStep) {
     sessionError.value = null
@@ -368,7 +390,8 @@ const handleStoryUpdate = (envelope: RuntimeEnvelope) => {
               <p v-if="!activeSession && !sessionLoading && !sessionError">
                 Choose a world from Worlds to start a story.
               </p>
-              <StoryMusic :cue="music" />
+              <StoryMusic :cue="music" :ducked="ducked" />
+              <StoryVoice :clips="barkClips" @duck="ducked = $event" />
               <StoryFlow
                 v-if="activeSession"
                 :key="sessionGeneration"

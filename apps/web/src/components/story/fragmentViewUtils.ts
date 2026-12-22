@@ -1,5 +1,7 @@
 import type { KvRow, MediaStoryFragment, PrimitiveValue, StoryFragment } from '@/types'
 
+import { isMediaFragment, mediaContentUrl } from './fragmentUtils'
+
 export const contentClass = (fragment: StoryFragment): string[] => {
   const hints = fragment.hints ?? fragment.presentation_hints
   if (!hints || typeof hints !== 'object' || !('style_tags' in hints)) {
@@ -54,6 +56,13 @@ export const mediaElement = (fragment: MediaStoryFragment): MediaElement | undef
   UNSUPPORTED_BROWSER_FORMATS.has(fragment.media_format ?? '')
     ? undefined
     : MEDIA_ELEMENTS[fragment.media_type ?? '']
+
+export const barkUrl = (fragment: StoryFragment): string | undefined =>
+  isMediaFragment(fragment) &&
+  mediaRole(fragment) === 'character_vox' &&
+  mediaElement(fragment) === 'audio'
+    ? mediaContentUrl(fragment)
+    : undefined
 
 const mediaShape = (fragment: MediaStoryFragment): string | undefined => {
   const shape = fragment.staging_hints?.media_shape
