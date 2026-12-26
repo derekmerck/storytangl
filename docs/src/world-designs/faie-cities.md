@@ -247,8 +247,17 @@ which order did it. Outside the first proof.
 The SVG forge descends from art made for this game, so paperdolls are a natural fit. They come after the
 text proof, and the text must always stand alone.
 
-- **The count has no portrait.** Taking someone out of the cages is what gives her a figure. Folding her
-  back takes it away. Drawing the same creature again brings back the same figure, with her mark on it.
+- **The count is a crowd.** The cages are one picture of everybody: flat figures in rows, all different,
+  and too many to look at. It follows the author's own *2 are the same* sheet, which owes something to
+  Warhol and to *Where's Waldo?*
+- **Taking someone out gives her a figure of her own.** Folding her back returns her to the crowd, wings
+  still lowered. The herald glances over it and sees stock. A player who goes looking can find her. Drawing
+  her again brings back the same figure.
+- **The text offers the same search.** "Look along the cages" must be able to find her too.
+- **Later, a painted plate.** An individual may also get a generated illustration made from her flat
+  figure, like a plate in the husbandry manual, with one invented face that stays hers. The flat figure is
+  the record: a plate that loses the lowered wings is discarded. Generated plates are an open step in
+  [#661](https://github.com/derekmerck/storytangl/issues/661).
 - **The mark is on the wing.** A hobbled creature is drawn with her wings lowered: the same recipe with
   one part swapped. The prose must say so too. A figure may never show evidence the text leaves out.
 - **Kinds are recipes.** Wings, body and palette tell the kinds apart. The old art covers most of them:
@@ -266,7 +275,11 @@ A second probe drew all of these through the repository's own catalog, recipe an
 change**. The work is in the world: choosing a small extract, and mapping the art's layer names to colour
 channels. Neither old master is in the repository, and they do not share a coordinate frame, so one figure
 cannot mix parts from both. Only the older one has lowered wings and the Catcher's clothes; the newer one
-has better shading and the toad.
+has better shading and the toad. The author drew all of it by hand, so the suggested route is the newer
+master plus one new lowered dragonfly pair.
+
+The crowd should be a single flattened image, remade only when the holding changes. Nobody has measured
+its cost yet.
 
 Figures are adults in ordinary working clothes. The old art's restraints and lingerie are not imported.
 The hobble is a pair of lowered wings and a line of prose, and needs nothing more.
@@ -281,7 +294,7 @@ The hobble is a pair of lowered wings and a line of prose, and needs nothing mor
 | Comparing two walks under a named observer | Research under [#692](https://github.com/derekmerck/storytangl/issues/692) and [#766](https://github.com/derekmerck/storytangl/issues/766). The skin claim needs it; the first proof does not |
 | Siblings (the princess's sister) | Find-and-update provisioning copies the source. Kinship should be asserted separately, so that copying never implies family |
 | Vantage and observation | Still design only. Not needed for the first proof. The princess's records can start as a second authored wording of the same quest events |
-| Paperdoll art | Recipes, palettes and winged or toad figures work today (see *Figures*). Which master to extract from, and whether the art is clear to ship, are the author's call. Broader coverage is tracked in [#661](https://github.com/derekmerck/storytangl/issues/661) |
+| Paperdoll art | Recipes, palettes and winged or toad figures work today (see *Figures*). The newer master needs a lowered pair of wings drawn for it. Broader coverage is tracked in [#661](https://github.com/derekmerck/storytangl/issues/661) |
 
 World-owned throughout: husbandry vocabulary, condition channels, prices, the census, each faction's
 weights, and all prose. State-change cues ("obedience rose") are derived from the effect and a
@@ -308,6 +321,8 @@ Text first, on the CLI, about ten minutes:
 - playtesters who fold a marked creature back do not notice that they have hidden something;
 - a competent player never promotes anyone, because the pool alone is always enough (a greedy bot can
   check this before any playtester does);
+- players finish wanting a more efficient mews. Sinclair wrote *The Jungle* for the workers, and readers
+  worried about the meat;
 - changing the skin changes which choices are available;
 - different players' creatures end up with the same histories, not just the same accounts.
 

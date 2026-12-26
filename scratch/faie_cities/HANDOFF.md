@@ -104,9 +104,11 @@ people: list them for Derek rather than claiming them.
 
 Only after milestone 4 is accepted. Text remains complete without them.
 
-- One figure per individual, none for the count. Two kinds: winder and tinker.
-- Hobbling swaps raised wings for lowered ones. Folding her back removes the figure; drawing her again
+- One figure per individual. Two kinds: winder and tinker.
+- Hobbling swaps raised wings for lowered ones. Folding her back removes her own figure; drawing her again
   restores the identical one.
+- Then, as a second PR, the crowd: one flattened picture of the whole count, with the folded among them,
+  remade only when the holding changes. The text offers the same search. Measure the cost first.
 - Follow Modiste: committed appearance, then recipe, plan, `VectorSpec`, and an ordinary media dependency
   resolved at UPDATE. Reading or restoring never renders.
 
@@ -115,7 +117,7 @@ drawing leaves the story playable, and recipe identity survives JSON reopen.
 
 ### Later, and not part of this handoff
 
-The princess's records, standing orders, the other kinds, assigned rat and homunculus tellings, and the
+Generated plates (#661), the princess's records, standing orders, the other kinds, assigned rat and homunculus tellings, and the
 wider war. Each needs its own decision.
 
 ## Traps we already hit
@@ -150,9 +152,10 @@ wider war. Each needs its own decision.
 
 ## Ask Derek
 
-1. Which master should the first figures use? Suggestion: the older one, because it can show a hobble.
-2. Is the old art clear to ship publicly?
-3. How large should the pair bonus be? Suggestion: start at double and let the greedy bot answer.
+1. Has he drawn a lowered dragonfly pair for the 2024 master? That is the suggested route, and it brings in
+   the toad and the better shading. Without it, use the older master, which already has one. The art is
+   his own work.
+2. How large should the pair bonus be? Suggestion: start at double and let the greedy bot answer.
 
 ## When you stop, report
 
