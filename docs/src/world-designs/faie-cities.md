@@ -274,11 +274,13 @@ A second probe drew all of these through the repository's own catalog, recipe an
 change**. The work is in the world: choosing a small extract, and mapping the art's layer names to colour
 channels. Neither old master is in the repository, and they do not share a coordinate frame, so one figure
 cannot mix parts from both. Only the older one has lowered wings and the Catcher's clothes; the newer one
-has better shading and the toad. The author drew all of it by hand, so the suggested route is the newer
+has better shading and the toad. The author made all of it, so the suggested route is the newer
 master plus one new lowered dragonfly pair.
 
 The crowd should be a single flattened image, remade only when the holding changes. Nobody has measured
-its cost yet.
+its cost yet. Its members need no stored recipes: a seed and a number are enough to draw a stranger, and
+taking her out is what writes her recipe down. The author's *CryptoFaie* collectibles (2021) worked this
+way, and warned buyers not to become too attached.
 
 Figures are adults in ordinary working clothes. The old art's restraints and lingerie are not imported.
 The hobble is a pair of lowered wings and a line of prose, and needs nothing more.
