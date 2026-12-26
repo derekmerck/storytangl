@@ -21,10 +21,12 @@ def write_music_probe(world: Path) -> None:
     """Give Chromium actual decodable audio independent of Git LFS."""
     media = world / "media"
     media.mkdir(parents=True)
-    for name, cycle in (("opening", 20), ("closing", 32)):
+    cues = (("opening", 20, 48000), ("closing", 32, 48000),
+            ("call", 16, 16000), ("response", 24, 15840))
+    for name, cycle, samples in cues:
         with wave.open(str(media / f"{name}.wav"), "wb") as audio:
             audio.setparams((1, 1, 8000, 0, "NONE", "not compressed"))
-            audio.writeframes(bytes([112] * cycle + [144] * cycle) * (24000 // cycle))
+            audio.writeframes(bytes([112] * cycle + [144] * cycle) * (samples // (2 * cycle)))
     (world / "world.yaml").write_text(
         "label: browser_music_probe\nmetadata:\n  title: Browser Music Probe\n"
     )
@@ -44,7 +46,11 @@ scenes:
           - {text: Keep listening, successor: next}
       next:
         content: The same tune continues.
+        media:
+          - {name: call.wav, media_type: AUDIO, media_role: character_vox}
+          - {name: response.wav, media_type: AUDIO, media_role: character_vox}
         actions:
+          - {text: Hear them again, successor: next}
           - {text: Change the tune, successor: end}
       end:
         content: A new tune begins.

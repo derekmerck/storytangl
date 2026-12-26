@@ -28,13 +28,13 @@ import {
 import type { PreferenceValues } from '@/worldPreferences'
 import { isStagedMedia, type StageExtent } from './stage'
 import { foldSteps } from './stageFold'
-import { mediaElement, mediaRole } from './fragmentViewUtils'
+import { barkUrl, mediaElement, mediaRole } from './fragmentViewUtils'
 
 const { $http, $debug, $verbose } = useGlobal()
 const storyRoutePrefix = import.meta.env.VITE_STORY_ROUTE_PREFIX || '/story'
 
 const emit = defineEmits<{
-  storyUpdate: [envelope: RuntimeEnvelope]
+  storyUpdate: [envelope: RuntimeEnvelope, fresh: boolean]
   writePending: [pending: boolean]
   resynchronize: [message: string]
 }>()
@@ -128,7 +128,8 @@ const applyEnvelope = async (envelope: RuntimeEnvelope) => {
       continue
     }
 
-    // Playable music belongs to the session player, even in restored history.
+    // Playback cues belong to the session players, including on restore.
+    if (barkUrl(fragment)) continue
     if (envelope.presentation && isMediaFragment(fragment) && mediaRole(fragment) === 'music' &&
         mediaElement(fragment) === 'audio' && mediaContentUrl(fragment)) continue
 
@@ -163,7 +164,7 @@ const applyEnvelope = async (envelope: RuntimeEnvelope) => {
   })
 }
 
-const handlePayload = async (payload: unknown, fallbackPrefix: string) => {
+const handlePayload = async (payload: unknown, fallbackPrefix: string, fresh = false) => {
   const envelope = normalizeEnvelope(payload, { fallbackPrefix })
   if (envelope === null) {
     throw new Error('Invalid runtime envelope')
@@ -173,7 +174,7 @@ const handlePayload = async (payload: unknown, fallbackPrefix: string) => {
   }
   currentStep.value = envelope.step
   await applyEnvelope(envelope)
-  if (alive) emit('storyUpdate', envelope)
+  if (alive) emit('storyUpdate', envelope, fresh)
 }
 
 onMounted(() => handlePayload(props.initialEnvelope, 'initial-fragment'))
@@ -185,7 +186,7 @@ const submit = async (request: Record<string, unknown>) => {
   try {
     const response = await $http.value.post<unknown>(`${storyRoutePrefix}/do`, request)
     if (!alive) return
-    await handlePayload(response.data, `action-${scenes.value.length + 1}`)
+    await handlePayload(response.data, `action-${scenes.value.length + 1}`, true)
   } catch (err) {
     if (!alive) return
     console.error('Failed to execute action.', err)

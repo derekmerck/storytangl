@@ -6,12 +6,16 @@ import type { StoryFragment } from '@/types'
 import { isMediaFragment, mediaContentUrl } from './fragmentUtils'
 import { mediaElement } from './fragmentViewUtils'
 
-const props = defineProps<{ cue: StoryFragment | null }>()
+const props = defineProps<{ cue: StoryFragment | null; ducked: boolean }>()
 const { remapURL } = useGlobal()
 const player = ref<HTMLAudioElement | null>(null)
 const enabled = ref(false)
 const failed = ref(false)
 let attempt = 0
+
+watch([player, () => props.ducked], ([audio, ducked]) => {
+  if (audio) audio.volume = ducked ? 0.3 : 1
+})
 
 const track = computed(() => {
   const cue = props.cue
