@@ -1,0 +1,30 @@
+label: faie_spike
+globals: {text_template: jinja}
+metadata: {title: Faie spike, start_at: abbey.arrival}
+scenes:
+  abbey:
+    templates:
+      catcher: {kind: "faie_spike.domain.Catcher", label: player}
+    blocks:
+      arrival:
+        content: The Spire has fallen.
+        actions:
+          - {text: Count them, successor: mews, effects: ["player.gain(40)"]}
+      mews:
+        kind: "faie_spike.domain.Mews"
+        content: "Menials {{ player.pool }}; kept out {{ player.kept()|length }}.{% for r in roster %} {{ r.key }} ({{ r.name }}): craft {{ r.craft }}, wings {{ r.wings }}, {{ r.post }}.{% endfor %}"
+        actions:
+          - {text: Take one out, successor: mews, conditions: ["player.pool > 0"], effects: ["player.promote(mews_block)"]}
+          - {text: Post the week's orders, successor: mews}
+  attend:
+    blocks:
+      look:
+        kind: "faie_spike.domain.Look"
+        content: "This one is {{ subject.personal_name.forms()['full'] }}. Hobbled: {{ subject.hobbled }}."
+        actions:
+          - {text: Hobble her, successor: look, conditions: ["not subject.hobbled"], effects: ["subject.hobbled = True"]}
+          - {text: To the workshop, successor: done, effects: ["player.assign({subject.label: 'workshop'})"]}
+          - {text: To the corsairs, successor: done, effects: ["player.assign({subject.label: 'corsairs'})"]}
+          - {text: Put her back, successor: done}
+          - {text: You are done with this one, successor: done, effects: ["player.demote(subject)"]}
+      done: {content: "Next."}
