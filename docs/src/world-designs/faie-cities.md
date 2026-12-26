@@ -68,6 +68,26 @@ Five kinds survive from the pack: garden (earth), corsairs or winders (wind; rac
 (fire; craft), gillies (water; toad-like breeders, whose elders rule the Valefaie hive), and a cat-like
 dark kind that was named but never written. The first proof needs two at most.
 
+### What names give away
+
+Kinds have homelands, and homelands have names. Nobody explains it. The Catcher writes down antlers beside
+an unfamiliar sort of name, again and again, and never connects them. The player does, and realizes that
+these animals are *from* somewhere.
+
+- **Her body says who bore her. Her name says who raised her.** Usually they agree.
+- **A mixed name is a family.** A surname from one place and a given name from another says that somebody
+  married in. Go no deeper: no family trees, and no fractions of anyone.
+- **A mismatch may be a changeling.** The gillies leave their young in other people's cradles. Now and then a
+  plain village name belongs to someone with wings, because a human family raised her and named her before
+  anyone noticed. The Catcher logs it as a clerical error. A player who has learned to read the names knows
+  what she is, and that a family may want her back.
+
+This comes from the author's `afreet_city` demographics, where each fictional place had its own mix of kinds
+and its own sort of names. Read it forwards only: she is from this place, so she is probably this kind, with
+this kind of name. Never work out her home from her name or her body in code. That is the player's job.
+
+It is content for after the first proof.
+
 ### The mirror: the Catcher is being gentled
 
 The Valefaie court regards humans much as the Catcher regards faie: large, strong, useful, and
@@ -155,6 +175,7 @@ to look. What he finds should gradually stop fitting the columns he looked with.
 | Per-cause offers with `call.args` (Balance of Power's crises) | One shared *attend* scene serves every creature; each call carries which one |
 | Generated names with receipts (Casting Desk) | The sprite name bank there came from the old Faie pack, with a note to move it when this world lands |
 | Concept-linked naming | Anonymous until introduced, per narrator |
+| `Origin`: a place as a weighted mix of name banks | Homelands. A surname from one place and a given name from another works today in two steps, each with its own receipt. How likely each place is, and its mix of kinds, are small tables this world owns |
 | `Reading`: several weight rows over one record (Salon Season) | The herald, the outcasts and the market each read the same census |
 | `history(...)` in conditions | Asking what the player did without keeping a flag that restates it |
 | Colony Loop, Incremental Yard | Rollover production and the expedition economy |
