@@ -2,9 +2,8 @@
 
 **Stage:** developed brief; no executable world is claimed.
 **Purpose:** prospective management-sim showcase in which the moral record is the inventory.
-**Implementation:** no issue yet. A throwaway spike and a
-[handoff for an implementer](https://github.com/derekmerck/storytangl/blob/main/scratch/faie_cities/HANDOFF.md)
-are in `scratch/faie_cities`. Nearest neighbours are
+**Implementation:** in its own repository, `derekmerck/faie-cities` (private for now), with a spike and a
+milestone handoff. This brief stays here because it argues with its neighbours. The nearest are
 [Patient Zero, #397](https://github.com/derekmerck/storytangl/issues/397) and
 [Salon Season, #669](https://github.com/derekmerck/storytangl/issues/669), under the
 [showcase portfolio, #395](https://github.com/derekmerck/storytangl/issues/395).
@@ -185,7 +184,7 @@ matters when the books insist nobody in particular was there.
 
 ### What a spike established
 
-The throwaway world in `scratch/faie_cities` ran in EAGER and LAZY, with JSON restore:
+A throwaway world, now in that repository, ran in EAGER and LAZY, with JSON restore:
 
 - Promotion mid-run mints distinct individuals, each named and separately marked. The total is conserved.
 - A failed second leg restores the count.

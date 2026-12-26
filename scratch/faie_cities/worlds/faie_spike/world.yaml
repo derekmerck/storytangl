@@ -1,4 +1,0 @@
-label: faie_spike
-scripts: script.yaml
-domain_module: faie_spike.domain
-metadata: {title: "Faie spike"}
