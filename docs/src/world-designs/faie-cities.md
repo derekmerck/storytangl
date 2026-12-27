@@ -203,6 +203,32 @@ The three make one argument. Patient Zero: what was done to a person still matte
 Salon Season: the same record means something else to a new regime. Faie Cities: what was done still
 matters when the books insist nobody in particular was there.
 
+(wd-faie-chop-shop)=
+### Automata Chop-Shop is the workbench sibling
+
+The {ref}`Automata Chop-Shop <wd-automata-chop-shop>`
+([#333](https://github.com/derekmerck/storytangl/issues/333)) was roughly the third iteration of this idea, with less
+dubious ethics. Treat each world as a lab for the other: what one learns about keeping, altering, working
+and vetting something that stays itself is evidence for the other.
+
+| Shared question | Here | Chop-Shop |
+| --- | --- | --- |
+| One source, several readers | The hobble is one mark. The corsairs' entry rule, the risk that she bolts and the herald's census all read it, and none keeps a copy | Its open question, at full size: installed parts must drive both vetting and what the machine can do |
+| The same one, altered | Her name and marks stay hers when she is folded back, sold or gone | Components change; the machine does not |
+| Fit for a post | A facility has places and says whom it takes | Work, challenges and sandbox opportunities ask for capabilities |
+| The outer loop | A week: hire out, sell, pay the rent | Buy, repair, legalize, sell. No calendar is specified |
+| Someone inspects | The herald counts what is in front of her. There is no rule to pass, and each reader weighs the count | Vetting compares derived indications with the permits presented, under current rules |
+| Count and individual | The central idea | Not in its design. Bulk stock of parts or units would raise it |
+
+**Where they part.** An automaton is assembled from parts, and a bad configuration can be remediated. Nobody here
+has parts, and a hobble is permanent. Remediation is the Chop-Shop's hopeful loop. Its nearest equivalent here is
+folding her back, which repairs nothing and only fixes what an inspector sees. The two inspections should
+therefore not be merged because they look alike: one asks whether a thing is permitted, the other what was done.
+
+**Suggested rule, not yet decided:** keep a feature in the world that needs it until the other world needs it too,
+then generalize from the two working cases. The likeliest first candidate is the top row: one committed fact about
+an individual, read by eligibility, risk and inspection alike.
+
 ### What a spike established
 
 A throwaway world, now in that repository, ran in EAGER and LAZY, with JSON restore:
