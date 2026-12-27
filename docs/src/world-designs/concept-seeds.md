@@ -661,8 +661,9 @@ is the joke.
 
 ### Misprovisioning as an expressive instrument
 
-*Dragon's Dogma*'s accidental beloved casting is a useful negative
-precedent: routine interactions with a merchant could make that character
+*Dragon's Dogma*'s accidental beloved casting (see Capcom's
+[2012 affinity and romance guide](https://news.capcomusa.com/lets/browse/dragons-blogma-affinity-and-romance))
+is a useful negative precedent: routine interactions with a merchant could make that character
 the dramatic love interest without the relationship having been earned.
 The error is not flexible casting itself, but mistaking an available proxy
 for the semantic requirements of the role. A romance might instead provision
