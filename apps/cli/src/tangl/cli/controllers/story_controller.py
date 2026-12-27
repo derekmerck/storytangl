@@ -200,6 +200,7 @@ class StoryController(CommandSet):
             and step == self._current_step
         )
 
+        page = self._current_metadata.get("ledger_id"), self._current_cursor_id, self._current_step
         self._current_metadata = payload.get("metadata", {})
         self._current_ux_events = ux_events
         self._current_cursor_id = cursor_id
@@ -209,7 +210,12 @@ class StoryController(CommandSet):
             self._cmd.set_ledger(UUID(str(ledger_id_value)))
         if not guidance_only:
             self._current_story_update = fragments
+            drafts = {choice.edge_id: choice.changes for choice in self._current_choices}
             self._current_choices = self._load_choices_from_fragments()
+            if page == (ledger_id_value, cursor_id, step):
+                # The same page shown again. What the reader has set stays set.
+                for choice in self._current_choices:
+                    choice.changes.update(drafts.get(choice.edge_id, {}))
 
     @staticmethod
     def _choice_payload(
@@ -414,12 +420,16 @@ class StoryController(CommandSet):
             self._cmd.poutput(f"There is no setting {args.knob!r} here.")
             return
         choice, knob = lettered[args.knob]
-        wanted = " ".join(args.level).casefold()
-        level = next((level for level in knob.levels
-                      if wanted in (str(level.value).casefold(), level.text.casefold())), None)
-        if level is None:
-            self._cmd.poutput(f"{knob.text} can be: {', '.join(l.text for l in knob.levels)}.")
+        wanted = " ".join(args.level)
+        levels = [level for level in knob.levels if wanted in (str(level.value), level.text)] or [
+            level for level in knob.levels
+            if wanted.casefold() in (str(level.value).casefold(), level.text.casefold())]
+        if len(levels) != 1:
+            named = ", ".join(level.text for level in levels or knob.levels)
+            self._cmd.poutput(
+                f"{wanted!r} could mean: {named}." if levels else f"{knob.text} can be: {named}.")
             return
+        level = levels[0]
         if level.blocker is not None:
             self._cmd.poutput(level.blocker.message)
             return

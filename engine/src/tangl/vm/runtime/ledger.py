@@ -501,6 +501,7 @@ class Ledger(Entity):
         if not commit:
             draft = type(self).structure(deepcopy(self.unstructure()))
             draft.user, draft.worker_dispatcher = self.user, self.worker_dispatcher
+            draft.local_behaviors = self.local_behaviors
             draft.get_frame().resolve_choice(
                 draft._require_choice_edge(edge_id), choice_payload=choice_payload, commit=False)
             return

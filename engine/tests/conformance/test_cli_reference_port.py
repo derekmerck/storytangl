@@ -113,8 +113,8 @@ def test_cli_reference_renders_piece_zone_and_payload_prompts() -> None:
     assert "4) Offer coins. <quantity 1-7 coin>" in output
     assert "1) Give coins. <compose: amount, target>" in compose_output
     assert (
-        "1) Hold the watch. <settings: Shields 0 | [1]; Engines 0 | 1 | [2] | 3; "
-        "Ada [Helm] | Guns>"
+        "1) Hold the watch. <settings: Shields 0 | [1] | 2 (no: That bar is burnt out.); "
+        "Engines 0 | 1 | [2] | 3; Ada [Helm] | Guns>"
     ) in _render("settings_payload.json")
 
 

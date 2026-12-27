@@ -248,3 +248,16 @@ def test_settings_draft_survives_a_refusal(tmp_path: Path) -> None:
     assert "Engines can be: 0, 1, 2, 3." in transcript
     assert "Hold the watch <1 change>" in refused
     assert "Hold the watch <no changes>" in refused
+
+
+def test_settings_draft_lasts_as_long_as_the_page_it_was_made_on(tmp_path: Path) -> None:
+    script = tmp_path / "again.txt"
+    script.write_text("create_story long_watch\ndo 1\nadjust e 0\nstory\ndo 1\n",
+                      encoding="utf-8")
+
+    transcript = _run_script(script)
+
+    drafted = "Engines: [0] | 1 | 2 | 3  (was 1)"
+    assert transcript.count(drafted) == 2   # once set, and once more when shown again
+    # Submitted: it stands on the next page, and nothing is pending there.
+    assert "Engines: [0] | 1 | 2 | 3\n" in transcript.rpartition(drafted)[2]

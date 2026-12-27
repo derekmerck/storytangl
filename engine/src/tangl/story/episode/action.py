@@ -78,7 +78,8 @@ class Action(TraversableEdge):
         """
         accepts = self.accepts
         if isinstance(accepts, SettingsAccepts):
-            changes = payload.get("settings", {}) if isinstance(payload, Mapping) else {}
+            answer = {} if payload is None else payload
+            changes = answer.get("settings", {}) if isinstance(answer, Mapping) else None
             if not isinstance(changes, Mapping):
                 raise ValueError("Settings must be a mapping in payload['settings'].")
             if blockers := accepts.refusals(changes):

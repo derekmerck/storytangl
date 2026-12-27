@@ -483,7 +483,8 @@ def test_input_parity_reports_an_unusable_settings_panel() -> None:
              "member_ids": ["choice"]},
             {"uid": "choice", "fragment_type": "choice", "text": "Set it.", "available": True,
              "accepts": {"kind": "settings", "knobs": [
-                 lamp, {**lamp, "value": 0, "levels": [{"value": 0}]}]}},
+                 lamp, {**lamp, "value": 0, "levels": [{"value": 0}]},
+                 {"key": "bell", "levels": [{"text": "Quiet"}]}]}},
         ],
     }
 
@@ -491,6 +492,7 @@ def test_input_parity_reports_an_unusable_settings_panel() -> None:
 
     assert [issue.reason for issue in result.issues] == [
         "standing value is not a level", "duplicate key 'lamp'", "level without text",
+        "missing text", "level without value", "missing value",
     ]
 
 

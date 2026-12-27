@@ -304,11 +304,17 @@ def _check_settings(
             issues.append(InputParityIssue(choice_uid, path, f"duplicate key {key!r}", step_index))
         else:
             seen_keys.add(key)
+        if _text(knob, "text") is None:
+            issues.append(InputParityIssue(choice_uid, path, "missing text", step_index))
 
         levels = _object_list(knob.get("levels"))
         if any(_text(level, "text") is None for level in levels):
             issues.append(InputParityIssue(choice_uid, path, "level without text", step_index))
-        if knob.get("value") not in [level.get("value") for level in levels]:
+        if any(level.get("value") is None for level in levels):
+            issues.append(InputParityIssue(choice_uid, path, "level without value", step_index))
+        if knob.get("value") is None:
+            issues.append(InputParityIssue(choice_uid, path, "missing value", step_index))
+        elif knob["value"] not in [level.get("value") for level in levels]:
             issues.append(
                 InputParityIssue(choice_uid, path, "standing value is not a level", step_index)
             )

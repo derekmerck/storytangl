@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 import cmd2
 import pytest
 
-from tangl.cli.controllers.story_controller import StoryController
+from tangl.cli.controllers.story_controller import StoryController, _CachedChoice
 from tangl.cli.rendering import PlainTerminalRenderer
 from tangl.journal.fragments import ChoiceFragment, ContentFragment, PieceFragment, fragment_from_dto
 from tangl.presentation.intent import Blocker, CostPreview, UIHints
@@ -667,3 +667,22 @@ def test_a_pick_choice_sends_back_the_payload_it_was_offered_with() -> None:
     subject = {"active_nation": "angola", "active_policy": "economic_aid"}
     assert StoryController._choice_payload(choice(subject), [], None) == subject
     assert StoryController._choice_payload(choice(None), [], None) == {}
+
+
+def test_adjust_takes_the_level_typed_and_asks_when_it_could_be_two() -> None:
+    cli = RecordingCLI()
+    knob = {"key": "lamp", "text": "Lamp", "value": "auto", "levels": [
+        {"value": "auto", "text": "Auto"}, {"value": "AUTO", "text": "AUTO"},
+        {"value": "off", "text": "Off"}]}
+    choice = _CachedChoice(
+        edge_id=cli.edge_id, label="Set it", available=True, unavailable_reason=None,
+        accepts={"kind": "settings", "knobs": [knob]}, blockers=(), cost_previews=())
+    cli.story_controller._current_choices = [choice]
+
+    cli.onecmd("adjust a AUTO")
+    assert choice.changes == {"lamp": "AUTO"}
+    cli.onecmd("adjust a OFF")
+    assert choice.changes == {"lamp": "off"}
+    cli.onecmd("adjust a aUTO")
+    assert choice.changes == {"lamp": "off"}
+    assert cli.outputs[-1] == "'aUTO' could mean: Auto, AUTO."

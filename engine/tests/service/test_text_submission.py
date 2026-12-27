@@ -8,8 +8,9 @@ from tangl.core import BehaviorRegistry, Selector
 from tangl.journal.fragments import ChoiceFragment, ContentFragment
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.presentation.intent import (
-    Accepts, BackendValidator, ComposeAccepts, EnumValidator, LengthValidator, PickAccepts,
-    PiecesAccepts, PlaceAccepts, QuantityAccepts, RegexValidator, TextAccepts,
+    Accepts, BackendValidator, ComposeAccepts, EnumValidator, Knob, KnobLevel, LengthValidator,
+    PickAccepts, PiecesAccepts, PlaceAccepts, QuantityAccepts, RegexValidator, SettingsAccepts,
+    TextAccepts,
 )
 from tangl.service.response import DirectEdgeRequest
 from tangl.story import Action, InitMode, World
@@ -364,3 +365,34 @@ def test_a_check_leaves_an_unready_destination_unready() -> None:
     assert Json.serialize(ledger.unstructure()) == before
     ledger.resolve_choice(edge.uid, choice_payload={"text": "yes"})
     assert ledger.cursor.label == "end"
+
+
+def test_a_check_asks_the_ledgers_own_rules() -> None:
+    graph = text_choice_world(TextAccepts()).create_story("own_rules").graph
+    ledger = Ledger.from_graph(graph=graph, entry_id=graph.initial_cursor_id)
+    ledger.local_behaviors.register(task="validate_edge", func=lambda *_, **__: False)
+    edge = graph.find_one(Selector(has_kind=Action))
+    before = Json.serialize(ledger.unstructure())
+
+    refusals = []
+    for commit in (False, True):
+        with pytest.raises(ValueError) as refused:
+            ledger.resolve_choice(edge.uid, choice_payload={"text": "yes"}, commit=commit)
+        refusals.append(str(refused.value))
+
+    assert refusals[0] == refusals[1]
+    assert Json.serialize(ledger.unstructure()) == before
+
+
+@pytest.mark.parametrize("payload, accepted", [
+    (None, True), ({}, True), ({"settings": {}}, True), (5, False), (["lamp", 1], False),
+    ({"settings": []}, False),
+])
+def test_a_settings_answer_is_a_mapping_or_nothing(payload, accepted: bool) -> None:
+    lamp = Knob(key="lamp", text="Lamp", value=0, levels=[KnobLevel(value=0, text="Off")])
+    choice = Action(accepts=SettingsAccepts(knobs=[lamp]))
+    if accepted:
+        assert choice.validate_payload(payload)
+    else:
+        with pytest.raises(ValueError, match="must be a mapping"):
+            choice.validate_payload(payload)
