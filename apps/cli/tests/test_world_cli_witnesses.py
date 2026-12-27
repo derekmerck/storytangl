@@ -252,8 +252,8 @@ def test_settings_draft_survives_a_refusal(tmp_path: Path) -> None:
 
 def test_settings_draft_lasts_as_long_as_the_page_it_was_made_on(tmp_path: Path) -> None:
     script = tmp_path / "again.txt"
-    script.write_text("create_story long_watch\ndo 1\nadjust e 0\nstory\ndo 1\n",
-                      encoding="utf-8")
+    script.write_text("create_story long_watch\ndo 1\nadjust e 0\nstory\ndo 3\n",
+                      encoding="utf-8")   # `story` numbers the page before it too
 
     transcript = _run_script(script)
 
