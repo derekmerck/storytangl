@@ -211,23 +211,28 @@ The {ref}`Automata Chop-Shop <wd-automata-chop-shop>`
 dubious ethics. Treat each world as a lab for the other: what one learns about keeping, altering, working
 and vetting something that stays itself is evidence for the other.
 
-| Shared question | Here | Chop-Shop |
+**The overlap is the pattern, not the details.** Both are stories told in the gaps of a running business:
+
+| Part of the pattern | Here | Chop-Shop |
 | --- | --- | --- |
-| One source, several readers | The hobble is one mark. The corsairs' entry rule, the risk that she bolts and the herald's census all read it, and none keeps a copy | Its open question, at full size: installed parts must drive both vetting and what the machine can do |
-| The same one, altered | Her name and marks stay hers when she is folded back, sold or gone | Components change; the machine does not |
-| Fit for a post | A facility has places and says whom it takes | Work, challenges and sandbox opportunities ask for capabilities |
-| The outer loop | A week: hire out, sell, pay the rent | Buy, repair, legalize, sell. No calendar is specified |
-| Someone inspects | The herald counts what is in front of her. There is no rule to pass, and each reader weighs the count | Vetting compares derived indications with the permits presented, under current rules |
-| Count and individual | The central idea | Not in its design. Bulk stock of parts or units would raise it |
+| **Stories arrive.** Somebody turns up, at random or because an affordance was planned for them | The herald, the princess's sister, a family who may want someone back | Recurring customers, inspectors and rivals. The seed asks for recurring people and pressures |
+| **Resources are assigned and kept up.** Who does which task, in which facility, at what cost: a spreadsheet | The workshop, the corsairs, the rent | Machines, parts and permits; repair, work and upkeep |
+| **A cadence of maintenance.** The day or week turns, and routine events come due | The weekly reckoning, the market, inspections; later raids and standing orders | Inspections, tending the shop, upgrades, races and training, setting policies |
+
+The three feed each other. The cadence gives a story somewhere to arrive, the story changes what the resources mean,
+and upkeep is why the player cannot simply wait. The Chop-Shop's written seed so far covers one machine and its
+mechanics, and does not yet specify a calendar.
+
+**One detail also lines up.** The Chop-Shop's open question is how one description of the machine can serve both
+vetting and what it can do. The hobble is a one-mark case: the corsairs' entry rule, the risk that she bolts and the
+herald's census all read it, and none keeps a copy.
 
 **Where they part.** An automaton is assembled from parts, and a bad configuration can be remediated. Nobody here
-has parts, and a hobble is permanent. Remediation is the Chop-Shop's hopeful loop. Its nearest equivalent here is
-folding her back, which repairs nothing and only fixes what an inspector sees. The two inspections should
-therefore not be merged because they look alike: one asks whether a thing is permitted, the other what was done.
+has parts, and a hobble is permanent. The inspections share a slot in the cadence but not a question: one asks
+whether a thing is permitted, the other what was done. They should not be merged because they look alike.
 
 **Suggested rule, not yet decided:** keep a feature in the world that needs it until the other world needs it too,
-then generalize from the two working cases. The likeliest first candidate is the top row: one committed fact about
-an individual, read by eligibility, risk and inspection alike.
+then generalize from the two working cases.
 
 ### What a spike established
 

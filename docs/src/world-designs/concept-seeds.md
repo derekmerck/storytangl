@@ -543,8 +543,9 @@ are domain evidence, not a runtime architecture to resurrect.
 action eligibility without storing competing descriptions of the robot?
 
 **Sibling.** [Faie Cities](faie-cities.md) is an earlier and darker take on the same shop, and each world is a lab
-for the other. Its hobble is a one-mark case of the question above.
-{ref}`The comparison <wd-faie-chop-shop>` says what they share and where they part.
+for the other. They share a pattern more than details: stories that arrive, resources assigned to tasks and kept
+up, and a daily or weekly round of inspections, shop, upgrades, contests and policies.
+{ref}`The comparison <wd-faie-chop-shop>` says more, and where they part.
 
 **First playable proof / unlock.** One assembly, one legal and one remediable
 configuration, one challenge/upgrade, and one sandbox opportunity changed by it.
