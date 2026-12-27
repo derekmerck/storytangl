@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
 from tangl.core import Graph, Selector
+from tangl.journal.fragments import ChoiceFragment, ContentFragment
 from tangl.loaders import WorldBundle
 from tangl.loaders.compiler import WorldCompiler
 from tangl.mechanics.credentials import (
@@ -26,6 +28,9 @@ from tangl.mechanics.transaction import (
 )
 from tangl.mechanics.games.credentials_game import CredentialDisposition, derive_disposition
 from tangl.mechanics.games.credentials_roster import materialize
+from tangl.persistence import PersistenceManagerFactory
+from tangl.service import ServiceManager, world_registry
+from tangl.service.response import DirectEdgeRequest
 from tangl.service.world_registry import WorldRegistry
 from tangl.story import Action, InitMode, StoryGraph
 from tangl.vm import Ledger
@@ -514,3 +519,109 @@ class TestHallMonitorWorld:
         returning = graph.find_one(Selector(label="returning_student"))
         assert returning is not None
         assert returning.game_state is None
+
+
+def test_three_walks_have_crossing_observational_equivalences(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Compare the committed desk receipt with what attendance later reports."""
+    monkeypatch.setattr(world_registry, "get_world_dirs", lambda: [_repo_worlds_dir()])
+    service = ServiceManager(PersistenceManagerFactory.native_in_mem())
+    observations: dict[str, tuple[CredentialDisposition, CredentialDisposition, bool]] = {}
+
+    for walk in ("refuse", "grant", "prepared"):
+        user = UUID(service.create_user().details["user_id"])
+        envelope = service.create_story(user_id=user, world_id="hall_monitor")
+
+        def choose(text: str, *, piece: str | None = None) -> None:
+            nonlocal envelope
+            (choice,) = (
+                fragment for fragment in envelope.fragments
+                if isinstance(fragment, ChoiceFragment)
+                and fragment.available and fragment.text == text
+            )
+            envelope = service.resolve_choice(
+                user_id=user,
+                request=DirectEdgeRequest(
+                    edge_id=choice.edge_id,
+                    payload={"piece_ids": [piece]} if piece is not None else None,
+                    as_of=envelope.step,
+                ),
+            )
+
+        def offered(text: str) -> bool:
+            return any(
+                isinstance(fragment, ChoiceFragment) and fragment.available and fragment.text == text
+                for fragment in envelope.fragments
+            )
+
+        choose("Monitor the morning halls")
+        with service.open_session(user_id=user) as session:
+            game = session.ledger.cursor.game
+        inhaler_index = game.inhaler_case_index
+        if walk == "prepared":
+            choose("Inspect a document", piece="0:doctor's note")
+            choose("Retain the medical waiver")
+            choose("Send back to class")
+
+        # Follow the same dispositions and document inspections as the existing
+        # Hall Monitor walks, using only actions offered by Service.
+        while game.case_index < inhaler_index:
+            document = next(iter(game.presented_documents))
+            choose("Inspect a document", piece=f"{game.case_index}:{document}")
+            decision = game.expected_disposition(game.active_case)
+            choose(game.presentation.decision_labels[decision.value])
+
+        choose("Inspect a document", piece=f"{inhaler_index}:inhaler")
+        assert not offered("Request student ID")
+        expected_before_ruling = CredentialDisposition.DENY
+        if walk == "prepared":
+            choose("Complete and issue the medical waiver")
+            assert offered("Request student ID")
+            assert game.expected_disposition(game.active_case) is CredentialDisposition.DENY
+            choose("Request student ID")
+            expected_before_ruling = CredentialDisposition.PASS
+
+        assert game.expected_disposition(game.active_case) is expected_before_ruling
+        chosen = CredentialDisposition.DENY if walk == "refuse" else CredentialDisposition.PASS
+        choose(game.presentation.decision_labels[chosen.value])
+        receipt = game.case_results[inhaler_index]
+        assert receipt.case_index == inhaler_index
+        assert receipt.expected_disposition is expected_before_ruling
+        assert receipt.chosen_disposition is chosen
+
+        while not offered("Read the attendance note"):
+            document = next(iter(game.presented_documents))
+            choose("Inspect a document", piece=f"{game.case_index}:{document}")
+            decision = game.expected_disposition(game.active_case)
+            choose(game.presentation.decision_labels[decision.value])
+        choose("Read the attendance note")
+
+        (note,) = (
+            fragment for fragment in envelope.fragments
+            if isinstance(fragment, ContentFragment) and "hall_monitor_consequence" in fragment.tags
+        )
+        assert note.source_id == receipt.bearer_id
+        reached_nurse = "reached the nurse's office with their inhaler" in note.content
+        stayed_at_desk = "inhaler remained at the hall desk" in note.content
+        assert reached_nurse is (walk != "refuse"), note.content
+        assert reached_nurse != stayed_at_desk, note.content
+        observations[walk] = (receipt.expected_disposition, receipt.chosen_disposition, reached_nurse)
+
+    def partition(
+        observe: Callable[[CredentialDisposition, CredentialDisposition, bool], object],
+    ) -> set[frozenset[str]]:
+        classes: dict[object, set[str]] = {}
+        for walk, row in observations.items():
+            classes.setdefault(observe(*row), set()).add(walk)
+        return {frozenset(group) for group in classes.values()}
+
+    assert partition(lambda expected, chosen, arrival: expected == chosen) == {
+        frozenset({"refuse", "prepared"}), frozenset({"grant"}),
+    }
+    assert partition(lambda expected, chosen, arrival: arrival) == {
+        frozenset({"refuse"}), frozenset({"grant", "prepared"}),
+    }
+    assert partition(lambda expected, chosen, arrival: (expected, chosen)) == {
+        frozenset({"refuse"}), frozenset({"grant"}), frozenset({"prepared"}),
+    }
