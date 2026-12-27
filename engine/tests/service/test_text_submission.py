@@ -347,3 +347,20 @@ def test_lazy_admission_and_member_effect_survive_json_and_delta_replay() -> Non
         f for f in restored.output_stream.values()
         if isinstance(f, ContentFragment) and f.content == "Answer saved."
     ]) == 1
+
+
+def test_a_check_leaves_an_unready_destination_unready() -> None:
+    """Judging the answer provisions the lazy destination, but only on a copy."""
+    graph = text_choice_world(TextAccepts()).create_story("lazy_check", init_mode=InitMode.LAZY).graph
+    ledger = Ledger.from_graph(graph=graph, entry_id=graph.initial_cursor_id)
+    edge = graph.find_one(Selector(has_kind=Action))
+    assert edge.successor_id is None
+    before = Json.serialize(ledger.unstructure())
+
+    ledger.resolve_choice(edge.uid, choice_payload={"text": "yes"}, commit=False)
+    with pytest.raises(ValueError, match="required"):
+        ledger.resolve_choice(edge.uid, choice_payload={"text": ""}, commit=False)
+
+    assert Json.serialize(ledger.unstructure()) == before
+    ledger.resolve_choice(edge.uid, choice_payload={"text": "yes"})
+    assert ledger.cursor.label == "end"

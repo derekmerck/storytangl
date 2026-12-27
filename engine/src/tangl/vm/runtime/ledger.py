@@ -496,15 +496,18 @@ class Ledger(Entity):
 
         ``commit=False`` runs the same checks and raises the same refusals, then
         stops before the cursor moves. Those checks may have to provision an
-        unready destination, so a check belongs on a ledger nobody will save.
+        unready destination, so they run on a copy and leave this ledger alone.
         """
+        if not commit:
+            draft = type(self).structure(deepcopy(self.unstructure()))
+            draft.user, draft.worker_dispatcher = self.user, self.worker_dispatcher
+            draft.get_frame().resolve_choice(
+                draft._require_choice_edge(edge_id), choice_payload=choice_payload, commit=False)
+            return
         update_start_step = max(self.cursor_steps + 1, 0)
         edge = self._require_choice_edge(edge_id)
 
         frame = self.get_frame()
-        if not commit:
-            frame.resolve_choice(edge, choice_payload=choice_payload, commit=False)
-            return
         self._run_frame_choice(frame=frame, edge=edge, choice_payload=choice_payload)
         self._commit_frame(frame=frame, was_choice=True)
         self.current_update_start_step = update_start_step
