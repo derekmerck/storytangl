@@ -46,6 +46,29 @@ The worked vertical has parity at these surfaces:
   inspection findings, and public action labels without receiving an expected
   disposition or hidden validity field.
 
+### Three walks, two observations
+
+The [Service comparison test](../../engine/tests/loaders/test_hall_monitor_world.py)
+reads the desk's committed case receipt and the later attendance note for the
+same bearer. It exercises these three walks for [#766](https://github.com/derekmerck/storytangl/issues/766).
+
+| Walk | Desk expectation → ruling | Attendance note |
+| --- | --- | --- |
+| Refuse as presented | DENY → DENY | Inhaler stays at the desk |
+| Grant as presented | DENY → PASS | Mira reaches the nurse with her inhaler |
+| Reissue the retained waiver, request ID, then grant | PASS → PASS | Mira reaches the nurse with her inhaler |
+
+Comparing correctness groups **refusal and the prepared grant**. Comparing reported
+arrival with the inhaler groups **both grants**. The complete expectation/ruling
+pair distinguishes all three. Reissuing the waiver makes the ID request available
+while the evaluator still expects DENY. Supplying the ID changes that expectation
+to PASS.
+
+These results establish crossing groupings for the selected observations on
+these walks ([#692](https://github.com/derekmerck/storytangl/issues/692)). The
+attendance note is evidence of arrival with the inhaler. Treatment, symptom
+relief, and the student's later options are outside that observation.
+
 ### Repeatable local pass
 
 Start the service and client in separate terminals. The client is a rendering
