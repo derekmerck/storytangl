@@ -10,3 +10,4 @@ Contributor policy and working conventions for StoryTangl maintainers.
    docstring_style
    exception_policy
    custom_world_handlers
+   peer_worlds
