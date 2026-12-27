@@ -202,6 +202,17 @@ Outcome Rank
 Inspirations
 ============
 
-- [Fudge](https://www.fudgerpg.com/about/about-fudge/fudge-overview.html)
-- [Tiny-d6](https://www.gallantknightgames.com/tinyd6/)
-- [d6xd6](https://d6xd6.com/)
+Fudge, TinyD6, and D6xD6 shaped Probit-d20 most directly. The other entries are
+rules-light and generic systems kept as prior art for its ranks, outcome ladder,
+and growth, plus *Dominion*, a deck-builder whose deck grows over play.
+
+- FUGU RPG: a fudge good enough build. System reference document, March 2024. URL: [https://sites.google.com/view/fugurpg](https://sites.google.com/view/fugurpg).
+- Alan Bahr. *Tiny Dungeon*. Gallant Knight Games, 2 edition, 2019. URL: [https://www.gallantknightgames.com/tinyd6/](https://www.gallantknightgames.com/tinyd6/).
+- Arnold Kemp. The GLOG: The Goblin Laws of Gaming. Goblin Punch, 2016. URL: [https://goblinpunch.blogspot.com/](https://goblinpunch.blogspot.com/).
+- Mark C. MacKinnon. *Tri-Stat dX: Core System Role-Playing Game*. Guardians of Order, Guelph, Ontario, June 2003. ISBN 1-894525-81-7.
+- Ray Nolan and Phil Morris. *Mini Six: Bare Bones Edition*. AntiPaladin Games, 2010.
+- Steffan O'Sullivan and Ann Dupuis. *Fudge: 10th Anniversary Edition*. Grey Ghost Press, July 2005. ISBN 978-1-887154-12-3. URL: [https://www.fudgerpg.com/about/about-fudge/fudge-overview.html](https://www.fudgerpg.com/about/about-fudge/fudge-overview.html).
+- Nathan Russell. *Freeform Universal*. Peril Planet, 2nd, beta v1.1 edition, October 2020. URL: [https://perilplanet.com/](https://perilplanet.com/).
+- Lester Smith and Dale A. Donovan. D6xD6 Role-Playing Game. URL: [https://d6xd6.com/](https://d6xd6.com/).
+- Donald X. Vaccarino. Dominion. Rio Grande Games, 2016.
+- Richard Woolcock. Tricube Tales. Self-published, 2019.
