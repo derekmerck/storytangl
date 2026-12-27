@@ -139,3 +139,28 @@ The supported projection is EAGER and mutable. LAZY/JIT and frozen projection,
 richer invocation context, Fire Aria and return policy remain follow-ups under
 [#702](https://github.com/derekmerck/storytangl/issues/702) and
 [#255](https://github.com/derekmerck/storytangl/issues/255).
+
+
+### Bounded pull/push comparison
+
+The [Crossroads comparison test](../../engine/tests/loaders/test_crossroads_authoring.py)
+starts a fresh story for each prefix and traverses every available choice through
+Service up to three reader choices. It compares 25 prefixes, including the
+initial state, repeat visits, and arrival at the authored ending. Each pair is
+compared by its authored beat, available choice labels, rumor count, latest
+journal text, number of open calls, and continuation status. Choices beyond the
+bound remain visible in the last observation. An unmatched beat or an unexpected
+empty frontier is reported as unknown.
+
+The two shipped versions agree on these observations. The receiver's disabled
+outside call and the sponsor's absent call are equivalent under the *available
+choice* observation. This comparison does not extend to how the two menus
+disclose unavailable actions or to arbitrary story lengths.
+
+The negative control edits a temporary copy of Sponsor First. At the table,
+leaving with the news requires two rumors instead of one. The first divergence
+is **Ask Aria about the northern road → Walk to the table**. Receiver First
+offers **Leave with the news**, and the modified Sponsor First does not. The
+other compared fields agree. Both versions use declarative YAML, so this is a
+bounded comparison of receiver- and sponsor-authored relationships for
+[#692](https://github.com/derekmerck/storytangl/issues/692).

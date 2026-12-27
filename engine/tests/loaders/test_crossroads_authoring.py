@@ -1,4 +1,6 @@
 """Shipped Crossroads bundles through discovery, Service and JSON persistence."""
+from collections import deque
+from dataclasses import dataclass, fields
 from pathlib import Path
 import shutil
 from uuid import UUID
@@ -120,30 +122,122 @@ def test_outside_control_before_conversation(variant, tmp_path, monkeypatch):
         assert TALK not in _choices(envelope)
 
 
-def test_shipped_variants_have_the_same_service_journey(tmp_path, monkeypatch):
-    monkeypatch.setattr(world_registry, "get_world_dirs", lambda: [WORLDS])
+# Correspondence is by authored beat, independent of each ledger's IDs.
+_CROSSROADS_BEATS = {
+    ("inn", "hearth"): "hearth",
+    ("inn", "table"): "table",
+    ("outside", "yard"): "yard",
+    ("outside", "done"): "ending",
+}
+_CHOICE_BOUND = 3
+
+
+@dataclass(frozen=True)
+class _CrossroadsObservation:
+    beat: str | None
+    offers: tuple[str, ...]
+    rumors_heard: int
+    journal: tuple[str, ...]
+    open_calls: int
+    continuation: str
+
+
+def _observe_crossroads(
+    service: ServiceManager, world_id: str, path: tuple[str, ...],
+) -> _CrossroadsObservation:
+    """Replay one prefix through Service and observe only its last response."""
+    user = UUID(service.create_user().details["user_id"])
+    envelope = service.create_story(user_id=user, world_id=world_id)
+    for text in path:
+        (choice,) = (
+            f for f in envelope.fragments
+            if isinstance(f, ChoiceFragment) and f.available and f.text == text
+        )
+        envelope = service.resolve_choice(
+            user_id=user, request=DirectEdgeRequest(edge_id=choice.edge_id, as_of=envelope.step),
+        )
+
+    offers = tuple(sorted(
+        f.text for f in envelope.fragments if isinstance(f, ChoiceFragment) and f.available
+    ))
+    assert len(offers) == len(set(offers)), (world_id, path, offers)
+    journal = tuple(
+        f.content for f in envelope.fragments
+        if isinstance(f, ContentFragment) and isinstance(f.content, str)
+    )
+    with service.open_session(user_id=user) as session:
+        ledger = session.ledger
+        cursor = ledger.cursor
+        parent = cursor.parent
+        beat = _CROSSROADS_BEATS.get((parent.label, cursor.label)) if parent else None
+        open_calls = len(ledger.call_stack_ids)
+        if offers:
+            continuation = "choices"
+        elif beat == "ending" and open_calls == 0:
+            continuation = "authored ending"
+        else:
+            continuation = "unknown"
+        return _CrossroadsObservation(
+            beat, offers, ledger.graph.locals["rumors_heard"], journal, open_calls, continuation,
+        )
+
+
+@pytest.mark.parametrize("changed_guard", [False, True], ids=["shipped", "guard-control"])
+def test_bounded_crossroads_service_comparison(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed_guard: bool,
+) -> None:
+    worlds = WORLDS
+    if changed_guard:
+        worlds = tmp_path / "worlds"
+        for variant in ("receiver", "sponsor"):
+            bundle = f"crossroads_{variant}"
+            shutil.copytree(WORLDS / bundle, worlds / bundle)
+        script_path = worlds / "crossroads_sponsor" / "script.yaml"
+        script = yaml.safe_load(script_path.read_text(encoding="utf-8"))
+        (leave,) = (
+            action for action in script["scenes"]["inn"]["blocks"]["table"]["actions"]
+            if action["text"] == "Leave with the news"
+        )
+        leave["conditions"] = ["graph.locals.get('rumors_heard', 0) > 1"]
+        script_path.write_text(yaml.safe_dump(script, sort_keys=False), encoding="utf-8")
+
+    monkeypatch.setattr(world_registry, "get_world_dirs", lambda: [worlds])
     world_registry.clear_discovered_world_registries()
-    journeys = []
-    for variant in ("receiver", "sponsor"):
-        service = ServiceManager(PersistenceManagerFactory.json_file(base_path=tmp_path / variant))
-        user = UUID(service.create_user(secret=f"compare-{variant}").details["user_id"])
-        envelope = service.create_story(user_id=user, world_id=f"crossroads_{variant}")
-        snapshots = []
-        for choice_text in (TALK, "Walk to the table", "Step outside"):
-            snapshots.append((
-                [fragment.content for fragment in envelope.fragments
-                 if isinstance(fragment, ContentFragment)],
-                {text for text, choice in _choices(envelope).items() if choice.available},
-            ))
-            envelope = service.resolve_choice(
-                user_id=user, request=DirectEdgeRequest(edge_id=_choices(envelope)[choice_text].edge_id),
-            )
-        snapshots.append((
-            [fragment.content for fragment in envelope.fragments if isinstance(fragment, ContentFragment)],
-            {text for text, choice in _choices(envelope).items() if choice.available},
-        ))
-        journeys.append(snapshots)
-    assert journeys[0] == journeys[1]
+    service = ServiceManager(PersistenceManagerFactory.native_in_mem())
+    frontier: deque[tuple[str, ...]] = deque([()])
+    seen: set[tuple[str, int, str]] = set()
+    compared = 0
+    while frontier:
+        path = frontier.popleft()
+        receiver = _observe_crossroads(service, "crossroads_receiver", path)
+        sponsor = _observe_crossroads(service, "crossroads_sponsor", path)
+        compared += 1
+
+        # A shared empty offer set or missing beat correspondence proves nothing.
+        for observation in (receiver, sponsor):
+            assert observation.beat is not None, ("unknown beat correspondence", path)
+            assert observation.continuation != "unknown", ("unknown continuation", path)
+            seen.add((observation.beat, observation.rumors_heard, observation.continuation))
+
+        if receiver != sponsor:
+            assert changed_guard, (path, receiver, sponsor)
+            assert path == (TALK, "Walk to the table")
+            assert [
+                field.name for field in fields(receiver)
+                if getattr(receiver, field.name) != getattr(sponsor, field.name)
+            ] == ["offers"]
+            assert set(receiver.offers) - set(sponsor.offers) == {"Leave with the news"}
+            assert not set(sponsor.offers) - set(receiver.offers)
+            return
+        if len(path) < _CHOICE_BOUND:
+            frontier.extend((*path, text) for text in receiver.offers)
+
+    assert not changed_guard, "the guard control should diverge"
+    assert seen == {
+        (beat, rumors, "choices")
+        for beat in ("hearth", "table", "yard") for rumors in (0, 1)
+    } | {("ending", 1, "authored ending")}
+    assert compared == 25  # includes repeated beats reached by distinct prefixes
 
 
 def test_offered_local_action_through_service_json(tmp_path, monkeypatch):
