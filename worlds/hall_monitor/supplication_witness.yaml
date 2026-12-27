@@ -1,0 +1,11 @@
+# Read by the conformance witness. This file is outside runtime world loading.
+desk: morning_shift
+preparation_case: Tess Alder
+petitioner: Mira Quill
+request: inhaler
+waiver_indication: medicine
+attendance:
+  block: attendance_note
+  tag: hall_monitor_consequence
+  arrival: reached the nurse's office with their inhaler
+  withheld: inhaler remained at the hall desk
