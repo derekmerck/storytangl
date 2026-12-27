@@ -244,6 +244,24 @@ Keep the binding point obvious:
 5. Call `offer.accept()` only in the committed update path.
 6. Use the returned `TransactionReceipt` for notes and projection hints.
 
+Legs that shift holdings are judged together, by what every holder would have
+once all of them are made. Order doesn't matter among them. A purse holding 3 can
+buy for 8 in the offer that also pays it 5, and two parts can trade places under a
+weight limit that has no room for both.
+
+- Counted assets settle once per holder and asset, as one net amount.
+- Discrete assets all leave first, then all arrive. A `ComponentManager` is asked
+  about the arrangement it would end with (`holding`, `can_hold`), including its own
+  `validate()` when a leg sets `validate_after`. `can_accept()` therefore refuses
+  what `accept()` would refuse.
+- Undoing puts each thing back where it was without asking whether it may be there.
+  A refused or failed offer can't lose an item to a rule.
+
+One rule still sees only the present. A holder's `can_receive_asset` is asked about
+each arrival by itself, before the trade and again as it is made. A container with
+room for one passes the check for two, then refuses the second, and the offer is
+undone.
+
 `TransactionOffer.can_accept()` evaluates built-in value/mapping/stat delta
 commitments cumulatively, so repeated changes to the same resource are checked
 as one planned total before the offer is presented as acceptable. `accept()`
@@ -279,6 +297,9 @@ Core commitments cover common legs:
 - `ComponentAssignmentCommitment` for owner-bound assembly slots;
 - `CallbackCommitment` for domain-local state changes that do not deserve a
   core vocabulary yet.
+
+Counted legs run where the first of them stood in the offer, and discrete legs
+likewise. A callback that has to see holdings before they change goes before them.
 
 `CallbackCommitment` is the escape hatch for a world or mechanic package to bind
 local state without hiding it outside the transaction contract. Use it for small,

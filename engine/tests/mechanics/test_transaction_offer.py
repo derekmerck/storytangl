@@ -8,7 +8,7 @@ import pytest
 from pydantic import Field
 
 from tangl.core import Graph, Node, Selector, Token
-from tangl.mechanics.assembly import ComponentManager, Slot
+from tangl.mechanics.assembly import BudgetTracker, ComponentManager, Slot
 from tangl.mechanics.assembly.examples.vehicle import (
     Vehicle,
     VehicleComponent,
@@ -21,6 +21,7 @@ from tangl.mechanics.transaction import (
     CallbackCommitment,
     CatalogAssetCommitment,
     ComponentAssignmentCommitment,
+    ComponentSlotAssetHolder,
     CountableTransferCommitment,
     ListAssetHolder,
     MappingDeltaCommitment,
@@ -1071,3 +1072,194 @@ def test_stat_delta_commitment_rejects_missing_stat_before_mutation() -> None:
     assert check.reason == "mutate stat: missing stat: morale"
     assert clinic["healing_capacity"] == 20
     assert patient["health"].fv == 50.0
+
+
+# -- a trade is judged by where it ends up ----------------------------------------
+
+
+class WeighedRack(ComponentManager[VehicleComponent]):
+    """Two single places under one weight limit; ``far`` needs ``near`` filled."""
+
+    slots: ClassVar[dict[str, Slot]] = {
+        "near": Slot(name="near", selection_criteria={}, max_count=1),
+        "far": Slot(name="far", selection_criteria={}, max_count=1, prerequisite_slots=["near"]),
+    }
+
+
+def rack(capacity: float, **parts: VehicleComponent) -> WeighedRack:
+    held = WeighedRack(budgets=BudgetTracker())
+    held.budgets.add_budget("weight", capacity)
+    for slot_name, item in parts.items():
+        held.assign(slot_name, item)
+    return held
+
+
+def two_actors() -> tuple[Graph, GarageActor, GarageActor]:
+    graph = Graph()
+    return graph, graph.add_node(kind=GarageActor, label="a"), graph.add_node(
+        kind=GarageActor, label="b")
+
+
+def refuses(offer: TransactionOffer, reason: str) -> None:
+    """The check and the trade say the same thing."""
+    assert reason in (offer.can_accept().reason or "")
+    with pytest.raises(ValueError, match=reason):
+        offer.accept()
+
+
+def test_payments_from_one_purse_are_added_up() -> None:
+    _, a, b = two_actors()
+    a.gain_countable("cash", 10)
+    refuses(TransactionOffer(commitments=[
+        CountableTransferCommitment(a, b, "cash", 7),
+        CountableTransferCommitment(a, b, "cash", 7),
+    ]), "giver cannot provide")
+    assert (a.wallet["cash"], b.wallet["cash"]) == (10, 0)
+
+
+def test_a_seller_cannot_promise_the_last_one_twice() -> None:
+    graph, shop, first = two_actors()
+    second = graph.add_node(kind=GarageActor, label="c")
+    shop.gain_countable("potion", 1)
+    refuses(TransactionOffer(commitments=[
+        CountableTransferCommitment(shop, first, "potion", 1),
+        CountableTransferCommitment(shop, second, "potion", 1),
+    ]), "giver cannot provide")
+    assert shop.wallet["potion"] == 1
+
+
+@pytest.mark.parametrize("pays_first", [True, False])
+def test_a_trade_in_helps_pay_whichever_leg_comes_first(pays_first: bool) -> None:
+    _, a, b = two_actors()
+    a.gain_countable("cash", 3)
+    b.gain_countable("cash", 5)
+    legs = [CountableTransferCommitment(a, b, "cash", 8), CountableTransferCommitment(b, a, "cash", 5)]
+    offer = TransactionOffer(commitments=legs if pays_first else legs[::-1])
+    assert offer.can_accept().accepted
+    receipt = offer.accept()
+    assert (a.wallet["cash"], b.wallet["cash"]) == (0, 8)
+    assert [d["amount"] for d in receipt.details] == [leg.amount for leg in offer.commitments]
+
+
+@pytest.mark.parametrize("order", [("near", "far"), ("far", "near")])
+def test_parts_trade_places_under_a_limit_with_no_room_for_both(order: tuple[str, str]) -> None:
+    light, heavy = part("cheap_tires"), part("racing_suspension")
+    held = rack(260, near=light, far=heavy)
+    coming = {"near": part("racing_suspension"), "far": part("cheap_tires")}
+    offer = TransactionOffer(commitments=[
+        ComponentAssignmentCommitment(held, name, coming[name], allow_replace=True)
+        for name in order
+    ])
+    assert offer.can_accept().accepted
+    offer.accept()
+    assert {name: held.get_slot(name) for name in held.slots} == {
+        name: [item] for name, item in coming.items()}
+
+
+def test_a_replacement_over_the_limit_says_so() -> None:
+    held = rack(200, near=part("cheap_tires"))
+    refuses(TransactionOffer(commitments=[
+        ComponentAssignmentCommitment(held, "near", part("mini_chassis"), allow_replace=True),
+    ]), "Insufficient weight")
+
+
+def test_a_slot_may_need_another_that_the_same_trade_fills() -> None:
+    held = rack(1000)
+    offer = TransactionOffer(commitments=[
+        ComponentAssignmentCommitment(held, "far", part("slicks")),
+        ComponentAssignmentCommitment(held, "near", part("cheap_tires")),
+    ])
+    assert offer.can_accept().accepted
+    offer.accept()
+    assert held.validate() == []
+
+
+def test_two_parts_cannot_share_a_place_and_neither_is_lost() -> None:
+    held = rack(1000)
+    # Both answer to the same name, which is how one used to go missing.
+    items = [part("slicks"), part("slicks")]
+    before = list(items)
+    refuses(TransactionOffer(commitments=[
+        AssetMoveCommitment(ListAssetHolder(items), ComponentSlotAssetHolder(held, "near"), item,
+                            receiver_label=name)
+        for item, name in zip(before, ("one", "two"), strict=True)
+    ]), "Slot full")
+    assert items == before
+
+
+def test_same_named_things_change_hands_both_ways() -> None:
+    graph, a, b = two_actors()
+    mine = shop_token("sword")
+    yours = Token[ShopItemType](token_from="sword", label="sword")
+    graph.add(mine)
+    graph.add(yours)
+    a.add_asset(mine)
+    b.add_asset(yours)
+    offer = TransactionOffer(commitments=[
+        AssetMoveCommitment(a, b, mine), AssetMoveCommitment(b, a, yours)])
+    assert offer.can_accept().accepted
+    offer.accept()
+    assert a.has_asset(yours) and b.has_asset(mine)
+    assert not a.has_asset(mine)
+
+
+def test_a_failed_trade_puts_same_named_things_back_in_order() -> None:
+    first, second, third = part("slicks"), part("cheap_tires"), part("slicks")
+    items = [first, second, third]
+    source, taker = ListAssetHolder(items), []
+    with pytest.raises(RuntimeError, match="late failure"):
+        TransactionOffer(commitments=[
+            AssetMoveCommitment(source, ListAssetHolder(taker), first, receiver_label="one"),
+            AssetMoveCommitment(source, ListAssetHolder(taker), third, receiver_label="two"),
+            FailingCommitment(),
+        ]).accept()
+    assert [item.uid for item in items] == [first.uid, second.uid, third.uid]
+    assert taker == []
+
+
+def test_a_failed_trade_returns_a_part_the_rules_would_no_longer_admit() -> None:
+    old = part("mini_chassis")
+    held = rack(600, near=old)
+    held.budgets.budgets["weight"].capacity = 100
+    offer = TransactionOffer(commitments=[
+        ComponentAssignmentCommitment(held, "near", part("cheap_tires"), allow_replace=True),
+        FailingCommitment(),
+    ])
+    assert offer.can_accept().accepted
+    with pytest.raises(RuntimeError, match="late failure"):
+        offer.accept()
+    assert held.get_slot("near") == [old]
+
+
+def test_check_reports_what_the_finished_assembly_would_break() -> None:
+    graph = Graph()
+    vehicle = graph.add_node(kind=Vehicle, label="car", max_price=800)
+    install_baseline(vehicle.loadout)
+    before = graph.value_hash()
+    refuses(TransactionOffer(commitments=[ComponentAssignmentCommitment(
+        vehicle.loadout, "chassis", part("truck_chassis"),
+        validate_after=True, allow_replace=True)]), "Price exceeds budget")
+    assert graph.value_hash() == before
+
+
+def test_a_full_container_still_loses_nothing() -> None:
+    """Its own rule sees only what it holds, so the trade refuses where the check did not."""
+
+    class RoomForOne(GarageActor):
+        def can_receive_asset(self, asset: Token, giver: HasAssets | None = None) -> bool:
+            return not self.assets
+
+    graph = Graph()
+    giver = graph.add_node(kind=GarageActor, label="giver")
+    box = graph.add_node(kind=RoomForOne, label="box")
+    things = [shop_token("medkit"), shop_token("permit")]
+    for thing in things:
+        graph.add(thing)
+        giver.add_asset(thing)
+    before = graph.value_hash()
+    with pytest.raises(ValueError, match="receiver cannot receive asset"):
+        TransactionOffer(commitments=[
+            AssetMoveCommitment(giver, box, thing) for thing in things]).accept()
+    assert list(giver.assets.values()) == things
+    assert box.discrete_wallet_id is None
+    assert graph.value_hash() == before

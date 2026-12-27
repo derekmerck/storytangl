@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from enum import Enum
 from inspect import isclass
 from numbers import Real
-from typing import Any, ClassVar, Generic, Optional, Protocol, TypeVar, cast
+from typing import Any, ClassVar, Generic, Optional, Protocol, Self, TypeVar, cast
 from uuid import UUID
 
 from pydantic import BaseModel, Field, PrivateAttr, model_validator
@@ -274,6 +274,33 @@ class SlottedContainer(BaseModel, Generic[CT]):
 
         return True, ""
 
+    def holding(self, proposed: Mapping[str, list[CT]]) -> Self:
+        """This container as it would be with ``proposed`` in its slots.
+
+        A draft to put questions to. It holds the components by value, and
+        nothing done to it reaches this container, its owner, or a graph.
+        """
+        draft = self.model_copy(update={
+            "assignments": defaultdict(
+                list, {name: list(items) for name, items in proposed.items() if items}),
+            "budgets": self.budgets.model_copy(deep=True) if self.budgets else None,
+        })
+        if draft.budgets:
+            draft.budgets.recalculate(draft.all_components())
+        return draft
+
+    def can_hold(
+        self, proposed: Mapping[str, list[CT]], slot_name: str, component: CT,
+    ) -> tuple[bool, str]:
+        """Whether ``component`` belongs in ``proposed``, given everything else there.
+
+        This is :meth:`can_assign` with the component arriving last, so several
+        changes can be judged by where they end up and not one at a time.
+        """
+        rest = {name: list(items) for name, items in proposed.items()}
+        rest[slot_name].remove(component)
+        return self.holding(rest).can_assign(slot_name, component)
+
     def is_slot_enabled(self, slot_name: str) -> bool:
         if slot_name not in self.slots:
             raise KeyError(f"No such slot: {slot_name}")
@@ -341,6 +368,7 @@ class ComponentManager(Unstructurable, SlottedContainer[CT], Generic[CT]):
         json_schema_extra={"include": True},
     )
     _holder_labels: dict[str, dict[UUID, str]] = PrivateAttr(default_factory=dict)
+    _is_draft: bool = PrivateAttr(default=False)
 
     def bind_owner(self, owner: Any) -> "ComponentManager[CT]":
         registry = getattr(owner, "registry", None) if owner is not None else None
@@ -374,9 +402,21 @@ class ComponentManager(Unstructurable, SlottedContainer[CT], Generic[CT]):
         return list(self.slot_wallet_ids) if self._owner_registry() is not None else list(self.assignments)
 
     def _owner_registry(self):
-        if self.owner is None:
+        if self.owner is None or self._is_draft:
             return None
         return getattr(self.owner, "registry", None)
+
+    def holding(self, proposed: Mapping[str, list[CT]]) -> Self:
+        draft = self.model_copy(update={"slot_wallet_ids": {}})
+        draft._is_draft = True
+        draft._holder_labels = {}
+        return super(ComponentManager, draft).holding(proposed)
+
+    def can_hold(
+        self, proposed: Mapping[str, list[CT]], slot_name: str, component: CT,
+    ) -> tuple[bool, str]:
+        accepted, reason = super().can_hold(proposed, slot_name, component)
+        return self._can_join_graph(slot_name, component) if accepted else (accepted, reason)
 
     def _resolve_component(self, component_id: UUID) -> CT:
         registry = self._owner_registry()
@@ -439,12 +479,26 @@ class ComponentManager(Unstructurable, SlottedContainer[CT], Generic[CT]):
             members.remove(component.uid)
             members.insert(min(index, len(members)), component.uid)
 
+    def put_back(self, slot_name: str, component: CT, index: int) -> None:
+        """Undo :meth:`unassign`. What was there may return, whatever the rules say now."""
+        if self.can_assign(slot_name, component)[0]:
+            self.assign(slot_name, component)
+        else:
+            self._add_to_slot(slot_name, component)
+            if self.budgets:
+                self.budgets.recalculate(self.all_components())
+        self.move_within_slot(slot_name, component, index)
+
     def can_assign(self, slot_name: str, component: CT) -> tuple[bool, str]:
         accepted, reason = super().can_assign(slot_name, component)
         if not accepted:
             return accepted, reason
         if any(item.uid == component.uid for item in self._slot_components(slot_name)):
             return False, "Component is already assigned to this slot"
+        return self._can_join_graph(slot_name, component)
+
+    def _can_join_graph(self, slot_name: str, component: CT) -> tuple[bool, str]:
+        """Whether the owner's graph, if there is one, can take ``component`` here."""
         accepted, reason = self.can_accept_component_registry(component)
         if not accepted:
             return accepted, reason

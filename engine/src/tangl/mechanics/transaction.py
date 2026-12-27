@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, MutableMapping
+from collections.abc import Callable, Container, Iterable, Mapping, MutableMapping
 from dataclasses import dataclass, field
+from functools import partial
 from typing import ClassVar, Protocol, TypeVar
 from uuid import UUID
 
@@ -107,9 +108,113 @@ class CallbackCommitment:
         self._committed = False
 
 
+def _unwind(
+    undos: list[tuple[str, Callable[[], None]]],
+    *,
+    cause: BaseException | None = None,
+) -> None:
+    """Undo everything, last first, and only then report what couldn't be undone."""
+    failures: list[tuple[str, Exception]] = []
+    while undos:
+        label, undo = undos.pop()
+        try:
+            undo()
+        except Exception as failure:
+            failures.append((label, failure))
+    if not failures:
+        return
+    labels = ", ".join(label for label, _ in failures)
+    error = TransactionRollbackError(f"transaction rollback failed for: {labels}")
+    if cause is not None:
+        error.add_note(f"original commit error: {cause!r}")
+    for label, failure in failures:
+        error.add_note(f"{label}: {failure!r}")
+    raise error from cause
+
+
+class _Refused(ValueError):
+    """One leg's reason for refusing the whole settlement."""
+
+    def __init__(self, label: str, reason: str) -> None:
+        super().__init__(reason)
+        self.label = label
+        self.reason = reason
+
+
+@dataclass
+class _Settlement:
+    """Legs that shift holdings, judged by where they end up and made as one.
+
+    ``_undo`` holds one step back for every write, so undoing never asks a
+    holder's permission to have what it had.
+    """
+
+    legs: list
+    _undo: list[tuple[str, Callable[[], None]]] = field(default_factory=list, init=False)
+
+    @property
+    def label(self) -> str:
+        return ", ".join(leg.label for leg in self.legs)
+
+    def _judge(self) -> None:
+        """Raise :class:`_Refused` unless the outcome is one every holder accepts."""
+        raise NotImplementedError
+
+    def _make(self) -> list[Mapping[str, object]]:
+        """Write the outcome and return one detail for each leg."""
+        raise NotImplementedError
+
+    def refusal(self) -> tuple[str, str] | None:
+        try:
+            self._judge()
+        except _Refused as refused:
+            return refused.label, refused.reason
+        return None
+
+    def commit(self) -> list[Mapping[str, object]]:
+        if refusal := self.refusal():
+            raise ValueError(refusal[1])
+        try:
+            return self._make()
+        except Exception as exc:
+            _unwind(self._undo, cause=exc)
+            raise
+
+    def rollback(self) -> None:
+        _unwind(self._undo)
+
+
+class _SettledLeg:
+    """A leg that can also be made alone, as a settlement of one."""
+
+    settles_by: ClassVar[type[_Settlement]]
+    _settlement: _Settlement | None = None
+
+    def can_commit(self) -> TransactionCheck:
+        refusal = self.settles_by([self]).refusal()
+        return TransactionCheck.reject(refusal[1]) if refusal else TransactionCheck.accept()
+
+    def commit(self) -> Mapping[str, object]:
+        self._settlement = self.settles_by([self])
+        return self._settlement.commit()[0]
+
+    def rollback(self) -> None:
+        if self._settlement is not None:
+            self._settlement.rollback()
+            self._settlement = None
+
+
 @dataclass
 class TransactionOffer:
     """Ephemeral, preflighted promise to apply ordered commitments.
+
+    Legs that shift holdings (:class:`CountableTransferCommitment`,
+    :class:`AssetMoveCommitment`, :class:`CatalogAssetCommitment`, and
+    :class:`ComponentAssignmentCommitment`) are judged together, by what every
+    holder would have once all of them are made. Their order doesn't matter: a
+    purse may be paid before it pays, and two parts may trade places in a slot
+    with room for one. Every other commitment is judged and made in the order
+    given.
 
     Offers deliberately carry live objects and rollback callbacks. They are not
     persistence records; serialize the originating spec and returned receipt instead.
@@ -120,75 +225,81 @@ class TransactionOffer:
 
     guard_unstructure: ClassVar[bool] = True
 
+    def _steps(self) -> list[tuple[TransactionCommitment | _Settlement, list[int]]]:
+        """What to run, in order, with the commitments each step answers for.
+
+        Legs that shift holdings are settled together, where the first of them
+        stood. Everything else runs by itself, in the order given.
+        """
+        steps: list[tuple[TransactionCommitment | _Settlement, list[int]]] = []
+        settling: dict[type[_Settlement], list[int]] = {}
+        for index, commitment in enumerate(self.commitments):
+            kind = getattr(commitment, "settles_by", None)
+            if kind is None:
+                steps.append((commitment, [index]))
+            elif kind in settling:
+                settling[kind].append(index)
+            else:
+                settling[kind] = [index]
+                steps.append((kind([]), settling[kind]))
+        for step, indices in steps:
+            if isinstance(step, _Settlement):
+                step.legs = [self.commitments[index] for index in indices]
+        return steps
+
     def can_accept(self) -> TransactionCheck:
+        """Whether the whole offer can go through. Never writes."""
         planned_deltas: dict[object, Number] = {}
-        planned_assets: dict[object, Entity] = {}
         unkeyed_value_delta_seen = False
-        for commitment in self.commitments:
-            if isinstance(
-                commitment,
-                (
-                    ValueDeltaCommitment,
-                    MappingDeltaCommitment,
-                    StatDeltaCommitment,
-                ),
+        for step, _indices in self._steps():
+            label = step.label
+            if isinstance(step, _Settlement):
+                refusal = step.refusal()
+                if refusal is None:
+                    continue
+                label, reason = refusal
+                check = TransactionCheck.reject(reason)
+            elif isinstance(
+                step,
+                (ValueDeltaCommitment, MappingDeltaCommitment, StatDeltaCommitment),
             ):
-                if (
-                    isinstance(commitment, ValueDeltaCommitment)
-                    and commitment.planning_key is None
-                ):
+                if isinstance(step, ValueDeltaCommitment) and step.planning_key is None:
                     if unkeyed_value_delta_seen:
-                        prefix = f"{commitment.label}: " if commitment.label else ""
+                        prefix = f"{label}: " if label else ""
                         return TransactionCheck.reject(
-                            prefix
-                            + "multiple unkeyed value deltas require planning_key"
+                            prefix + "multiple unkeyed value deltas require planning_key"
                         )
                     unkeyed_value_delta_seen = True
-                check = commitment.can_commit_with_plan(planned_deltas)
-            elif isinstance(commitment, AssetMoveCommitment):
-                check = commitment.can_commit_with_plan(planned_assets)
+                check = step.can_commit_with_plan(planned_deltas)
             else:
-                check = commitment.can_commit()
+                check = step.can_commit()
             if not check.accepted:
-                prefix = f"{commitment.label}: " if commitment.label else ""
+                prefix = f"{label}: " if label else ""
                 return TransactionCheck.reject(prefix + (check.reason or "rejected"))
         return TransactionCheck.accept()
 
     def accept(self) -> TransactionReceipt:
+        """Make every commitment, or raise and leave everything as it was."""
         check = self.can_accept()
         if not check.accepted:
             raise ValueError(check.reason or "transaction offer rejected")
 
-        applied: list[TransactionCommitment] = []
-        details: list[object] = []
+        applied: list[TransactionCommitment | _Settlement] = []
+        details: dict[int, object] = {}
         try:
-            for commitment in self.commitments:
-                applied.append(commitment)
-                detail = commitment.commit()
-                if detail is not None:
-                    details.append(detail)
+            for step, indices in self._steps():
+                applied.append(step)
+                detail = step.commit()
+                results = detail if isinstance(step, _Settlement) else [detail]
+                details.update(zip(indices, results, strict=True))
         except Exception as exc:
-            rollback_errors: list[tuple[str, Exception]] = []
-            for commitment in reversed(applied):
-                try:
-                    commitment.rollback()
-                except Exception as rollback_error:
-                    rollback_errors.append((commitment.label, rollback_error))
-            if rollback_errors:
-                labels = ", ".join(label for label, _ in rollback_errors)
-                error = TransactionRollbackError(
-                    f"transaction rollback failed for: {labels}"
-                )
-                error.add_note(f"original commit error: {exc!r}")
-                for label, rollback_error in rollback_errors:
-                    error.add_note(f"{label}: {rollback_error!r}")
-                raise error from exc
+            _unwind([(step.label, step.rollback) for step in applied], cause=exc)
             raise
 
         return TransactionReceipt(
             offer_label=self.label,
-            commitment_labels=[commitment.label for commitment in applied],
-            details=details,
+            commitment_labels=[commitment.label for commitment in self.commitments],
+            details=[details[index] for index in sorted(details) if details[index] is not None],
         )
 
 
@@ -260,7 +371,6 @@ class ListAssetHolder:
 
     items: list[Entity]
     _labels_by_uid: ClassVar[dict[UUID, str]] = {}
-    _removed_indices_by_uid: dict[UUID, int] = field(default_factory=dict)
 
     def _item_key(self, item: Entity, label: str | None = None) -> str:
         key = _asset_holder_key(item, label)
@@ -320,8 +430,7 @@ class ListAssetHolder:
         if existing is not None and existing is not asset:
             raise ValueError(f"List asset holder already contains key: {key}")
         if self._index_of(asset) is None:
-            index = self._removed_indices_by_uid.pop(asset.uid, len(self.items))
-            self.items.insert(min(index, len(self.items)), asset)
+            self.items.append(asset)
         if label is not None:
             self._labels_by_uid[asset.uid] = label
 
@@ -333,7 +442,6 @@ class ListAssetHolder:
         if index is None:
             key = resolved.get_label() or repr(resolved)
             raise KeyError(f"Unknown list asset holder item: {key}")
-        self._removed_indices_by_uid[resolved.uid] = index
         self.items.pop(index)
         self._labels_by_uid.pop(resolved.uid, None)
         return resolved
@@ -354,7 +462,6 @@ class ComponentSlotAssetHolder:
 
     manager: ComponentManager
     slot_name: str
-    _removed_indices_by_uid: dict[UUID, int] = field(default_factory=dict)
 
     def _item_key(self, item: Entity, label: str | None = None) -> str:
         key = _asset_holder_key(item, label)
@@ -427,9 +534,6 @@ class ComponentSlotAssetHolder:
         if self._index_of(asset) is not None:
             raise ValueError("Component is already assigned to this slot")
         self.manager.assign(self.slot_name, asset)
-        index = self._removed_indices_by_uid.pop(asset.uid, None)
-        if index is not None:
-            self.manager.move_within_slot(self.slot_name, asset, index)
         if label is not None:
             self.manager._holder_labels.setdefault(self.slot_name, {})[asset.uid] = label
 
@@ -441,7 +545,6 @@ class ComponentSlotAssetHolder:
         if index is None:
             key = resolved.get_label() or repr(resolved)
             raise KeyError(f"Unknown component slot holder item: {key}")
-        self._removed_indices_by_uid[resolved.uid] = index
         self.manager.unassign(self.slot_name, resolved)
         self._slot_labels().pop(resolved.uid, None)
         return resolved
@@ -462,54 +565,62 @@ class StatLike(Protocol):
 
 
 @dataclass
-class CountableTransferCommitment:
+class _CountSettlement(_Settlement):
+    """Settle what each holder gains or loses of each asset, once, as one net amount."""
+
+    def _nets(self) -> list[tuple[str, CountableHolder, AssetKey, int, object | None]]:
+        nets: dict[tuple[int, AssetKey], int] = {}
+        parties: dict[tuple[int, AssetKey], tuple[str, CountableHolder, list[object]]] = {}
+        for leg in self.legs:
+            for holder, other, amount in (
+                (leg.giver, leg.receiver, -leg.amount),
+                (leg.receiver, leg.giver, leg.amount),
+            ):
+                key = (id(holder), leg.asset_label)
+                nets[key] = nets.get(key, 0) + amount
+                _, _, others = parties.setdefault(key, (leg.label, holder, []))
+                if not any(other is known for known in others):
+                    others.append(other)
+        return [
+            (label, holder, key[1], nets[key], others[0] if len(others) == 1 else None)
+            for key, (label, holder, others) in parties.items()
+        ]
+
+    def _judge(self) -> None:
+        for leg in self.legs:
+            if leg.amount < 0:
+                raise _Refused(leg.label, "amount must be non-negative")
+        for label, holder, asset, net, other in self._nets():
+            if net < 0 and not holder.can_give_countable(asset, -net, other):
+                raise _Refused(label, "giver cannot provide countable asset")
+            if net > 0 and not holder.can_receive_countable(asset, net, other):
+                raise _Refused(label, "receiver cannot accept countable asset")
+
+    def _make(self) -> list[Mapping[str, object]]:
+        for label, holder, asset, net, _other in sorted(self._nets(), key=lambda row: row[3] > 0):
+            if net < 0:
+                holder.spend_countable(asset, -net)
+                self._undo.append((label, partial(holder.gain_countable, asset, -net)))
+            elif net > 0:
+                holder.gain_countable(asset, net)
+                self._undo.append((label, partial(holder.spend_countable, asset, net)))
+        return [
+            {"kind": "countable_transfer", "asset": leg.asset_label, "amount": leg.amount}
+            for leg in self.legs
+        ]
+
+
+@dataclass
+class CountableTransferCommitment(_SettledLeg):
     """Transfer one fungible asset count between two holders."""
+
+    settles_by = _CountSettlement
 
     giver: CountableHolder
     receiver: CountableHolder
     asset_label: AssetKey
     amount: int
     label: str = "transfer countable"
-    _committed: bool = False
-
-    def can_commit(self) -> TransactionCheck:
-        if self.amount < 0:
-            return TransactionCheck.reject("amount must be non-negative")
-        if not self.giver.can_give_countable(self.asset_label, self.amount, self.receiver):
-            return TransactionCheck.reject("giver cannot provide countable asset")
-        if not self.receiver.can_receive_countable(self.asset_label, self.amount, self.giver):
-            return TransactionCheck.reject("receiver cannot accept countable asset")
-        return TransactionCheck.accept()
-
-    def commit(self) -> Mapping[str, object]:
-        check = self.can_commit()
-        if not check.accepted:
-            raise ValueError(check.reason or "countable transfer rejected")
-        self.giver.spend_countable(self.asset_label, self.amount)
-        try:
-            self.receiver.gain_countable(self.asset_label, self.amount)
-        except Exception as exc:
-            try:
-                self.giver.gain_countable(self.asset_label, self.amount)
-            except Exception as rollback_error:
-                error = TransactionRollbackError("countable transfer rollback failed")
-                error.add_note(f"original receive error: {exc!r}")
-                error.add_note(f"refund error: {rollback_error!r}")
-                raise error from exc
-            raise
-        self._committed = True
-        return {
-            "kind": "countable_transfer",
-            "asset": self.asset_label,
-            "amount": self.amount,
-        }
-
-    def rollback(self) -> None:
-        if not self._committed:
-            return
-        self.receiver.spend_countable(self.asset_label, self.amount)
-        self.giver.gain_countable(self.asset_label, self.amount)
-        self._committed = False
 
 
 def _asset_holder_key(asset: Entity, label: str | None = None) -> str | None:
@@ -523,25 +634,265 @@ def _asset_holder_key(asset: Entity, label: str | None = None) -> str | None:
     return None
 
 
-def _receiver_key_available(
-    receiver: AssetHolder,
-    asset: Entity,
-    label: str | None,
-) -> TransactionCheck:
-    key = _asset_holder_key(asset, label)
-    if key is None:
-        return TransactionCheck.accept()
-    existing = receiver.get_asset(key)
-    if existing is not None and existing is not asset:
-        return TransactionCheck.reject("receiver already holds asset key")
-    return TransactionCheck.accept()
+def _holder_id(holder: AssetHolder) -> object:
+    """What two holders share when they are views of the same holdings."""
+    if isinstance(holder, ComponentSlotAssetHolder):
+        return id(holder.manager), holder.slot_name
+    if isinstance(holder, ListAssetHolder):
+        return id(holder.items)
+    return id(holder)
+
+
+@dataclass
+class _Departure:
+    """One thing leaving one holder."""
+
+    label: str
+    holder: AssetHolder
+    item: Entity
+
+
+@dataclass
+class _Arrival:
+    """One thing coming to one holder, under ``key`` if the holder goes by keys."""
+
+    label: str
+    holder: AssetHolder
+    item: Entity
+    giver: AssetHolder | None = None
+    name: str | None = None
+    key: str | None = None
+    validate: bool = False
+
+
+@dataclass
+class _HoldingSettlement(_Settlement):
+    """Settle discrete holdings: everything leaves first, and then everything arrives.
+
+    A slot manager is asked about the arrangement it would end with. Any other
+    holder is asked about each arrival by itself, before the trade and again as
+    it is made, because its own rule can only see what it holds at the time.
+    """
+
+    def _plan(self) -> tuple[list[_Departure], list[_Arrival]]:
+        departures: list[_Departure] = []
+        arrivals: list[_Arrival] = []
+        for leg in self.legs:
+            departures += leg.departures()
+        for leg in self.legs:
+            gone = {(_holder_id(out.holder), out.item.uid) for out in departures}
+            departures += [
+                out for out in leg.displaced() if (_holder_id(out.holder), out.item.uid) not in gone
+            ]
+            arrivals += leg.arrivals()
+        return departures, arrivals
+
+    def _judge(self) -> None:
+        departures, arrivals = self._plan()
+        gone: set[object] = set()
+        for out in departures:
+            if (key := (_holder_id(out.holder), out.item.uid)) in gone:
+                raise _Refused(out.label, "asset already planned for move")
+            gone.add(key)
+
+        taken: dict[object, Entity] = {}
+        for arrival in arrivals:
+            if arrival.key is None:
+                continue
+            existing = _keeps(arrival.holder, arrival.key, gone)
+            if existing is not None and existing is not arrival.item:
+                raise _Refused(arrival.label, "receiver already holds asset key")
+            key = (_holder_id(arrival.holder), arrival.key)
+            if taken.setdefault(key, arrival.item) is not arrival.item:
+                raise _Refused(arrival.label, "receiver already planned for asset key")
+
+        slotted: dict[int, list[_Arrival]] = {}
+        for arrival in arrivals:
+            if isinstance(arrival.holder, ComponentSlotAssetHolder):
+                slotted.setdefault(id(arrival.holder.manager), []).append(arrival)
+            else:
+                _ask_to_receive(arrival, gone)
+        for coming in slotted.values():
+            self._judge_slots(coming, departures)
+
+    def _judge_slots(self, coming: list[_Arrival], departures: list[_Departure]) -> None:
+        manager = coming[0].holder.manager
+        proposed = {name: list(manager.get_slot(name)) for name in manager.slots}
+        for out in departures:
+            if isinstance(out.holder, ComponentSlotAssetHolder) and out.holder.manager is manager:
+                slot = proposed[out.holder.slot_name]
+                slot[:] = [item for item in slot if item is not out.item]
+        for arrival in coming:
+            proposed.setdefault(arrival.holder.slot_name, []).append(arrival.item)
+        for arrival in coming:
+            accepted, reason = manager.can_hold(
+                proposed, arrival.holder.slot_name, arrival.item)
+            if not accepted:
+                raise _Refused(arrival.label, reason)
+        checked = next((arrival for arrival in coming if arrival.validate), None)
+        if checked and (errors := manager.holding(proposed).validate()):
+            raise _Refused(checked.label, "; ".join(errors))
+
+    def _make(self) -> list[Mapping[str, object]]:
+        departures, _ = self._plan()
+        for out in departures:
+            self._undo.append((out.label, _take(out)))
+        pending = [(leg, arrival) for leg in self.legs for arrival in leg.create(self._undo)]
+        details = [leg.detail(arrival.item) for leg, arrival in pending]
+        while pending:
+            # A slot may need another filled first, whatever order the legs came in.
+            index = next((i for i, (_, arrival) in enumerate(pending) if _fits_now(arrival)), 0)
+            _, arrival = pending.pop(index)
+            self._undo.append((arrival.label, _put(arrival)))
+        return details
+
+
+def _keeps(holder: AssetHolder, key: str, gone: Container[object]) -> Entity | None:
+    """What ``holder`` still has under ``key`` when everything in ``gone`` has left."""
+    if isinstance(holder, HasDiscreteAssets):
+        items = list(holder.member_sources())
+    elif isinstance(holder, ListAssetHolder):
+        items = holder.items
+    elif isinstance(holder, ComponentSlotAssetHolder):
+        items = holder.all_items()
+    else:
+        existing = holder.get_asset(key)
+        items = [] if existing is None else [existing]
+    return next((
+        item for item in items
+        if (_holder_id(holder), item.uid) not in gone
+        and key in (holder.get_asset_key(item), item.get_label(), getattr(item, "token_from", None))
+    ), None)
+
+
+def _ask_to_receive(arrival: _Arrival, gone: Container[object] = ()) -> None:
+    """Ask a holder's own rule, and a graph holder whether the item can be a member."""
+    holder, item = arrival.holder, arrival.item
+    accepted = holder.can_receive_asset(item, arrival.giver)
+    is_preview = arrival.giver is None and item.registry is None
+    if accepted and isinstance(holder, HasDiscreteAssets) and not is_preview:
+        occupant = holder.get_asset(arrival.key)
+        if occupant is not None and (_holder_id(holder), occupant.uid) in gone:
+            accepted = holder.discrete_wallet.can_add_asset(item)
+        else:
+            accepted = holder.can_add_asset(item, label=arrival.name)
+    if not accepted:
+        raise _Refused(arrival.label, "receiver cannot receive asset")
+
+
+def _fits_now(arrival: _Arrival) -> bool:
+    holder = arrival.holder
+    return not isinstance(holder, ComponentSlotAssetHolder) or (
+        holder.manager.can_assign(holder.slot_name, arrival.item)[0])
+
+
+def _take(out: _Departure) -> Callable[[], None]:
+    """Take one thing out and return the way to put it back exactly where it was."""
+    holder, item = out.holder, out.item
+    if isinstance(holder, ComponentSlotAssetHolder):
+        manager, name = holder.manager, holder.slot_name
+        index = manager.get_slot(name).index(item)
+        alias = holder._local_label(item)
+        wallet_ids = dict(manager.slot_wallet_ids)
+        manager.unassign(name, item)
+
+        def undo() -> None:
+            manager.put_back(name, item, index)
+            manager.slot_wallet_ids = wallet_ids
+            if alias is not None:
+                manager._holder_labels.setdefault(name, {})[item.uid] = alias
+    elif isinstance(holder, ListAssetHolder):
+        index = holder._index_of(item)
+        alias = holder._local_label(item)
+        holder.remove_asset(item)
+
+        def undo() -> None:
+            holder.items.insert(index, item)
+            if alias is not None:
+                holder._labels_by_uid[item.uid] = alias
+    elif isinstance(holder, HasDiscreteAssets):
+        wallet = holder.discrete_wallet
+        index = wallet.member_ids.index(item.uid)
+        aliases = dict(holder.asset_aliases)
+        holder.remove_asset(item)
+
+        def undo() -> None:
+            wallet.add_asset(item)
+            wallet.member_ids.remove(item.uid)
+            wallet.member_ids.insert(index, item.uid)
+            holder.asset_aliases = aliases
+    else:
+        alias = holder.get_asset_key(item)
+        holder.remove_asset(item)
+
+        def undo() -> None:
+            holder.add_asset(item, label=alias)
+    return undo
+
+
+def _put(arrival: _Arrival) -> Callable[[], None]:
+    """Put one thing in and return the way to leave no trace of it."""
+    holder, item = arrival.holder, arrival.item
+    if isinstance(holder, ComponentSlotAssetHolder):
+        manager, name = holder.manager, holder.slot_name
+        graph = manager._owner_registry()
+        wallet_ids = dict(manager.slot_wallet_ids)
+        is_new = graph is not None and graph.get(item.uid) is None
+        manager.assign(name, item)
+        if arrival.name is not None:
+            manager._holder_labels.setdefault(name, {})[item.uid] = arrival.name
+
+        def undo() -> None:
+            manager.unassign(name, item)
+            if graph is not None and name not in wallet_ids:
+                graph.remove(manager.slot_wallet_ids[name])
+            manager.slot_wallet_ids = wallet_ids
+            if is_new:
+                graph.remove(item.uid)
+        return undo
+
+    _ask_to_receive(arrival)
+    had_wallet = not isinstance(holder, HasDiscreteAssets) or holder.discrete_wallet is not None
+    holder.add_asset(item, label=arrival.name)
+
+    def undo() -> None:
+        holder.remove_asset(item)
+        if not had_wallet:
+            holder.discrete_wallet.graph.remove(holder.discrete_wallet_id)
+            holder.discrete_wallet_id = None
+    return undo
+
+
+class _HoldingLeg(_SettledLeg):
+    """A leg that moves discrete things. Says what leaves and what arrives."""
+
+    settles_by = _HoldingSettlement
+
+    def departures(self) -> list[_Departure]:
+        """What this leg takes from its holder. Refuses if it can't be had."""
+        return []
+
+    def displaced(self) -> list[_Departure]:
+        """What has to make way for this leg, unless another leg moves it."""
+        return []
+
+    def arrivals(self) -> list[_Arrival]:
+        """What this leg brings, as far as it can be known before it is made."""
+        raise NotImplementedError
+
+    def create(self, undo: list[tuple[str, Callable[[], None]]]) -> list[_Arrival]:
+        """What this leg brings, made if it has to be."""
+        return self.arrivals()
+
+    def detail(self, item: Entity) -> Mapping[str, object]:
+        raise NotImplementedError
 
 
 AssetRef = Entity | str
 
 
 @dataclass
-class AssetMoveCommitment:
+class AssetMoveCommitment(_HoldingLeg):
     """Move one existing discrete graph asset between holder-like objects."""
 
     giver: AssetHolder
@@ -549,150 +900,38 @@ class AssetMoveCommitment:
     asset: AssetRef
     label: str = "move asset"
     receiver_label: str | None = None
-    _moved: Entity | None = field(default=None, init=False, repr=False)
-    _giver_label: str | None = field(default=None, init=False, repr=False)
-    _giver_index: int | None = field(default=None, init=False, repr=False)
-    _receiver_wallet_created: bool = field(default=False, init=False, repr=False)
-    _giver_slot_wallets: dict[str, UUID] | None = field(default=None, init=False, repr=False)
-    _receiver_slot_wallets: dict[str, UUID] | None = field(default=None, init=False, repr=False)
-    _committed: bool = field(default=False, init=False, repr=False)
+    _moving: Entity | None = field(default=None, init=False, repr=False)
 
-    def _asset(self) -> Entity | None:
-        if isinstance(self.asset, str):
-            return self.giver.get_asset(self.asset)
-        return self.asset
+    def departures(self) -> list[_Departure]:
+        item = self.giver.get_asset(self.asset) if isinstance(self.asset, str) else self.asset
+        if item is None:
+            raise _Refused(self.label, "giver does not hold asset")
+        if not self.giver.can_give_asset(item, self.receiver):
+            raise _Refused(self.label, "giver cannot give asset")
+        self._moving = item
+        return [_Departure(self.label, self.giver, item)]
 
-    def can_commit(self) -> TransactionCheck:
-        asset = self._asset()
-        if asset is None:
-            return TransactionCheck.reject("giver does not hold asset")
-        if not self.giver.can_give_asset(asset, self.receiver):
-            return TransactionCheck.reject("giver cannot give asset")
-        if not self.receiver.can_receive_asset(asset, self.giver):
-            return TransactionCheck.reject("receiver cannot receive asset")
-        if isinstance(self.receiver, HasDiscreteAssets) and not self.receiver.can_add_asset(
-            asset, label=self.receiver_label,
-        ):
-            return TransactionCheck.reject("receiver cannot receive asset")
-        return _receiver_key_available(self.receiver, asset, self.receiver_label)
+    def arrivals(self) -> list[_Arrival]:
+        item = self._moving
+        return [_Arrival(
+            self.label, self.receiver, item, giver=self.giver, name=self.receiver_label,
+            key=_asset_holder_key(item, self.receiver_label),
+        )]
 
-    def can_commit_with_plan(
-        self,
-        planned_assets: MutableMapping[object, Entity],
-    ) -> TransactionCheck:
-        check = self.can_commit()
-        if not check.accepted:
-            return check
-        asset = self._asset()
-        if asset is None:
-            return TransactionCheck.reject("giver does not hold asset")
-
-        move_key = ("asset_move", id(self.giver), asset.uid)
-        if move_key in planned_assets:
-            return TransactionCheck.reject("asset already planned for move")
-
-        receiver_key = _asset_holder_key(asset, self.receiver_label)
-        receive_key = (
-            None
-            if receiver_key is None
-            else ("asset_receive", id(self.receiver), receiver_key)
-        )
-        if receive_key is not None:
-            planned_asset = planned_assets.get(receive_key)
-            if planned_asset is not None and planned_asset is not asset:
-                return TransactionCheck.reject("receiver already planned for asset key")
-
-        planned_assets[move_key] = asset
-        if receive_key is not None:
-            planned_assets[receive_key] = asset
-        return TransactionCheck.accept()
-
-    def commit(self) -> Mapping[str, object]:
-        check = self.can_commit()
-        if not check.accepted:
-            raise ValueError(check.reason or "asset move rejected")
-        asset = self._asset()
-        if asset is None:
-            raise ValueError("giver does not hold asset")
-        giver_label = self.giver.get_asset_key(asset)
-        if isinstance(self.giver, ComponentSlotAssetHolder):
-            self._giver_slot_wallets = dict(self.giver.manager.slot_wallet_ids)
-        if isinstance(self.receiver, ComponentSlotAssetHolder):
-            self._receiver_slot_wallets = dict(self.receiver.manager.slot_wallet_ids)
-        if isinstance(self.giver, HasDiscreteAssets):
-            self._giver_index = self.giver.discrete_wallet.member_ids.index(asset.uid)
-        receiver_had_wallet = (
-            not isinstance(self.receiver, HasDiscreteAssets)
-            or self.receiver.discrete_wallet_id is not None
-        )
-        if isinstance(self.receiver, ComponentSlotAssetHolder):
-            receiver_had_wallet = (
-                self.receiver.manager._owner_registry() is None
-                or self.receiver.slot_name in self.receiver.manager.slot_wallet_ids
-            )
-        moved = self.giver.remove_asset(asset)
-        try:
-            self.receiver.add_asset(moved, label=self.receiver_label)
-        except Exception:
-            self.giver.add_asset(moved, label=giver_label)
-            self._restore_giver_order(moved)
-            if self._giver_slot_wallets is not None:
-                self.giver.manager.slot_wallet_ids = self._giver_slot_wallets
-            raise
-        self._moved = moved
-        self._giver_label = giver_label
-        self._receiver_wallet_created = not receiver_had_wallet
-        self._committed = True
-        return {
-            "kind": "asset_move",
-            "asset_id": moved.uid,
-            "asset_label": moved.get_label(),
-        }
-
-    def rollback(self) -> None:
-        if not self._committed or self._moved is None:
-            return
-        moved = self.receiver.remove_asset(self._moved)
-        self.giver.add_asset(moved, label=self._giver_label)
-        self._restore_giver_order(moved)
-        if self._receiver_wallet_created and isinstance(self.receiver, HasDiscreteAssets):
-            wallet = self.receiver.discrete_wallet
-            if wallet.member_ids:
-                raise ValueError("Cannot remove nonempty rollback wallet")
-            wallet.graph.remove(wallet.uid)
-            self.receiver.discrete_wallet_id = None
-        elif self._receiver_wallet_created and isinstance(self.receiver, ComponentSlotAssetHolder):
-            manager = self.receiver.manager
-            wallet = manager.slot_wallet(self.receiver.slot_name)
-            if wallet.member_ids:
-                raise ValueError("Cannot remove nonempty rollback wallet")
-            wallet.graph.remove(wallet.uid)
-            del manager.slot_wallet_ids[self.receiver.slot_name]
-        if self._giver_slot_wallets is not None:
-            self.giver.manager.slot_wallet_ids = self._giver_slot_wallets
-        if self._receiver_slot_wallets is not None:
-            self.receiver.manager.slot_wallet_ids = self._receiver_slot_wallets
-        self._moved = None
-        self._giver_label = None
-        self._giver_index = None
-        self._receiver_wallet_created = False
-        self._giver_slot_wallets = None
-        self._receiver_slot_wallets = None
-        self._committed = False
-
-    def _restore_giver_order(self, moved: Entity) -> None:
-        if self._giver_index is not None and isinstance(self.giver, HasDiscreteAssets):
-            members = self.giver.discrete_wallet.member_ids
-            members.remove(moved.uid)
-            members.insert(self._giver_index, moved.uid)
+    def detail(self, item: Entity) -> Mapping[str, object]:
+        return {"kind": "asset_move", "asset_id": item.uid, "asset_label": item.get_label()}
 
 
 AssetSupplier = Callable[[], Entity]
 
 
 @dataclass
-class CatalogAssetCommitment:
-    """Create one discrete graph asset from a supplier and add it to a holder."""
+class CatalogAssetCommitment(_HoldingLeg):
+    """Create one discrete graph asset from a supplier and add it to a holder.
+
+    Without a ``preview`` the check can only ask ``can_create``. The receiver is
+    then first asked about the asset once it exists.
+    """
 
     receiver: AssetHolder
     supplier: AssetSupplier
@@ -701,111 +940,33 @@ class CatalogAssetCommitment:
     receiver_label: str | None = None
     preview: Entity | None = None
     can_create: Callable[[], TransactionCheck | bool] | None = None
-    _created: Entity | None = field(default=None, init=False, repr=False)
-    _registered: bool = field(default=False, init=False, repr=False)
-    _registered_by_receiver: bool = field(default=False, init=False, repr=False)
-    _receiver_wallet_created: bool = field(default=False, init=False, repr=False)
-    _receiver_slot_wallets: dict[str, UUID] | None = field(default=None, init=False, repr=False)
-    _committed: bool = field(default=False, init=False, repr=False)
 
-    def can_commit(self) -> TransactionCheck:
+    def _arrival(self, item: Entity) -> _Arrival:
+        if self.registry is not None and self.registry.get(item.uid) is not None:
+            raise _Refused(self.label, "registry already contains item uid")
+        return _Arrival(
+            self.label, self.receiver, item, name=self.receiver_label,
+            key=_asset_holder_key(item, self.receiver_label),
+        )
+
+    def arrivals(self) -> list[_Arrival]:
         if self.can_create is not None:
             result = self.can_create()
             if isinstance(result, bool):
-                if not result:
-                    return TransactionCheck.reject("catalog cannot create asset")
-            elif not result.accepted:
-                return result
-        if self.preview is not None:
-            if (
-                self.registry is not None
-                and self.registry.get(self.preview.uid) is not None
-            ):
-                return TransactionCheck.reject("registry already contains item uid")
-            if not self.receiver.can_receive_asset(self.preview, None):
-                return TransactionCheck.reject("receiver cannot receive asset")
-            return _receiver_key_available(
-                self.receiver,
-                self.preview,
-                self.receiver_label,
-            )
-        return TransactionCheck.accept()
+                result = TransactionCheck(accepted=result, reason="catalog cannot create asset")
+            if not result.accepted:
+                raise _Refused(self.label, result.reason or "catalog cannot create asset")
+        return [] if self.preview is None else [self._arrival(self.preview)]
 
-    def commit(self) -> Mapping[str, object]:
-        check = self.can_commit()
-        if not check.accepted:
-            raise ValueError(check.reason or "catalog asset creation rejected")
-        item = self.supplier()
-        if self.registry is not None and self.registry.get(item.uid) is not None:
-            raise ValueError("registry already contains item uid")
-        if not self.receiver.can_receive_asset(item, None):
-            raise ValueError("receiver cannot receive asset")
-        key_check = _receiver_key_available(self.receiver, item, self.receiver_label)
-        if not key_check.accepted:
-            raise ValueError(key_check.reason or "receiver cannot receive asset")
-
+    def create(self, undo: list[tuple[str, Callable[[], None]]]) -> list[_Arrival]:
+        arrival = self._arrival(self.supplier())
         if self.registry is not None:
-            self.registry.add(item)
-            self._registered = True
-        receiver_had_wallet = (
-            not isinstance(self.receiver, HasDiscreteAssets)
-            or self.receiver.discrete_wallet_id is not None
-        )
-        if isinstance(self.receiver, ComponentSlotAssetHolder):
-            self._receiver_slot_wallets = dict(self.receiver.manager.slot_wallet_ids)
-            receiver_had_wallet = (
-                self.receiver.manager._owner_registry() is None
-                or self.receiver.slot_name in self.receiver.manager.slot_wallet_ids
-            )
-            self._registered_by_receiver = (
-                self.receiver.manager._owner_registry() is not None
-                and item.registry is None
-            )
-        try:
-            self.receiver.add_asset(item, label=self.receiver_label)
-        except Exception:
-            if self._registered and self.registry is not None:
-                self.registry.remove(item.uid)
-                self._registered = False
-            raise
-        self._created = item
-        self._receiver_wallet_created = not receiver_had_wallet
-        self._committed = True
-        return {
-            "kind": "catalog_asset",
-            "asset_id": item.uid,
-            "asset_label": item.get_label(),
-        }
+            self.registry.add(arrival.item)
+            undo.append((self.label, partial(self.registry.remove, arrival.item.uid)))
+        return [arrival]
 
-    def rollback(self) -> None:
-        if not self._committed or self._created is None:
-            return
-        self.receiver.remove_asset(self._created)
-        if self._receiver_wallet_created and isinstance(self.receiver, HasDiscreteAssets):
-            wallet = self.receiver.discrete_wallet
-            if wallet.member_ids:
-                raise ValueError("Cannot remove nonempty rollback wallet")
-            wallet.graph.remove(wallet.uid)
-            self.receiver.discrete_wallet_id = None
-        elif self._receiver_wallet_created and isinstance(self.receiver, ComponentSlotAssetHolder):
-            manager = self.receiver.manager
-            wallet = manager.slot_wallet(self.receiver.slot_name)
-            if wallet.member_ids:
-                raise ValueError("Cannot remove nonempty rollback wallet")
-            wallet.graph.remove(wallet.uid)
-            del manager.slot_wallet_ids[self.receiver.slot_name]
-        if self._receiver_slot_wallets is not None:
-            self.receiver.manager.slot_wallet_ids = self._receiver_slot_wallets
-        if self._registered and self.registry is not None:
-            self.registry.remove(self._created.uid)
-        elif self._registered_by_receiver and isinstance(self.receiver, ComponentSlotAssetHolder):
-            self.receiver.manager._owner_registry().remove(self._created.uid)
-        self._created = None
-        self._registered = False
-        self._registered_by_receiver = False
-        self._receiver_wallet_created = False
-        self._receiver_slot_wallets = None
-        self._committed = False
+    def detail(self, item: Entity) -> Mapping[str, object]:
+        return {"kind": "catalog_asset", "asset_id": item.uid, "asset_label": item.get_label()}
 
 
 def _check_delta(
@@ -1118,8 +1279,12 @@ ComponentSupplier = Entity | Callable[[], Entity]
 
 
 @dataclass
-class ComponentAssignmentCommitment:
-    """Assign a graph component to an owner-bound component manager slot."""
+class ComponentAssignmentCommitment(_HoldingLeg):
+    """Assign a graph component to an owner-bound component manager slot.
+
+    ``allow_replace`` lets it take the place of whatever fills a single slot.
+    ``validate_after`` also asks the manager to validate everything it would hold.
+    """
 
     manager: ComponentManager
     slot_name: str
@@ -1127,154 +1292,33 @@ class ComponentAssignmentCommitment:
     label: str = "assign component"
     validate_after: bool = False
     allow_replace: bool = False
-    _previous: list[Entity] = field(default_factory=list)
-    _previous_labels: dict[UUID, str] = field(default_factory=dict, init=False, repr=False)
-    _previous_wallets: dict[str, UUID] = field(default_factory=dict, init=False, repr=False)
-    _committed: bool = False
-    _registered_by_assignment: Entity | None = field(default=None, repr=False)
-    _resolved: Entity | None = field(default=None, repr=False)
-    _created_wallet: bool = field(default=False, init=False, repr=False)
+    _resolved: Entity | None = field(default=None, init=False, repr=False)
+    _replaced: list[Entity] = field(default_factory=list, init=False, repr=False)
 
     def _component(self) -> Entity:
         if self._resolved is None:
-            self._resolved = (
-                self.component()
-                if callable(self.component)
-                else self.component
-            )
+            self._resolved = self.component() if callable(self.component) else self.component
         return self._resolved
 
-    def _can_replace(self, component: Entity) -> TransactionCheck:
-        if not self.allow_replace:
-            return TransactionCheck.reject("replacement disabled")
-        accepted, reason = self.manager.can_accept_component_registry(component)
-        if not accepted:
-            return TransactionCheck.reject(reason)
-        if self.slot_name not in self.manager.slots:
-            return TransactionCheck.reject(f"No such slot: {self.slot_name}")
+    def displaced(self) -> list[_Departure]:
+        slot = self.manager.slots.get(self.slot_name)
+        replaces = self.allow_replace and slot is not None and slot.max_count == 1
+        self._replaced = list(self.manager.get_slot(self.slot_name)) if replaces else []
+        holder = ComponentSlotAssetHolder(self.manager, self.slot_name)
+        return [_Departure(self.label, holder, item) for item in self._replaced]
 
-        slot = self.manager.slots[self.slot_name]
-        replaced = self.manager.get_slot(self.slot_name)
-        if slot.max_count != 1 or not replaced:
-            return TransactionCheck.reject("replacement requires one occupied single slot")
-        if not self.manager.is_slot_enabled(self.slot_name):
-            return TransactionCheck.reject(f"Slot disabled: {self.slot_name}")
+    def arrivals(self) -> list[_Arrival]:
+        holder = ComponentSlotAssetHolder(self.manager, self.slot_name)
+        return [_Arrival(self.label, holder, self._component(), validate=self.validate_after)]
 
-        selects, reason = slot.selects_for(component)
-        if not selects:
-            return TransactionCheck.reject(reason)
-
-        missing_prerequisites = [
-            prerequisite
-            for prerequisite in slot.prerequisite_slots
-            if not self.manager._has_slot_components(prerequisite)
-        ]
-        if missing_prerequisites:
-            return TransactionCheck.reject(
-                f"Missing prerequisite slots: {', '.join(missing_prerequisites)}"
-            )
-
-        if self.manager.budgets and hasattr(component, "get_cost"):
-            current = [
-                item
-                for item in self.manager.all_components()
-                if item not in replaced
-            ]
-            current.append(component)
-            for name, budget in self.manager.budgets.budgets.items():
-                total = 0.0
-                for item in current:
-                    if hasattr(item, "get_cost"):
-                        total += float(getattr(item, "get_cost")(name))
-                if total > budget.capacity:
-                    return TransactionCheck.reject(
-                        f"Insufficient {name}: need {total}, have {budget.capacity}"
-                    )
-
-        return TransactionCheck.accept()
-
-    def can_commit(self) -> TransactionCheck:
-        component = self._component()
-        can_assign, reason = self.manager.can_assign(self.slot_name, component)
-        if can_assign:
-            return TransactionCheck.accept()
-        replace_check = self._can_replace(component)
-        if replace_check.accepted:
-            return replace_check
-        return TransactionCheck.reject(reason)
-
-    def commit(self) -> Mapping[str, object]:
-        check = self.can_commit()
-        if not check.accepted:
-            raise ValueError(check.reason or "component assignment rejected")
-
-        component = self._component()
-        self._previous = list(self.manager.get_slot(self.slot_name))
-        self._previous_wallets = dict(self.manager.slot_wallet_ids)
-        self._previous_labels = dict(self.manager._holder_labels.get(self.slot_name, {}))
-        self._created_wallet = self.slot_name not in self.manager.slot_wallet_ids
-        component_registry = getattr(component, "registry", None)
-        slot = self.manager.slots[self.slot_name]
-        replacing = self.allow_replace and slot.max_count == 1 and bool(self._previous)
-        if replacing:
-            for item in self._previous:
-                self.manager.unassign(self.slot_name, item)
-        try:
-            self.manager.assign(self.slot_name, component)
-        except Exception:
-            if replacing:
-                for item in self._previous:
-                    self.manager.assign(self.slot_name, item)
-                if self._previous_labels:
-                    self.manager._holder_labels[self.slot_name] = dict(self._previous_labels)
-                self.manager.slot_wallet_ids = self._previous_wallets
-            raise
-        self._committed = True
-        owner_registry = self.manager._owner_registry()
-        if (
-            component_registry is None
-            and owner_registry is not None
-            and owner_registry.get(component.uid) is component
-        ):
-            self._registered_by_assignment = component
-
-        if self.validate_after:
-            errors = self.manager.validate()
-            if errors:
-                raise ValueError("; ".join(errors))
-
+    def detail(self, item: Entity) -> Mapping[str, object]:
         return {
             "kind": "component_assignment",
             "slot": self.slot_name,
-            "component_id": component.uid,
-            "component_label": component.get_label(),
-            "replaced_ids": [item.uid for item in self._previous],
+            "component_id": item.uid,
+            "component_label": item.get_label(),
+            "replaced_ids": [replaced.uid for replaced in self._replaced],
         }
-
-    def rollback(self) -> None:
-        if not self._committed:
-            return
-        for item in list(self.manager.get_slot(self.slot_name)):
-            self.manager.unassign(self.slot_name, item)
-        for item in self._previous:
-            self.manager.assign(self.slot_name, item)
-        if self._previous_labels:
-            self.manager._holder_labels[self.slot_name] = dict(self._previous_labels)
-        owner_registry = self.manager._owner_registry()
-        if self._registered_by_assignment is not None and owner_registry is not None:
-            owner_registry.remove(self._registered_by_assignment.uid)
-        if self._created_wallet and owner_registry is not None:
-            wallet = self.manager.slot_wallet(self.slot_name)
-            if wallet is not None and not wallet.member_ids:
-                owner_registry.remove(wallet.uid)
-                del self.manager.slot_wallet_ids[self.slot_name]
-        self.manager.slot_wallet_ids = self._previous_wallets
-        self._created_wallet = False
-        self._registered_by_assignment = None
-        self._previous = []
-        self._previous_labels = {}
-        self._previous_wallets = {}
-        self._committed = False
 
 
 __all__ = [
