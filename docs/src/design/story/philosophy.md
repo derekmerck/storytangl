@@ -871,20 +871,20 @@ represents the surfaces and material relationships that govern appearance.
 A sampled-field renderer can instead retain observations and recover
 only as much geometry as the task requires.
 
-Levoy's [*Display of Surfaces from Volume Data* (1988)](https://graphics.stanford.edu/papers/volume-cga88/)
+Levoy's *Display of Surfaces from Volume Data* {cite}`levoy_display_1988`
 is an instructive intermediate case. A reconstructed medical volume is a
 sampled spatial field: local gradients can serve as approximate surface
 normals, voxel values and classification functions can suggest material
 boundaries, or explicit isosurfaces can be extracted when useful. Explicit
 surface topology is not a prerequisite for visualization. His UNC
-[dissertation (1989)](https://graphics.stanford.edu/papers/volume-dissertation/)
+dissertation {cite}`levoy_display_1989`
 also considers mixtures of analytic geometry and sampled data. The
-[radiation treatment planning work (1990)](https://cs468.stanford.edu/papers/radtreatplan-vbc90/)
+radiation treatment planning work {cite}`levoy_volume_1990`
 combined anatomy, dose contours and analytic beam geometry in the same
 visualization. This lineage is particularly resonant with the designer's
 subsequent work in UNC radiotherapy visualization.
 
-Levoy and Hanrahan's [*Light Field Rendering* (1996)](https://graphics.stanford.edu/papers/light/)
+Levoy and Hanrahan's *Light Field Rendering* {cite}`levoy_light_1996`
 moves further toward observation-first rendering: novel views can be
 resampled from directional radiance observations without explicit depth
 or object correspondences. CT/MR volumes and optical light fields are not
@@ -997,8 +997,7 @@ an explicit concept when supported and useful for future planning, but
 recognizing a pattern is not itself a diegetic state transition. A new
 commitment belongs on ordinary provisioning or update paths, not in
 a retrospective renderer. The accidental beloved casting in *Dragon's
-Dogma* (see Capcom's [2012 affinity and romance guide](https://news.capcomusa.com/lets/browse/dragons-blogma-affinity-and-romance))
-is a caution about treating a proxy as a semantic role; in
+Dogma* {cite}`capcom_dragons_2012,gregaman_dragons_2012` is a caution about treating a proxy as a semantic role; in
 bureaucratic farce a fictional administrator can intentionally make that
 error without the engine endorsing it.
 
@@ -1045,8 +1044,9 @@ combination can be tested.
 
 ### One traversal, several observations, several scales
 
-Levoy's 1988 volume-rendering work offers a more specific precedent
-than treating discourse as a transfer function. Classification, shading
+Levoy's volume-rendering work {cite}`levoy_display_1988` offers a more
+specific precedent than treating discourse as a transfer function.
+Classification, shading
 and compositing are distinct computations over sampled evidence.
 The same viewing trajectory can be sampled and interpreted in different
 ways and at different resolutions:
@@ -1076,8 +1076,8 @@ patterns at once. There need not be a separate VM or execution lane
 for each observer.
 
 A Propp-function overlay {cite}`propp_morphology_1968`, for example,
-might maintain a cursor over a particular morphological pattern. It advances when there is a witness
-that the current function has been satisfied (see Theoretical Heritage
+might maintain a cursor over a particular morphological pattern. It
+advances when there is a witness that the current function has been satisfied (see Theoretical Heritage
 and #766), not simply when a block with the corresponding label was
 visited. Opening a gate may realize violation of an interdiction if
 an earlier order established one, or be an entirely ordinary action
