@@ -9,11 +9,12 @@ milestone handoff. This brief stays here because it argues with its neighbours. 
 [showcase portfolio, #395](https://github.com/derekmerck/storytangl/issues/395).
 **Lineage:** the `faie_cities` 1.x world pack (sprites; scenes, facilities and phenotypes in YAML)
 and the later *Rat Catcher* brainstorm, which reinvented the same story without remembering it.
-**Literary sources** (not yet in the bibliography): Terry Pratchett, *The Wee Free Men* (2003), in which
+**Literary sources:** Terry Pratchett, *The Wee Free Men* {cite}`pratchett_wee_2003`, in which
 a Feegle in a rabbit skin lets a buzzard pounce on him, then stuns and trains it to ride, and another
 plays a helpless baby bird to ambush the cat Ratbag; also his *The
-Amazing Maurice*, Fritz Leiber's *The Swords of Lankhmar*, and Robert C. O'Brien's *Mrs. Frisby and the
-Rats of NIMH*.
+Amazing Maurice* {cite}`pratchett_amazing_2001`, Fritz Leiber's *The Swords of Lankhmar*
+{cite}`leiber_swords_1968`, and Robert C. O'Brien's *Mrs. Frisby and the
+Rats of NIMH* {cite}`obrien_mrs_1971`.
 **Checked:** against `main` at `2c17a725`, 2026-12-26.
 
 ## Premise and experiential invariant
