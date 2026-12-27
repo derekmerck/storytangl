@@ -634,7 +634,20 @@ def _accepts_prompt(
         ]
         return f" <compose: {', '.join(roles)}>" if roles else " <compose>"
 
+    if kind == "settings":
+        return f" <settings: {'; '.join(map(_knob_prompt, _object_list(accepts.get('knobs'))))}>"
+
     return f" <{kind}>"
+
+
+def _knob_prompt(knob: JsonObject) -> str:
+    """One knob with every level that can be chosen, and what stands in brackets."""
+    levels = " | ".join(
+        f"[{level['text']}]" if level["value"] == knob["value"] else str(level["text"])
+        for level in _object_list(knob.get("levels"))
+        if not level.get("blocker")
+    )
+    return f"{knob['text']} {levels}"
 
 
 def _render_piece(fragment: JsonObject) -> str:

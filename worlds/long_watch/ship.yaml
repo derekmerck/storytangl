@@ -1,0 +1,19 @@
+# The ship, as data. The rules that read it are in long_watch/domain.py.
+power: 5
+hull: 7
+escape: 6              # lead that loses the raider
+raider: {hull: 9, strength: 3}
+
+systems:
+  shields.fore: {text: Fore shields, at: {system: shields, side: fore}, bars: 2, start: 1}
+  shields.aft: {text: Aft shields, at: {system: shields, side: aft}, bars: 2, start: 1}
+  guns.fore: {text: Fore guns, at: {system: guns, side: fore}, bars: 2, start: 1}
+  guns.aft: {text: Aft guns, at: {system: guns, side: aft}, bars: 2, start: 1}
+  # Past two bars, somebody has to steer.
+  engines: {text: Engines, at: {system: engines}, bars: 3, start: 1, unsteered: 2}
+
+hands:
+  ada: {text: Ada, at: {system: hands}, start: helm}
+  ito: {text: Ito, at: {system: hands}, start: guns}
+
+stations: {helm: Helm, guns: Guns, repairs: Repairs}

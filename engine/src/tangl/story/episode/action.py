@@ -10,10 +10,12 @@ from pydantic import field_serializer
 from tangl.ir.story_ir.choice_disclosure import UnavailableChoiceDisclosure
 from tangl.presentation.intent import (
     Accepts,
+    AnswerRefused,
     Blocker,
     EnumValidator,
     LengthValidator,
     RegexValidator,
+    SettingsAccepts,
     TextAccepts,
     UIHints,
 )
@@ -69,12 +71,19 @@ class Action(TraversableEdge):
         return super().source_available(ctx=ctx, ns=ns)
 
     def validate_payload(self, payload: Any) -> bool:
-        """Enforce explicit text declarations on the effective payload before movement.
+        """Enforce text and settings declarations on the effective payload before movement.
 
         BackendValidator is only a marker; domain restrictions still use ordinary
         Action/world validation handlers. No input is normalized or coerced here.
         """
         accepts = self.accepts
+        if isinstance(accepts, SettingsAccepts):
+            changes = payload.get("settings", {}) if isinstance(payload, Mapping) else {}
+            if not isinstance(changes, Mapping):
+                raise ValueError("Settings must be a mapping in payload['settings'].")
+            if blockers := accepts.refusals(changes):
+                raise AnswerRefused(blockers)
+            return True
         if not isinstance(accepts, TextAccepts):
             return True
         if not isinstance(payload, Mapping) or not isinstance(payload.get("text"), str):

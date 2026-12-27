@@ -36,6 +36,12 @@ deliberately small: an ephemeral `TransactionOffer` validates, accepts, and
 receipts a list of commitments while domain mechanics keep their own policy and
 author-facing words.
 
+`policies.py` applies the same can/do rule to settings. Each `PolicyElement`
+objects for its own side, and a `PolicyManager` collects the objections to a whole
+batch or makes it. It is separate from the assembly manager because a setting is a
+value rather than a component with custody, and because a batch has to be judged by
+where it ends up instead of one admission at a time.
+
 ## Mechanics as Pressure Systems
 
 Mechanics should help an author avoid enumerating cross-product decision trees.
@@ -100,6 +106,9 @@ are using it systematically.
 - **Transaction offers**: cross-family writeback helper for preflighted,
   multi-leg mutations such as shop purchases, service exchanges, asset movement,
   and component assignment. It is not a shop engine or inventory model by itself.
+- **Policies**: settings that stand together, checked by the elements they concern
+  and offered to a client as one `settings` choice. `worlds/long_watch` is the
+  worked example.
 - **Demographics**: profile and naming facet, currently being modernized toward a
   cleaner v38-facing surface.
 - **Presence / Wearable** and **Presence / Ornaments**: reusable presence/runtime

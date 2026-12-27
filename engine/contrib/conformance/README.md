@@ -47,8 +47,8 @@ available choice must be renderable in the current scene shell and any
 piece/zone/state references in its decision surfaces must also be renderable.
 `parity.py` is the sibling input-parity harness: available choices must expose
 enough `accepts` shape for a low-capability client to submit a portable payload
-for `pick`, `text`, `quantity`, `pieces`, `place`, and recursive `compose`
-controls.
+for `pick`, `text`, `quantity`, `pieces`, `place`, recursive `compose`, and
+`settings` controls.
 `time_parity.py` covers the JSON-visible part of timed presentation parity:
 pending media and roll/ritual fragments need immediate readable fallbacks, and
 advisory timing hints cannot require waiting for presentation time.

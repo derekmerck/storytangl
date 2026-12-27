@@ -112,6 +112,10 @@ def test_cli_reference_renders_piece_zone_and_payload_prompts() -> None:
     assert "3) Name your sword. <text: e.g. Hopebreaker>" in output
     assert "4) Offer coins. <quantity 1-7 coin>" in output
     assert "1) Give coins. <compose: amount, target>" in compose_output
+    assert (
+        "1) Hold the watch. <settings: Shields 0 | [1]; Engines 0 | 1 | [2] | 3; "
+        "Ada [Helm] | Guns>"
+    ) in _render("settings_payload.json")
 
 
 def test_cli_reference_renders_command_hints_as_advisory_prompt() -> None:

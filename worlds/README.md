@@ -111,6 +111,7 @@ inventory with the world. Use `--check` to validate without writing.
 | [Night Shift](ed_queue_demo/README.md) (`ed_queue_demo`) | A deterministic discrete-event queue simulation that reports through normal journal fragments. | You want simulation state to participate in a story without a second runtime. | — |
 | [The Salvage Yard](incremental_yard/README.md) (`incremental_yard`) | Repeated re-entry, accumulation, and cycle resolution. | You want a small incremental/planning loop. | — |
 | [The Silver Thimble](kim_tray/) (`kim_tray`) | Observation, retention, and recall over a small object set. | You want a memory/recognition interaction. | — |
+| [The Long Watch](long_watch/README.md) (`long_watch`) | A control panel as one choice: power bars under one ceiling, two hands at stations, one commit a watch. | You want a reader to set many things freely and send them together. | finite |
 | [The Modiste's Catalogue](modiste_demo/README.md) (`modiste_demo`) | A world-scoped catalogue and interactive, source-traceable SVG figures. | You want to explore outfit and palette choices. | fixture |
 | [Three Hands at the Tavern](rps_tavern/) (`rps_tavern`) | A minimal Rock-Paper-Scissors `HasGame` encounter inside an ordinary story shell. | You want one compact competitive game block. | — |
 

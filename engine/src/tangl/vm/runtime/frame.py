@@ -737,13 +737,14 @@ class Frame:
         self.cursor_steps += 1
         self.cursor_trace.append(self.cursor.uid)
 
-    def _prepare_follow_edge(
+    def _check_edge(
         self,
         *,
         edge: AnyTraversableEdge,
         was_choice: bool,
         selected_payload_override: Any = None,
-    ) -> tuple[ResolutionPhase, VmPhaseCtx]:
+    ) -> tuple[ResolutionPhase, Any]:
+        """Refuse ``edge`` or its payload while the cursor has not moved."""
         entry_phase = self._entry_phase(edge)
         incoming_payload = self._resolve_incoming_payload(edge, selected_payload_override)
         self.selected_edge = edge
@@ -782,6 +783,20 @@ class Frame:
             entry_phase=entry_phase,
             incoming_payload=incoming_payload,
             source_checked=source_checked,
+        )
+        return entry_phase, incoming_payload
+
+    def _prepare_follow_edge(
+        self,
+        *,
+        edge: AnyTraversableEdge,
+        was_choice: bool,
+        selected_payload_override: Any = None,
+    ) -> tuple[ResolutionPhase, VmPhaseCtx]:
+        entry_phase, incoming_payload = self._check_edge(
+            edge=edge,
+            was_choice=was_choice,
+            selected_payload_override=selected_payload_override,
         )
         self._push_call_edge_if_needed(edge)
         self._advance_cursor(edge)
@@ -1121,6 +1136,7 @@ class Frame:
         *,
         max_depth: int = MAX_RESOLVE_DEPTH,
         choice_payload: Any = None,
+        commit: bool = True,
     ):
         """Follow edges until the pipeline blocks or the return stack empties.
 
@@ -1141,12 +1157,19 @@ class Frame:
             from an initial entry point).
         max_depth
             Safety limit to prevent runaway redirect chains.
+        commit
+            ``False`` stops after the checks that precede movement.
 
         Raises
         ------
         RecursionError
             If the redirect chain exceeds ``max_depth``.
         """
+        if not commit:
+            self._check_edge(
+                edge=edge, was_choice=True, selected_payload_override=choice_payload)
+            return
+
         depth = 0
         is_choice_edge = True
 

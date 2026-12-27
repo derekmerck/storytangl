@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 from typing import Any, Mapping
 
+from tangl.presentation.intent import Knob, SettingsAccepts
+
 
 JsonMapping = Mapping[str, Any]
 
@@ -117,6 +119,10 @@ class PlainTerminalRenderer:
         renderables.extend(self.projected_state(_diagnostic_projected_state()))
         return renderables
 
+    def choices(self, choices: list[Any]) -> list[Any]:
+        """The choice list alone, for a page the reader is still working on."""
+        return self._choice_lines(choices)
+
     def _choice_lines(
         self,
         choices: list[Any],
@@ -127,6 +133,7 @@ class PlainTerminalRenderer:
             return [no_choices_text]
 
         lines: list[Any] = ["Choices:"]
+        knobs = 0
         # Positional: the number a reader types is the choice's place in the
         # list, so a refused row takes its number out of circulation rather
         # than handing it to the next live one. Live rows run 1, 3, 6 with the
@@ -139,6 +146,9 @@ class PlainTerminalRenderer:
                     f"{index}. {label}{f' {hint}' if hint else ''}"
                     f"{_choice_cost_suffix(choice)}"
                 )
+                panel = settings_lines(choice, first=knobs)
+                lines.extend(f"   {line}" for line in panel)
+                knobs += len(settings_knobs(choice))
                 continue
 
             if replacement := _choice_refusal_text(choice):
@@ -218,6 +228,9 @@ class RichTerminalRenderer(PlainTerminalRenderer):
         renderables.append(_rich_choices(choices, no_choices_text="(No choices available)"))
         renderables.append(_rich_text("Use 'do <number>' to make a choice.", style="dim"))
         return renderables
+
+    def choices(self, choices: list[Any]) -> list[Any]:
+        return [_rich_choices(choices)]
 
     def projected_state(self, payload: JsonMapping) -> list[Any]:
         sections = payload.get("sections")
@@ -342,6 +355,7 @@ def _rich_choices(choices: list[Any], *, no_choices_text: str = "No available ch
     table.add_column()
     table.add_column(style="dim")
 
+    knobs = 0
     for index, choice in enumerate(choices, start=1):
         label = _choice_label(choice)
         if _choice_active(choice):
@@ -351,6 +365,9 @@ def _rich_choices(choices: list[Any], *, no_choices_text: str = "No available ch
                 if detail
             )
             table.add_row(str(index), label, details)
+            for line in settings_lines(choice, first=knobs):
+                table.add_row("", Text(line), "")
+            knobs += len(settings_knobs(choice))
             continue
 
         reason = _read(choice, "unavailable_reason")
@@ -878,9 +895,63 @@ def _choice_input_hint(choice: Any) -> str:
         return f"<piece ids: {count}>"
     if kind == "text":
         return "<text>"
+    if kind == "settings":
+        count = len(_read(choice, "changes") or {})
+        return f"<{count or 'no'} change{'' if count == 1 else 's'}>"
     if kind not in {None, "pick"}:
         return f"<{kind}: --payload JSON>"
     return ""
+
+
+def settings_accepts(choice: Any) -> SettingsAccepts | None:
+    """The panel a choice carries, if a reader can use it now."""
+    accepts = _read(choice, "accepts")
+    if not isinstance(accepts, Mapping) or accepts.get("kind") != "settings":
+        return None
+    return SettingsAccepts.model_validate(accepts) if _choice_active(choice) else None
+
+
+def settings_knobs(choice: Any) -> list[Knob]:
+    """A choice's knobs in the order they are lettered."""
+    panel = settings_accepts(choice)
+    return panel.arranged() if panel else []
+
+
+def knob_letter(index: int) -> str:
+    """``a`` to ``z``, then ``aa``, as a spreadsheet names its columns."""
+    letters = ""
+    while index >= 0:
+        letters = chr(ord("a") + index % 26) + letters
+        index = index // 26 - 1
+    return letters
+
+
+def settings_lines(choice: Any, *, first: int = 0) -> list[str]:
+    """Draw a panel with the reader's unsent changes in place.
+
+    Each knob is drawn with every level it has, and the one that would stand in
+    brackets. ``first`` continues the lettering of an earlier panel on the page.
+    """
+    panel = settings_accepts(choice)
+    if panel is None:
+        return []
+    changes = _read(choice, "changes") or {}
+    lines: list[str] = []
+    heading = None
+    for index, knob in enumerate(panel.arranged(), start=first):
+        group = knob.at.get(panel.arrange[0]) if panel.arrange else None
+        if group is not None and group != heading:
+            lines.append(f"{group}:")
+        heading = group
+        value = changes.get(knob.key, knob.value)
+        levels = " | ".join(
+            f"[{level.text}]" if level.value == value
+            else f"{level.text} (no: {level.blocker.message})" if level.blocker
+            else level.text
+            for level in knob.levels)
+        was = f"  (was {knob.level(knob.value).text})" if knob.key in changes else ""
+        lines.append(f"  {knob_letter(index)}. {knob.text}: {levels}{was}")
+    return lines
 
 
 def _read(source: Any, key: str, default: Any = None) -> Any:

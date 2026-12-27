@@ -818,7 +818,7 @@ into the same player-facing shape at the story journal boundary.
 | **Required** | `uid`, `edge_id`, `text` |
 | **Optional** | `available` (default `true`); `unavailable_reason`; `blockers[]`; `accepts`; `ui_hints`; `activation_payload` |
 | **Container rule** | Always emitted within the active `scene` group. Order is presented order; positional hotkey numbering follows order. |
-| **States** | **available** → active. **locked** (`available=false`) → disabled but present; show `unavailable_reason`; `blockers[]` is author-facing detail. **freeform** (`accepts.kind ∈ {text, quantity, pieces, place, compose}`) → inline input; commit sends typed payload. **loading** → disable group during dispatch. **error** → re-enable; mark failed attempt. |
+| **States** | **available** → active. **locked** (`available=false`) → disabled but present; show `unavailable_reason`; `blockers[]` is author-facing detail. **freeform** (`accepts.kind ∈ {text, quantity, pieces, place, compose, settings}`) → inline input; commit sends typed payload. **loading** → disable group during dispatch. **error** → re-enable; mark failed attempt. |
 | **A11y** | Group is `role="group" aria-label="choices"`. **The position of a choice in the open-choice list is its default hotkey** (`1`–`9`, then `a`–`w`, `y`, `z`; `x` is reserved for the unavailable marker). `ui_hints.hotkey` overrides the default for specific choices. Duplicate resolved hotkeys are invalid and clients raise. Hotkeys are suppressed when a text input has focus; Esc returns to choice-selection mode. Up/down cycles; Enter commits; Esc cancels freeform. Focus returns to primary choice of new turn after dispatch. Hit target at least 44x44 on touch. Locked choices remain focusable for screen reader stability. |
 | **Fallback** | Unknown `accepts.kind` → plain button posting empty payload, with warning. Unknown `ui_hints.widget` → default widget for `accepts.kind`. |
 
@@ -1302,9 +1302,26 @@ NonComposeAccepts: TypeAlias = Annotated[
     Field(discriminator="kind"),
 ]
 
+class KnobLevel(BaseModel):
+    value: str | int
+    text: str
+    blocker: Blocker | None = None       # shown, but cannot be chosen
+
+class Knob(BaseModel):
+    key: str                             # stable; refusals name it in refs
+    text: str
+    value: str | int                     # what stands now
+    levels: list[KnobLevel]
+    at: dict[str, str] = Field(default_factory=dict)      # place on named axes
+
+class SettingsAccepts(BaseModel):
+    kind: Literal["settings"] = "settings"
+    knobs: list[Knob]
+    arrange: list[str] = Field(default_factory=list)      # axes, outermost first; advisory
+
 Accepts: TypeAlias = Annotated[
     PickAccepts | TextAccepts | QuantityAccepts | PiecesAccepts
-    | PlaceAccepts | ComposeAccepts,
+    | PlaceAccepts | ComposeAccepts | SettingsAccepts,
     Field(discriminator="kind"),
 ]
 ComposePart.model_rebuild()
@@ -1325,6 +1342,15 @@ keeps payloads short and matches existing webapp behavior.
 | `pieces` | `{ "piece_ids": [str, ...] }` | `min ≤ len ≤ max`. (Renamed from `tokens` in v1.2; the `select` rename was reverted in v1.2.1.) |
 | `place` | `{ "piece_id": str, "source_zone_ref": str \| null, "target_zone_ref": str \| null, "edge_ref": str \| null }` | Move a single piece from an optional source into a single target. Exactly one of `target_zone_ref` or `edge_ref` is present. |
 | `compose` | `{ "parts": { role: subpayload, ... } }` | Each subpayload follows its part's `accepts.kind`. |
+| `settings` | `{ "settings": { key: value, ... } }` | Only what changed. Empty means everything stands. |
+
+A `settings` choice is a control panel. The client keeps the reader's draft for
+as long as they like and sends it whole; it is taken or refused whole. The panel
+describes each knob on its own: a rule across knobs ("at most five bars in all",
+"this or that") is never published, because every client would then have to
+implement it. The backend checks those and answers in words, and `blockers[].refs`
+in the `edge_rejected` event names the knobs involved. A client that wants to say
+so sooner sends the draft with `commit: false` (§6.5).
 
 Concrete `compose` example — "give 2 coins to guard":
 
@@ -1532,6 +1558,11 @@ class FindEdgeRequest(BaseModel):
 
 EdgeResolutionRequest = DirectEdgeRequest | FindEdgeRequest
 ```
+
+Both carry `commit: bool = True`. With `commit: false` the backend runs the same
+checks a commit runs before the story moves, saves nothing, and returns the same
+refusal, or an envelope with no fragments and no events when the answer would be
+taken.
 
 A direct request applies the UUID-addressed open action or fails as a contract
 error. A `find_edge` request asks story policy to select an open action from
@@ -1934,6 +1965,7 @@ through the CLI Floor Rule.
 | choice (text/quantity/pieces) | inline form | `> ` prompt | `Entry` / `Spinbox` | `renpy.input` / `LineEdit` |
 | choice (place) | two-step click-pick (drag-drop optional, §5.3) | numbered two-step pick | listbox + button | scene click target |
 | choice (compose) | grouped form | sequenced prompts | nested `Frames` | menu of menus |
+| choice (settings) | grouped levels | `adjust <letter> <level>`, then `do <n>` | grouped levels | menu of menus |
 | control (update/delete) | re-render target | re-print with marker | re-render cell | re-run statement |
 | find_edge(command) | command bar | `command <text>` | `Entry` | `renpy.input` |
 | ux_event(inline) | input-adjacent status | severity + message | `Label` row | log line / chip |
@@ -1966,6 +1998,7 @@ engine/contrib/conformance/
     projected_state_all_values.json
     quantity_payload.json         # quantity accepts
     sandbox_payload.json          # text/quantity/pieces accepts variants
+    settings_payload.json         # a control panel as one choice
   proposals/
     carwars_garage_turn.json      # proposal fixture for slot/catalog/place flow
     piece_realization.json        # proposal fixture for realized/unrealized pieces

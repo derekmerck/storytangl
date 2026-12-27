@@ -441,19 +441,21 @@ class TestRemoteTransportAndAuth:
         manager.resolve_choice(
             user_id=user_id,
             request=FindEdgeRequest(
-                find_edge=CommandEdgeQuery(command="continue"),
+                find_edge=CommandEdgeQuery(command="continue"), commit=False,
             ),
         )
 
         assert session.calls[0]["json"] == {
             "edge_id": str(edge_id),
             "payload": {"quantity": 2},
+            "commit": True,
         }
         assert session.calls[1]["json"] == {
             "find_edge": {
                 "kind": "command",
                 "command": "continue",
-            }
+            },
+            "commit": False,
         }
 
 

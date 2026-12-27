@@ -1,0 +1,12 @@
+label: long_watch
+scripts: script.yaml
+domain_module: long_watch.domain
+metadata:
+  catalog:
+    category: "Small Pieces"
+    intent: "A control panel as one choice: power bars under one ceiling, two hands at stations, one commit a watch."
+    highlight: "You want a reader to set many things freely and send them together."
+  title: "The Long Watch"
+  description: "Share five bars of power and two hands, watch by watch, until a raider gives up or you lose her."
+  start_at: passage.bridge
+  proof_class: finite
