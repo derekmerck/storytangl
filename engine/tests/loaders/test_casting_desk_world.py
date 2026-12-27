@@ -277,3 +277,69 @@ assert NameBank.get_instance("fra") is None
         capture_output=True, text=True, cwd=REPO_ROOT, env=checkout_env(),
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_palette_changes_future_names_and_explicit_rename_preserves_history(
+    desk: tuple[ServiceManager, UUID],
+) -> None:
+    manager, user_id = desk
+    original = choose(manager, user_id, "river")
+    with manager.open_session(user_id=user_id) as session:
+        river = applicant(session.ledger, "river")
+        river_id = river.uid
+        original_name = river.personal_name.forms()["full"]
+        original_facts = river.demographic.unstructure()
+        original_receipt = river.generation_receipt.unstructure()
+    assert f"Application ready: {original_name}." in text(original)
+
+    choose(manager, user_id, "return")
+    choose(manager, user_id, "adopt_latin")
+    choose(manager, user_id, "return")
+    choose(manager, user_id, "hill")
+    form = NameBank.get_instance("casting_desk.lat").forms["female"]
+    with manager.open_session(user_id=user_id) as session:
+        hill = applicant(session.ledger, "hill")
+        assert hill.generation_receipt.bank.selection_key == "lat"
+        assert hill.generation_receipt.origin == "Hill Guild"
+        assert hill.personal_name.given_name in form.given.pool.candidates
+        assert hill.personal_name.family_name is None
+        hill_name = hill.personal_name.unstructure()
+
+    choose(manager, user_id, "return")
+    reopened = choose(manager, user_id, "river")
+    assert f"Application ready: {original_name}." in text(reopened)
+    with manager.open_session(user_id=user_id) as session:
+        river = applicant(session.ledger, "river")
+        assert river.generation_receipt.unstructure() == original_receipt
+        assert river.rename_receipt is None
+
+    before_rename = manager.get_story_update(user_id=user_id)
+    amended = choose(manager, user_id, "rename")
+    history = manager.get_story_update(user_id=user_id)
+    originals = {f.uid: f.content for f in before_rename.fragments if isinstance(f, ContentFragment)}
+    assert originals == {
+        f.uid: f.content for f in history.fragments
+        if isinstance(f, ContentFragment) and f.uid in originals
+    }
+    with manager.open_session(user_id=user_id) as session:
+        river = applicant(session.ledger, "river")
+        renamed = river.personal_name.forms()["full"]
+        assert river.uid == river_id
+        assert river.demographic.unstructure() == original_facts
+        assert river.generation_receipt.unstructure() == original_receipt
+        assert river.rename_receipt.bank.selection_key == "lat"
+        assert river.personal_name.given_name in form.given.pool.candidates
+        assert river.personal_name.family_name in form.family.pool.candidates
+        assert applicant(session.ledger, "hill").personal_name.unstructure() == hill_name
+    assert renamed != original_name
+    assert f"Name amended: {renamed}." in text(amended)
+    inspection = text(choose(manager, user_id, "inspect"))
+    assert f"Applicant: {renamed}." in inspection
+    assert "Naming source: lat" in inspection
+    choose(manager, user_id, "return")
+    assert f"Application ready: {renamed}." in text(choose(manager, user_id, "river"))
+
+    choose(manager, user_id, "return")
+    choose(manager, user_id, "grove")
+    with manager.open_session(user_id=user_id) as session:
+        assert applicant(session.ledger, "grove").generation_receipt.bank.selection_key == "sprite"
