@@ -416,7 +416,7 @@ The same test applies to a single state.  Two states belong to the same
 **equivalence class** when nothing downstream can tell them apart: leaving a
 room and returning with nothing changed is no move at all, and picking
 something up now or later is the same if nothing depends on when.  (The term
-follows Andrew Plotkin's [PlotEx](https://eblong.com/zarf/plotex/).)
+follows Andrew Plotkin's *PlotEx* {cite}`plotkin_plotex_2012`.)
 
 Games here are storytelling affordances.  They may be fair, and a fair game is
 a good first step, but an author must be able to put a thumb on the scale to
@@ -879,7 +879,7 @@ boundaries, or explicit isosurfaces can be extracted when useful. Explicit
 surface topology is not a prerequisite for visualization. His UNC
 [dissertation (1989)](https://graphics.stanford.edu/papers/volume-dissertation/)
 also considers mixtures of analytic geometry and sampled data. The
-[radiation treatment planning work (1990)](https://graphics.stanford.edu/~levoy/publications.html)
+[radiation treatment planning work (1990)](https://cs468.stanford.edu/papers/radtreatplan-vbc90/)
 combined anatomy, dose contours and analytic beam geometry in the same
 visualization. This lineage is particularly resonant with the designer's
 subsequent work in UNC radiotherapy visualization.
@@ -966,7 +966,8 @@ merely concealed railroading.
 
 Genre conditions this correspondence. What matters mechanically should
 also matter dramatically; the administrative procedure in *Papers, Please*
-is its central moral predicament, not a reward gate before the story.
+{cite}`pope_papers_2013-1` is its central moral predicament, not a reward
+gate before the story.
 Interactions need not be competitively fair, and authors may deliberately
 bias their outcomes (thesis 7). The intended experience of agency does not
 require sovereignty over the story, but the reader's actions must retain
@@ -995,8 +996,9 @@ without establishing romantic interest. A historical pattern may become
 an explicit concept when supported and useful for future planning, but
 recognizing a pattern is not itself a diegetic state transition. A new
 commitment belongs on ordinary provisioning or update paths, not in
-a retrospective renderer. The *Dragon's Dogma* accidental beloved
-casting is a caution about treating a proxy as a semantic role; in
+a retrospective renderer. The accidental beloved casting in *Dragon's
+Dogma* (see Capcom's [2012 affinity and romance guide](https://news.capcomusa.com/lets/browse/dragons-blogma-affinity-and-romance))
+is a caution about treating a proxy as a semantic role; in
 bureaucratic farce a fictional administrator can intentionally make that
 error without the engine endorsing it.
 
@@ -1004,11 +1006,12 @@ error without the engine endorsing it.
 
 There is a parallel intellectual lineage in literary theory, independent
 of the graphics analogy. In Roman Jakobson's
-[*Two Aspects of Language and Two Types of Aphasic Disturbances* (1956)](https://web.mit.edu/morrishalle/pubworks/papers/1956_Jakobson_Halle_Fundamentals_of_Language.pdf),
+*Two Aspects of Language and Two Types of Aphasic Disturbances*, in
+*Fundamentals of Language* {cite}`jakobson_fundamentals_1956`,
 the two organizing operations of language are selection and substitution
 (the axis of similarity, associated with metaphor), and combination and
 contexture (the axis of contiguity, associated with metonymy). David
-Lodge's [*The Modes of Modern Writing* (1977)](https://obnb.uk/p7407007-the-modes-of-modern-writing-metaphor-metonymy-and-the-typology-of-modern-literature)
+Lodge's *The Modes of Modern Writing* {cite}`lodge_modes_1977`
 extends the distinction into literary analysis, treating the relative
 emphasis on these poles as a way of characterizing modes of writing.
 
@@ -1072,8 +1075,8 @@ any episode-scale pattern; a single occurrence may satisfy several
 patterns at once. There need not be a separate VM or execution lane
 for each observer.
 
-A Propp-function overlay, for example, might maintain a cursor over a
-particular morphological pattern. It advances when there is a witness
+A Propp-function overlay {cite}`propp_morphology_1968`, for example,
+might maintain a cursor over a particular morphological pattern. It advances when there is a witness
 that the current function has been satisfied (see Theoretical Heritage
 and #766), not simply when a block with the corresponding label was
 visited. Opening a gate may realize violation of an interdiction if
