@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
+import yaml
 
 from tangl.core import Graph, Selector
 from tangl.journal.fragments import ChoiceFragment, ContentFragment
@@ -26,7 +28,11 @@ from tangl.mechanics.transaction import (
     TransactionOffer,
     TransactionReceipt,
 )
-from tangl.mechanics.games.credentials_game import CredentialDisposition, derive_disposition
+from tangl.mechanics.games.credentials_game import (
+    CredentialCaseResult,
+    CredentialDisposition,
+    derive_disposition,
+)
 from tangl.mechanics.games.credentials_roster import materialize
 from tangl.persistence import PersistenceManagerFactory
 from tangl.service import ServiceManager, world_registry
@@ -521,13 +527,88 @@ class TestHallMonitorWorld:
         assert returning.game_state is None
 
 
+@dataclass(frozen=True)
+class _SupplicationWalk:
+    desk: str
+    request: str
+    receipt: CredentialCaseResult
+    offers: frozenset[str]
+    arrival_has_waiver: bool
+    attendance_block: str
+    note: ContentFragment
+    preparation_case: str | None = None
+    waiver_indication: str | None = None
+    custody_asset_ids: tuple[str, ...] = ()
+    issued_waiver_id: str | None = None
+    evaluated_has_id: bool = False
+    after_reissue: CredentialDisposition | None = None
+
+
+def _check_supplication(
+    binding: dict, walks: dict[str, _SupplicationWalk],
+) -> tuple[dict[str, bool], tuple[str, ...]]:
+    """Check this sidecar against evidence from the three Service walks."""
+    refuse, grant, prepared = (walks[key] for key in ("refuse", "grant", "prepared"))
+    attendance = binding["attendance"]
+    failures: list[str] = []
+    arrivals: dict[str, bool] = {}
+    for name, walk in walks.items():
+        if (
+            walk.receipt.candidate_name != binding["petitioner"]
+            or walk.desk != binding["desk"]
+            or walk.request != binding["request"]
+        ):
+            failures.append(f"{name}: desk encounter does not match the bound petitioner or request")
+            continue
+        reached = attendance["arrival"] in walk.note.content
+        withheld = attendance["withheld"] in walk.note.content
+        if (
+            walk.attendance_block != attendance["block"]
+            or attendance["tag"] not in walk.note.tags
+            or walk.note.source_id != walk.receipt.bearer_id
+            or reached == withheld
+        ):
+            failures.append(f"{name}: no matching bearer-attributed attendance observation")
+            continue
+        arrivals[name] = reached
+
+    decisions = {"Send back to class", "Allow onward"}
+    if (
+        refuse.receipt.case_index != grant.receipt.case_index
+        or refuse.offers != grant.offers
+        or not decisions <= refuse.offers
+    ):
+        failures.append("the two unprepared rulings are not offered at the same decision")
+    reissue = "Complete and issue the medical waiver"
+    if any(w.arrival_has_waiver or reissue in w.offers for w in (refuse, grant)):
+        failures.append("unprepared arrival already has access to the waiver")
+    if reissue not in prepared.offers:
+        failures.append("earlier preparation did not make reissue available")
+    if (
+        prepared.preparation_case != binding["preparation_case"]
+        or prepared.waiver_indication != binding["waiver_indication"]
+        or prepared.issued_waiver_id is None
+        or prepared.custody_asset_ids != (prepared.issued_waiver_id,) * 2
+    ):
+        failures.append("retention and reissue do not account for the same bound waiver")
+    if (
+        prepared.after_reissue is not CredentialDisposition.DENY
+        or not prepared.evaluated_has_id
+        or prepared.receipt.expected_disposition is not CredentialDisposition.PASS
+    ):
+        failures.append("prepared passage is not supported by a DENY-to-PASS evaluator change")
+    return arrivals, tuple(failures)
+
+
 def test_three_walks_have_crossing_observational_equivalences(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Compare the committed desk receipt with what attendance later reports."""
     monkeypatch.setattr(world_registry, "get_world_dirs", lambda: [_repo_worlds_dir()])
     service = ServiceManager(PersistenceManagerFactory.native_in_mem())
-    observations: dict[str, tuple[CredentialDisposition, CredentialDisposition, bool]] = {}
+    sidecar = _hall_monitor_root() / "supplication_witness.yaml"
+    binding = yaml.safe_load(sidecar.read_text(encoding="utf-8"))
+    walks: dict[str, _SupplicationWalk] = {}
 
     for walk in ("refuse", "grant", "prepared"):
         user = UUID(service.create_user().details["user_id"])
@@ -558,8 +639,12 @@ def test_three_walks_have_crossing_observational_equivalences(
         choose("Monitor the morning halls")
         with service.open_session(user_id=user) as session:
             game = session.ledger.cursor.game
+            desk = session.ledger.cursor.label
         inhaler_index = game.inhaler_case_index
+        preparation_case = None
+        after_reissue = None
         if walk == "prepared":
+            preparation_case = game.active_case.candidate_name
             choose("Inspect a document", piece="0:doctor's note")
             choose("Retain the medical waiver")
             choose("Send back to class")
@@ -572,17 +657,33 @@ def test_three_walks_have_crossing_observational_equivalences(
             decision = game.expected_disposition(game.active_case)
             choose(game.presentation.decision_labels[decision.value])
 
-        choose("Inspect a document", piece=f"{inhaler_index}:inhaler")
-        assert not offered("Request student ID")
+        request = "inhaler"
+        choose("Inspect a document", piece=f"{inhaler_index}:{request}")
+        offers = frozenset(
+            fragment.text for fragment in envelope.fragments
+            if isinstance(fragment, ChoiceFragment) and fragment.available
+        )
+        packet = game.active_case.packet_manager
+        arrival_has_waiver = any(
+            piece.indication == "medicine" for piece in packet.get_slot(CREDENTIAL_PACKET_SLOT)
+        )
+        assert "Request student ID" not in offers
         expected_before_ruling = CredentialDisposition.DENY
         if walk == "prepared":
             choose("Complete and issue the medical waiver")
             assert offered("Request student ID")
-            assert game.expected_disposition(game.active_case) is CredentialDisposition.DENY
+            after_reissue = game.expected_disposition(game.active_case)
             choose("Request student ID")
             expected_before_ruling = CredentialDisposition.PASS
 
         assert game.expected_disposition(game.active_case) is expected_before_ruling
+        waiver = next(iter(packet.get_slot(CREDENTIAL_PACKET_SLOT)), None)
+        evaluated_has_id = bool(packet.get_slot(CREDENTIAL_ID_SLOT))
+        custody_asset_ids = []
+        for transaction in game.transaction_receipts:
+            (detail,) = transaction.details
+            assert isinstance(detail, dict)
+            custody_asset_ids.append(str(detail["asset_id"]))
         chosen = CredentialDisposition.DENY if walk == "refuse" else CredentialDisposition.PASS
         choose(game.presentation.decision_labels[chosen.value])
         receipt = game.case_results[inhaler_index]
@@ -601,12 +702,31 @@ def test_three_walks_have_crossing_observational_equivalences(
             fragment for fragment in envelope.fragments
             if isinstance(fragment, ContentFragment) and "hall_monitor_consequence" in fragment.tags
         )
-        assert note.source_id == receipt.bearer_id
-        reached_nurse = "reached the nurse's office with their inhaler" in note.content
-        stayed_at_desk = "inhaler remained at the hall desk" in note.content
-        assert reached_nurse is (walk != "refuse"), note.content
-        assert reached_nurse != stayed_at_desk, note.content
-        observations[walk] = (receipt.expected_disposition, receipt.chosen_disposition, reached_nurse)
+        with service.open_session(user_id=user) as session:
+            attendance_block = session.ledger.cursor.label
+        walks[walk] = _SupplicationWalk(
+            desk=desk,
+            request=request,
+            receipt=receipt,
+            offers=offers,
+            arrival_has_waiver=arrival_has_waiver,
+            attendance_block=attendance_block,
+            note=note,
+            preparation_case=preparation_case,
+            waiver_indication=waiver.indication if waiver else None,
+            custody_asset_ids=tuple(custody_asset_ids),
+            issued_waiver_id=str(waiver.uid) if waiver else None,
+            evaluated_has_id=evaluated_has_id,
+            after_reissue=after_reissue,
+        )
+
+    arrivals, failures = _check_supplication(binding, walks)
+    assert failures == ()
+    assert arrivals == {"refuse": False, "grant": True, "prepared": True}
+    observations = {
+        name: (walk.receipt.expected_disposition, walk.receipt.chosen_disposition, arrivals[name])
+        for name, walk in walks.items()
+    }
 
     def partition(
         observe: Callable[[CredentialDisposition, CredentialDisposition, bool], object],
@@ -625,3 +745,36 @@ def test_three_walks_have_crossing_observational_equivalences(
     assert partition(lambda expected, chosen, arrival: (expected, chosen)) == {
         frozenset({"refuse"}), frozenset({"grant"}), frozenset({"prepared"}),
     }
+
+    # Change one binding or premise at a time, keeping the observed endings.
+    changed_bearer = {**binding, "petitioner": binding["preparation_case"]}
+    assert _check_supplication(changed_bearer, walks) == (
+        {},
+        tuple(f"{name}: desk encounter does not match the bound petitioner or request"
+              for name in walks),
+    )
+
+    always_present = {
+        **walks,
+        "refuse": replace(walks["refuse"], arrival_has_waiver=True),
+        "grant": replace(walks["grant"], arrival_has_waiver=True),
+    }
+    assert _check_supplication(binding, always_present) == (
+        arrivals, ("unprepared arrival already has access to the waiver",),
+    )
+
+    prepared = walks["prepared"]
+    secret_success = {
+        **walks,
+        "prepared": replace(
+            prepared,
+            evaluated_has_id=False,
+            receipt=prepared.receipt.model_copy(update={
+                "expected_disposition": CredentialDisposition.DENY,
+                "correct": False,
+            }),
+        ),
+    }
+    assert _check_supplication(binding, secret_success) == (
+        arrivals, ("prepared passage is not supported by a DENY-to-PASS evaluator change",),
+    )

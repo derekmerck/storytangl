@@ -69,6 +69,20 @@ these walks ([#692](https://github.com/derekmerck/storytangl/issues/692)). The
 attendance note is evidence of arrival with the inhaler. Treatment, symptom
 relief, and the student's later options are outside that observation.
 
+The [witness sidecar](supplication_witness.yaml) binds the desk, petitioner,
+request, earlier case, waiver, and attendance note. The check also follows the
+same waiver ID through the custody receipts into the packet used for the ruling.
+Three controls alter one premise at a time in the captured evidence:
+
+| Control | Why the match fails |
+| --- | --- |
+| Bind Tess instead of Mira | The recorded desk encounter does not match the bound petitioner. |
+| Give both unprepared walks a waiver on arrival | Earlier preparation no longer explains access to the waiver. |
+| Keep the favorable note but withhold the ID and leave the evaluator at DENY | The note still reports arrival, while the desk lacks evidence for a prepared PASS. |
+
+The controls are evidence variations applied to the same check. The three
+positive rows come from actual Service walks.
+
 ### Repeatable local pass
 
 Start the service and client in separate terminals. The client is a rendering
