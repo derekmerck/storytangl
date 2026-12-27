@@ -82,6 +82,9 @@ class Action(TraversableEdge):
             changes = answer.get("settings", {}) if isinstance(answer, Mapping) else None
             if not isinstance(changes, Mapping):
                 raise ValueError("Settings must be a mapping in payload['settings'].")
+            offered = self.payload if isinstance(self.payload, Mapping) else {}
+            if unknown := answer.keys() - offered.keys() - {"settings"}:
+                raise ValueError(f"Unknown input fields: {sorted(unknown)}")
             if blockers := accepts.refusals(changes):
                 raise AnswerRefused(blockers)
             return True

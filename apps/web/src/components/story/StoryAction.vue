@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import ChoiceInputView from './ChoiceInputView.vue'
 import type { ChoiceStoryFragment, CostPreview, StoryFragment } from '@/types'
-import { choicePresentation } from './choicePresentation'
+import { choiceIsOpen, choicePresentation } from './choicePresentation'
 import { isRecord } from './fragmentUtils'
 
 const props = defineProps<{
@@ -21,7 +21,7 @@ const payloadValue = ref<unknown>(props.choice.payload)
 const payloadValid = ref(true)
 
 const edgeId = computed(() => props.choice.edge_id)
-const available = computed(() => props.choice.available !== false)
+const available = computed(() => choiceIsOpen(props.choice))
 const busy = computed(() => props.disabled === true)
 const hotkey = computed(() => props.hotkey)
 const marker = computed(() => (available.value ? hotkey.value : 'x'))

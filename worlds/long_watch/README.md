@@ -33,3 +33,4 @@ settings that already stood, says so, and can't change its mind.
 - `cli_witness.txt` plays the lookout's start and runs for it.
 
 In the text client, `adjust e 3` moves a setting and `do 1` holds the watch.
+The web client can't draw a panel yet, so it offers the watch disabled and says so.

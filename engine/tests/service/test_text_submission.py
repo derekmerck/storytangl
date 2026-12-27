@@ -386,13 +386,29 @@ def test_a_check_asks_the_ledgers_own_rules() -> None:
 
 @pytest.mark.parametrize("payload, accepted", [
     (None, True), ({}, True), ({"settings": {}}, True), (5, False), (["lamp", 1], False),
-    ({"settings": []}, False),
+    ({"settings": []}, False), ({"setings": {"lamp": 1}}, False), ({"room": "hall"}, True),
+    ({"room": "hall", "settings": {"lamp": 1}}, True),
 ])
-def test_a_settings_answer_is_a_mapping_or_nothing(payload, accepted: bool) -> None:
-    lamp = Knob(key="lamp", text="Lamp", value=0, levels=[KnobLevel(value=0, text="Off")])
-    choice = Action(accepts=SettingsAccepts(knobs=[lamp]))
-    if accepted:
-        assert choice.validate_payload(payload)
-    else:
-        with pytest.raises(ValueError, match="must be a mapping"):
-            choice.validate_payload(payload)
+def test_a_check_and_a_commit_read_a_settings_answer_alike(payload, accepted: bool) -> None:
+    """An authored choice, with no game or world to catch what the shared check lets by."""
+    lamp = Knob(key="lamp", text="Lamp", value=0, levels=[
+        KnobLevel(value=0, text="Off"), KnobLevel(value=1, text="On")])
+    _world, manager, user, envelope = text_choice_session(
+        SettingsAccepts(knobs=[lamp]), payload={"room": "hall", "text": "set"})
+    edge_id = next(f.edge_id for f in envelope.fragments if isinstance(f, ChoiceFragment))
+    with manager.open_session(user_id=user.uid) as session:
+        ledger_id = session.ledger.uid
+    before = manager.persistence.storage[ledger_id]
+
+    refusals = []
+    for commit in (False, True):
+        request = DirectEdgeRequest(edge_id=edge_id, payload=payload, commit=commit)
+        if accepted:
+            manager.resolve_choice(user_id=user.uid, request=request)
+            assert (manager.persistence.storage[ledger_id] == before) is not commit
+        else:
+            with pytest.raises(ValueError) as refused:
+                manager.resolve_choice(user_id=user.uid, request=request)
+            refusals.append(str(refused.value))
+            assert manager.persistence.storage[ledger_id] == before
+    assert len(set(refusals)) == (0 if accepted else 1)

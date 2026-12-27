@@ -26,6 +26,7 @@ import {
   normalizeEnvelope,
 } from './fragmentUtils'
 import type { PreferenceValues } from '@/worldPreferences'
+import { choiceIsOpen } from './choicePresentation'
 import { isStagedMedia, type StageExtent } from './stage'
 import { foldSteps } from './stageFold'
 import { barkUrl, mediaElement, mediaRole } from './fragmentViewUtils'
@@ -205,7 +206,7 @@ const doAction = async (edgeId: string, payload?: unknown) => {
     .map((id) => fragmentRegistry.value[id])
     .find(
       (choice) =>
-        choice && isChoiceFragment(choice) && choice.edge_id === edgeId && choice.available !== false,
+        choice && isChoiceFragment(choice) && choice.edge_id === edgeId && choiceIsOpen(choice),
     )
   // Echo the step the choice was offered at: the Service refuses an answer to an earlier page.
   if (offered) await submit({ edge_id: edgeId, payload, as_of: offered.step ?? undefined })
