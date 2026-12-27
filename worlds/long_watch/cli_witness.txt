@@ -1,0 +1,14 @@
+create_story long_watch
+do 2
+adjust e 3
+adjust a 0
+adjust b 2
+adjust c 0
+adjust d 0
+do 1
+adjust a 2
+adjust b 0
+do 1
+adjust a 0
+adjust b 2
+do 1

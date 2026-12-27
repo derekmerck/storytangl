@@ -10,11 +10,20 @@ const nonEmpty = (value: unknown): string | undefined => {
   return text || undefined
 }
 
+const UNDRAWN = "This choice has a control panel, which the web client can't show yet. Use the CLI."
+
+const isUndrawn = (choice: ChoiceStoryFragment): boolean =>
+  !!choice.accepts && 'kind' in choice.accepts && choice.accepts.kind === 'settings'
+
+/** Whether this client can offer the choice: the story allows it, and the web can take its answer. */
+export const choiceIsOpen = (choice: ChoiceStoryFragment): boolean =>
+  choice.available !== false && !isUndrawn(choice)
+
 export const choiceKeyForPosition = (
   choice: ChoiceStoryFragment,
   position: number
 ): string | undefined => {
-  if (choice.available === false) {
+  if (!choiceIsOpen(choice)) {
     return undefined
   }
   return nonEmpty(choice.ui_hints?.hotkey) ?? CHOICE_KEYS[position - 1]
@@ -57,7 +66,10 @@ export const choicePresentation = (choice: ChoiceStoryFragment) => {
   const written = blockers.find((blocker) => nonEmpty(blocker.message))
   return {
     text: choice.text,
-    refusal: nonEmpty(written?.message) ?? nonEmpty(choice.unavailable_reason),
+    refusal:
+      nonEmpty(written?.message) ??
+      nonEmpty(choice.unavailable_reason) ??
+      (isUndrawn(choice) ? UNDRAWN : undefined),
     refusalRefs: (written?.refs ?? []).filter((ref): ref is string => typeof ref === 'string'),
     refusalFromBlocker: written !== undefined,
   }

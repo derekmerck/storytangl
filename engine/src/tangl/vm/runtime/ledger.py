@@ -485,13 +485,26 @@ class Ledger(Entity):
         self._sync_from_frame(frame=frame, was_choice=was_choice)
         self.save_snapshot(cadence=self.checkpoint_cadence)
 
-    def resolve_choice(self, edge_id: UUID, *, choice_payload: Any = None) -> None:
+    def resolve_choice(
+        self, edge_id: UUID, *, choice_payload: Any = None, commit: bool = True,
+    ) -> None:
         """Do: resolve a choice offered at the cursor and sync frame results.
 
         Only an edge that leaves the current cursor and is not an automatic
         continuation is accepted; anything else is refused before the frame runs.
         Moving the cursor elsewhere is a jump (:meth:`jump_to_node`).
+
+        ``commit=False`` runs the same checks and raises the same refusals, then
+        stops before the cursor moves. Those checks may have to provision an
+        unready destination, so they run on a copy and leave this ledger alone.
         """
+        if not commit:
+            draft = type(self).structure(deepcopy(self.unstructure()))
+            draft.user, draft.worker_dispatcher = self.user, self.worker_dispatcher
+            draft.local_behaviors = self.local_behaviors
+            draft.get_frame().resolve_choice(
+                draft._require_choice_edge(edge_id), choice_payload=choice_payload, commit=False)
+            return
         update_start_step = max(self.cursor_steps + 1, 0)
         edge = self._require_choice_edge(edge_id)
 

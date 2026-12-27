@@ -1,0 +1,112 @@
+{
+  "cursor_id": "00000000-0000-4000-8000-000000000900",
+  "step": 12,
+  "fragments": [
+    {
+      "uid": "00000000-0000-4000-8000-000000000901",
+      "fragment_type": "group",
+      "group_type": "scene",
+      "member_ids": [
+        "00000000-0000-4000-8000-000000000902",
+        "00000000-0000-4000-8000-000000000903"
+      ]
+    },
+    {
+      "uid": "00000000-0000-4000-8000-000000000902",
+      "fragment_type": "content",
+      "content": "The reactor makes three bars.",
+      "content_format": "md"
+    },
+    {
+      "uid": "00000000-0000-4000-8000-000000000903",
+      "fragment_type": "choice",
+      "edge_id": "00000000-0000-4000-8000-000000001903",
+      "text": "Hold the watch.",
+      "available": true,
+      "accepts": {
+        "kind": "settings",
+        "arrange": [
+          "system"
+        ],
+        "knobs": [
+          {
+            "key": "shields",
+            "text": "Shields",
+            "value": 1,
+            "at": {
+              "system": "shields"
+            },
+            "levels": [
+              {
+                "value": 0,
+                "text": "0"
+              },
+              {
+                "value": 1,
+                "text": "1"
+              },
+              {
+                "value": 2,
+                "text": "2",
+                "blocker": {
+                  "code": "damaged",
+                  "message": "That bar is burnt out."
+                }
+              }
+            ]
+          },
+          {
+            "key": "engines",
+            "text": "Engines",
+            "value": 2,
+            "at": {
+              "system": "engines"
+            },
+            "levels": [
+              {
+                "value": 0,
+                "text": "0"
+              },
+              {
+                "value": 1,
+                "text": "1"
+              },
+              {
+                "value": 2,
+                "text": "2"
+              },
+              {
+                "value": 3,
+                "text": "3"
+              }
+            ]
+          },
+          {
+            "key": "ada",
+            "text": "Ada",
+            "value": "helm",
+            "at": {
+              "system": "hands"
+            },
+            "levels": [
+              {
+                "value": "helm",
+                "text": "Helm"
+              },
+              {
+                "value": "guns",
+                "text": "Guns"
+              }
+            ]
+          }
+        ]
+      },
+      "ui_hints": {
+        "hotkey": "1"
+      }
+    }
+  ],
+  "metadata": {
+    "fixture": "settings_payload"
+  }
+}

@@ -40,6 +40,7 @@ EXPECTED_FIXTURES = {
     "quantity_payload.json",
     "sandbox_payload.json",
     "sandbox_info_channels.json",
+    "settings_payload.json",
 }
 EXPECTED_PROPOSALS = {
     "carwars_garage_turn.json",
@@ -469,6 +470,29 @@ def test_input_parity_reports_invalid_compose_parts() -> None:
         "duplicate role 'amount'",
         "missing role",
         "missing or unsupported accepts kind",
+    ]
+
+
+def test_input_parity_reports_an_unusable_settings_panel() -> None:
+    lamp = {"key": "lamp", "text": "Lamp", "value": 3, "levels": [{"value": 0, "text": "Off"}]}
+    payload = {
+        "cursor_id": "fixture",
+        "step": 1,
+        "fragments": [
+            {"uid": "scene", "fragment_type": "group", "group_type": "scene",
+             "member_ids": ["choice"]},
+            {"uid": "choice", "fragment_type": "choice", "text": "Set it.", "available": True,
+             "accepts": {"kind": "settings", "knobs": [
+                 lamp, {**lamp, "value": 0, "levels": [{"value": 0}]},
+                 {"key": "bell", "levels": [{"text": "Quiet"}]}]}},
+        ],
+    }
+
+    result = PARITY.check_runtime_envelope(payload)
+
+    assert [issue.reason for issue in result.issues] == [
+        "standing value is not a level", "duplicate key 'lamp'", "level without text",
+        "missing text", "level without value", "missing value",
     ]
 
 

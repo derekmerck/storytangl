@@ -6,7 +6,8 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from tangl.presentation.intent import (
-    Accepts, Blocker, CostPreview, PieceConstraints, PlaceAccepts, UIHints,
+    Accepts, Blocker, CostPreview, Knob, KnobLevel, PieceConstraints, PlaceAccepts,
+    SettingsAccepts, UIHints,
 )
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.persistence.structuring import StructuringHandler
@@ -122,3 +123,43 @@ def test_cost_preview_is_typed_in_choice_hints_and_accepts() -> None:
     assert hints.cost_previews[1].delta == 1
     assert accepts.kind == "quantity"
     assert accepts.cost_previews[0].unit == "ration"
+
+
+def _panel() -> SettingsAccepts:
+    burnt = Blocker(code="burnt", message="That one is burnt out.")
+    return SettingsAccepts(arrange=["side"], knobs=[
+        Knob(key="lamp", text="Lamp", value=1, at={"side": "fore"}, levels=[
+            KnobLevel(value=0, text="Off"), KnobLevel(value=1, text="On"),
+            KnobLevel(value=2, text="Bright", blocker=burnt)]),
+        Knob(key="flag", text="Flag", value="red", at={"side": "aft"},
+             levels=[KnobLevel(value="red", text="Red"), KnobLevel(value="blue", text="Blue")]),
+        Knob(key="bell", text="Bell", value=0, at={"side": "fore"},
+             levels=[KnobLevel(value=0, text="Quiet")]),
+    ])
+
+
+def test_settings_check_each_change_on_its_own_and_name_it() -> None:
+    panel = _panel()
+
+    assert panel.refusals({}) == []
+    assert panel.refusals({"lamp": 0, "flag": "blue"}) == []
+    assert [(b.code, b.refs) for b in panel.refusals(
+        {"lamp": 2, "flag": "green", "horn": 1})] == [
+        ("burnt", ["lamp"]), ("unknown_level", ["flag"]), ("unknown_setting", ["horn"])]
+    assert [b.code for b in panel.refusals({"lamp": True})] == ["unknown_level"]
+
+
+def test_settings_panel_survives_json_and_groups_by_place() -> None:
+    panel = _panel()
+
+    assert TypeAdapter(Accepts).validate_json(panel.model_dump_json()) == panel
+    assert [knob.key for knob in panel.arranged()] == ["lamp", "bell", "flag"]
+
+
+@pytest.mark.parametrize("value, message", [(2, "burnt out"), (7, "no level")])
+def test_a_panel_cannot_stand_where_it_does_not_offer(value: int, message: str) -> None:
+    lamp = _panel().knobs[0]
+    with pytest.raises(ValidationError, match=message):
+        SettingsAccepts(knobs=[lamp.model_copy(update={"value": value})])
+    with pytest.raises(ValidationError, match="unique"):
+        SettingsAccepts(knobs=[lamp, lamp])

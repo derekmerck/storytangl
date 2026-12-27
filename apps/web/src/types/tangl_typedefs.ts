@@ -553,6 +553,11 @@ export interface ComposeAccepts {
   parts: ComposePart[]
 }
 
+/** A control panel. This client can't draw one, so it only needs to recognize it. */
+export interface SettingsAccepts {
+  kind: 'settings'
+}
+
 export type ChoiceAccepts =
   | PickAccepts
   | TextAccepts
@@ -560,6 +565,7 @@ export type ChoiceAccepts =
   | PiecesAccepts
   | PlaceAccepts
   | ComposeAccepts
+  | SettingsAccepts
   | LegacyPayloadAccepts
 
 export interface ChoiceUIHints {

@@ -187,6 +187,8 @@ class DirectEdgeRequest(InfoModel):
     payload: JsonValue | None = None
     #: The ``step`` the answered choice was offered with; the Service refuses another.
     as_of: int | None = None
+    #: ``False`` asks whether the answer would be taken, and changes nothing.
+    commit: bool = True
 
 
 class FindEdgeRequest(InfoModel):
@@ -196,6 +198,8 @@ class FindEdgeRequest(InfoModel):
 
     find_edge: EdgeQuery
     payload: JsonValue | None = None
+    #: ``False`` asks whether the answer would be taken, and changes nothing.
+    commit: bool = True
 
 
 EdgeResolutionRequest: TypeAlias = DirectEdgeRequest | FindEdgeRequest

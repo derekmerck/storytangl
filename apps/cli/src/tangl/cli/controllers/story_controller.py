@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO, cast
 from uuid import UUID
@@ -13,7 +13,12 @@ from tangl.presentation.projection import BrandingValue, ProjectedState
 from tangl.service.exceptions import InvalidOperationError
 from tangl.service.media import MediaContentProfile, MediaRenderProfile
 
-from ..rendering import _choice_blocker_messages, _choice_refusal_text
+from ..rendering import (
+    _choice_blocker_messages,
+    _choice_refusal_text,
+    knob_letter,
+    settings_knobs,
+)
 from tangl.service.response import (
     CommandEdgeQuery,
     DirectEdgeRequest,
@@ -57,6 +62,8 @@ class _CachedChoice:
     blockers: tuple[dict[str, Any], ...]
     cost_previews: tuple[dict[str, Any], ...]
     payload: Any = None
+    #: Settings the reader has changed and not made, by knob key.
+    changes: dict[str, str | int] = field(default_factory=dict)
 
 
 @with_default_category("Story")
@@ -193,6 +200,7 @@ class StoryController(CommandSet):
             and step == self._current_step
         )
 
+        page = self._current_metadata.get("ledger_id"), self._current_cursor_id, self._current_step
         self._current_metadata = payload.get("metadata", {})
         self._current_ux_events = ux_events
         self._current_cursor_id = cursor_id
@@ -202,7 +210,12 @@ class StoryController(CommandSet):
             self._cmd.set_ledger(UUID(str(ledger_id_value)))
         if not guidance_only:
             self._current_story_update = fragments
+            drafts = {choice.edge_id: choice.changes for choice in self._current_choices}
             self._current_choices = self._load_choices_from_fragments()
+            if page == (ledger_id_value, cursor_id, step):
+                # The same page shown again. What the reader has set stays set.
+                for choice in self._current_choices:
+                    choice.changes.update(drafts.get(choice.edge_id, {}))
 
     @staticmethod
     def _choice_payload(
@@ -235,6 +248,11 @@ class StoryController(CommandSet):
             # The offered activation payload is the choice's own answer, sent back
             # as offered, like the web and pygame clients do.
             return {} if choice.payload is None else choice.payload
+
+        if kind == "settings":
+            if values:
+                raise ValueError("Change settings with `adjust` first, then choose this.")
+            return {"settings": dict(choice.changes)}
 
         if kind == "text":
             text = " ".join(values).strip()
@@ -385,11 +403,58 @@ class StoryController(CommandSet):
         self._apply_runtime_envelope(result)
         self._render_current_story_update()
 
-    def _resolve(self, choice: _CachedChoice, payload: Any) -> RuntimeEnvelope:
+    adjust_parser = argparse.ArgumentParser()
+    adjust_parser.add_argument("knob", help="Letter printed beside the setting")
+    adjust_parser.add_argument("level", nargs="+", help="The level to put it at")
+
+    @with_argparser(adjust_parser)
+    def do_adjust(self, args: argparse.Namespace) -> None:
+        """Change a setting on the page. It is checked, and not made until its choice is."""
+        lettered = {
+            knob_letter(index): (choice, knob)
+            for index, (choice, knob) in enumerate(
+                (choice, knob) for choice in self._current_choices
+                for knob in settings_knobs(choice))
+        }
+        if args.knob not in lettered:
+            self._cmd.poutput(f"There is no setting {args.knob!r} here.")
+            return
+        choice, knob = lettered[args.knob]
+        wanted = " ".join(args.level)
+        levels = [level for level in knob.levels if wanted in (str(level.value), level.text)] or [
+            level for level in knob.levels
+            if wanted.casefold() in (str(level.value).casefold(), level.text.casefold())]
+        if len(levels) != 1:
+            named = ", ".join(level.text for level in levels or knob.levels)
+            self._cmd.poutput(
+                f"{wanted!r} could mean: {named}." if levels else f"{knob.text} can be: {named}.")
+            return
+        level = levels[0]
+        if level.blocker is not None:
+            self._cmd.poutput(level.blocker.message)
+            return
+        # Putting a setting back is not a change.
+        choice.changes.pop(knob.key, None)
+        if level.value != knob.value:
+            choice.changes[knob.key] = level.value
+
+        self._current_ux_events = []
+        self._cmd.emit_terminal(self._cmd.terminal_renderer.choices(self._current_choices))
+        try:
+            check = self._resolve(choice, self._choice_payload(choice, [], None), commit=False)
+        except ValueError as exc:
+            self._cmd.poutput(f"Not yet: {exc}")
+            return
+        for event in check.ux_events:
+            self._cmd.poutput(f"Not yet: {event.message}")
+
+    def _resolve(
+        self, choice: _CachedChoice, payload: Any, *, commit: bool = True,
+    ) -> RuntimeEnvelope:
         return cast(RuntimeEnvelope, self._call_service(
             "resolve_choice",
             request=DirectEdgeRequest(edge_id=choice.edge_id, payload=payload,
-                                      as_of=self._current_step),
+                                      as_of=self._current_step, commit=commit),
         ))
 
     def _ask_for_text(self, choice: _CachedChoice) -> None:

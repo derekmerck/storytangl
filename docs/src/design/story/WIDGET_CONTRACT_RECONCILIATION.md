@@ -91,6 +91,7 @@ surface is small enough to settle with its immediate neighbors.
 | Typed `PickAccepts`, `TextAccepts`, `QuantityAccepts` | P1 | done | done (`Accepts` union; Nim quantity flow) | — |
 | Typed `PlaceAccepts` (including optional `edge_ref`) | P1 | partial (`edge_ref` not rendered) | done (`Accepts` union) | add `edge_ref` fixture when route/network MVP lands |
 | Typed `ComposeAccepts` | P1 | partial (web nested renderer + CLI/Tk inspection fixture) | done (`Accepts` union) | harden layout and add broader part combinations as worlds emit them |
+| Typed `SettingsAccepts` (control panel) | P1 | partial (CLI + reference port; not web, pygame or Ren'Py) | done (`Accepts` union, `commit` flag; `long_watch`) | draw the panel in the web client |
 | Typed `UIHints` | P1 | partial (documented + ad-hoc keys) | done (`UIHints`, extra-allow) | tighten named fields when more worlds use them |
 | Typed `Blocker` (replaces dict blockers) | P1 | done (web + CLI + Tk/Ren'Py preservation) | done (`Blocker` model + authored/generated story projection) | candidate for Tier S graduation |
 | `cost_previews: list[CostPreview]` (plural) | P1 | done (web + CLI/Tk/Ren'Py) | done (typed authoring, service/REST/remote DTO flow) | candidate for Tier S graduation |

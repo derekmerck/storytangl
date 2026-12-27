@@ -223,3 +223,41 @@ def test_casting_desk_cli_witness_completes_inspects_and_revisits() -> None:
     assert "Age band: not requested. Gender: not requested. Country: not requested." in unwrapped
     assert "The desk closes. The three files remain themselves." in transcript
     assert transcript.rstrip().endswith("No available choices.")
+
+
+def test_long_watch_cli_witness_checks_a_draft_and_outruns_the_raider() -> None:
+    transcript = _run_world_script("long_watch")
+
+    assert _proof_class("long_watch") == "finite"
+    assert "e. Engines: 0 | 1 | 2 | [3]  (was 1)" in transcript
+    assert "Not yet: That takes 7 bars, and the reactor makes 5." in transcript
+    assert "She falls back, and then she is a light" in transcript
+    assert transcript.rstrip().endswith("No available choices.")
+
+
+def test_settings_draft_survives_a_refusal(tmp_path: Path) -> None:
+    script = tmp_path / "refused.txt"
+    script.write_text(
+        "create_story long_watch\ndo 1\nadjust e 3\nadjust z 1\nadjust e 4\ndo 1\nadjust e 1\n",
+        encoding="utf-8")
+
+    transcript = _run_script(script)
+
+    refused = transcript[transcript.index("edge_rejected"):]
+    assert "There is no setting 'z' here." in transcript
+    assert "Engines can be: 0, 1, 2, 3." in transcript
+    assert "Hold the watch <1 change>" in refused
+    assert "Hold the watch <no changes>" in refused
+
+
+def test_settings_draft_lasts_as_long_as_the_page_it_was_made_on(tmp_path: Path) -> None:
+    script = tmp_path / "again.txt"
+    script.write_text("create_story long_watch\ndo 1\nadjust e 0\nstory\ndo 3\n",
+                      encoding="utf-8")   # `story` numbers the page before it too
+
+    transcript = _run_script(script)
+
+    drafted = "Engines: [0] | 1 | 2 | 3  (was 1)"
+    assert transcript.count(drafted) == 2   # once set, and once more when shown again
+    # Submitted: it stands on the next page, and nothing is pending there.
+    assert "Engines: [0] | 1 | 2 | 3\n" in transcript.rpartition(drafted)[2]

@@ -8,8 +8,9 @@ from tangl.core import BehaviorRegistry, Selector
 from tangl.journal.fragments import ChoiceFragment, ContentFragment
 from tangl.persistence.serializers import JsonSerializationHandler as Json
 from tangl.presentation.intent import (
-    Accepts, BackendValidator, ComposeAccepts, EnumValidator, LengthValidator, PickAccepts,
-    PiecesAccepts, PlaceAccepts, QuantityAccepts, RegexValidator, TextAccepts,
+    Accepts, BackendValidator, ComposeAccepts, EnumValidator, Knob, KnobLevel, LengthValidator,
+    PickAccepts, PiecesAccepts, PlaceAccepts, QuantityAccepts, RegexValidator, SettingsAccepts,
+    TextAccepts,
 )
 from tangl.service.response import DirectEdgeRequest
 from tangl.story import Action, InitMode, World
@@ -347,3 +348,67 @@ def test_lazy_admission_and_member_effect_survive_json_and_delta_replay() -> Non
         f for f in restored.output_stream.values()
         if isinstance(f, ContentFragment) and f.content == "Answer saved."
     ]) == 1
+
+
+def test_a_check_leaves_an_unready_destination_unready() -> None:
+    """Judging the answer provisions the lazy destination, but only on a copy."""
+    graph = text_choice_world(TextAccepts()).create_story("lazy_check", init_mode=InitMode.LAZY).graph
+    ledger = Ledger.from_graph(graph=graph, entry_id=graph.initial_cursor_id)
+    edge = graph.find_one(Selector(has_kind=Action))
+    assert edge.successor_id is None
+    before = Json.serialize(ledger.unstructure())
+
+    ledger.resolve_choice(edge.uid, choice_payload={"text": "yes"}, commit=False)
+    with pytest.raises(ValueError, match="required"):
+        ledger.resolve_choice(edge.uid, choice_payload={"text": ""}, commit=False)
+
+    assert Json.serialize(ledger.unstructure()) == before
+    ledger.resolve_choice(edge.uid, choice_payload={"text": "yes"})
+    assert ledger.cursor.label == "end"
+
+
+def test_a_check_asks_the_ledgers_own_rules() -> None:
+    graph = text_choice_world(TextAccepts()).create_story("own_rules").graph
+    ledger = Ledger.from_graph(graph=graph, entry_id=graph.initial_cursor_id)
+    ledger.local_behaviors.register(task="validate_edge", func=lambda *_, **__: False)
+    edge = graph.find_one(Selector(has_kind=Action))
+    before = Json.serialize(ledger.unstructure())
+
+    refusals = []
+    for commit in (False, True):
+        with pytest.raises(ValueError) as refused:
+            ledger.resolve_choice(edge.uid, choice_payload={"text": "yes"}, commit=commit)
+        refusals.append(str(refused.value))
+
+    assert refusals[0] == refusals[1]
+    assert Json.serialize(ledger.unstructure()) == before
+
+
+@pytest.mark.parametrize("payload, accepted", [
+    (None, True), ({}, True), ({"settings": {}}, True), (5, False), (["lamp", 1], False),
+    ({"settings": []}, False), ({"setings": {"lamp": 1}}, False), ({"room": "hall"}, True),
+    ({"room": "hall", "settings": {"lamp": 1}}, True),
+])
+def test_a_check_and_a_commit_read_a_settings_answer_alike(payload, accepted: bool) -> None:
+    """An authored choice, with no game or world to catch what the shared check lets by."""
+    lamp = Knob(key="lamp", text="Lamp", value=0, levels=[
+        KnobLevel(value=0, text="Off"), KnobLevel(value=1, text="On")])
+    _world, manager, user, envelope = text_choice_session(
+        SettingsAccepts(knobs=[lamp]), payload={"room": "hall", "text": "set"})
+    edge_id = next(f.edge_id for f in envelope.fragments if isinstance(f, ChoiceFragment))
+    with manager.open_session(user_id=user.uid) as session:
+        ledger_id = session.ledger.uid
+    before = manager.persistence.storage[ledger_id]
+
+    refusals = []
+    for commit in (False, True):
+        request = DirectEdgeRequest(edge_id=edge_id, payload=payload, commit=commit)
+        if accepted:
+            manager.resolve_choice(user_id=user.uid, request=request)
+            assert (manager.persistence.storage[ledger_id] == before) is not commit
+        else:
+            with pytest.raises(ValueError) as refused:
+                manager.resolve_choice(user_id=user.uid, request=request)
+            refusals.append(str(refused.value))
+            assert manager.persistence.storage[ledger_id] == before
+    assert len(set(refusals)) == (0 if accepted else 1)

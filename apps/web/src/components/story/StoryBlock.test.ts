@@ -576,6 +576,32 @@ describe('StoryBlock', () => {
     expect(wrapper.emitted('doAction')![0]).toEqual(['edge-live', undefined])
   })
 
+  it('refuses a control panel it cannot draw, by click and by hotkey', async () => {
+    const fragments: Record<string, StoryFragment> = {
+      panel: {
+        uid: 'panel',
+        fragment_type: 'choice',
+        edge_id: 'edge-panel',
+        text: 'Hold the watch',
+        available: true,
+        accepts: { kind: 'settings' },
+        ui_hints: { hotkey: 'h' },
+      },
+    }
+
+    const wrapper = mountBlock(fragments, ['panel'])
+    const button = wrapper.find('button.choice-button')
+
+    expect((button.element as HTMLButtonElement).disabled).toBe(true)
+    expect(wrapper.text()).toContain('Use the CLI.')
+
+    await button.trigger('click')
+    for (const key of ['h', '1']) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key }))
+    }
+    expect(wrapper.emitted('doAction')).toBeUndefined()
+  })
+
   it('suppresses choice hotkeys while a text control has focus', async () => {
     const fragments: Record<string, StoryFragment> = {
       choice: {

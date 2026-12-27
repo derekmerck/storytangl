@@ -16,6 +16,7 @@ from tangl.journal.fragments import ChoiceFragment, PieceFragment
 from tangl.journal.presentation import desired_music
 from tangl.persistence import PersistenceManager
 from tangl.presentation.events import GrammarHint, GrammarNoun, GrammarVerb, UxEvent
+from tangl.presentation.intent import AnswerRefused
 from tangl.presentation.projection import (
     InfoAffordance,
     InfoState,
@@ -492,12 +493,16 @@ class ServiceManager:
         ledger_id: UUID | None = None,
         user_auth: "UserAuthInfo | None" = None,
     ) -> RuntimeEnvelope:
-        """Resolve a direct or query-selected edge and return the newest envelope."""
+        """Resolve a direct or query-selected edge and return the newest envelope.
+
+        ``commit=False`` runs what a commit checks before the story moves, and gives
+        the same refusal, or an envelope with no events. Nothing is saved.
+        """
 
         with self.open_session(
             user_id=user_id,
             ledger_id=ledger_id,
-            write_back=True,
+            write_back=request.commit,
             user_auth=user_auth,
         ) as session:
             if isinstance(request, FindEdgeRequest):
@@ -549,10 +554,21 @@ class ServiceManager:
                                      f"but the story is at step {session.ledger.step}")
 
             try:
-                session.ledger.resolve_choice(edge_id, choice_payload=request.payload)
+                session.ledger.resolve_choice(
+                    edge_id, choice_payload=request.payload, commit=request.commit)
             except ValueError as exc:
+                refused = exc.blockers if isinstance(exc, AnswerRefused) else []
                 if isinstance(request, DirectEdgeRequest):
-                    raise
+                    if not refused:
+                        raise
+                    details = {}
+                else:
+                    details = {"command": request.find_edge.command}
+                if refused:
+                    details["blockers"] = [
+                        blocker.model_dump(mode="json", exclude_defaults=True)
+                        for blocker in refused
+                    ]
                 return self._build_runtime_envelope(
                     session.ledger,
                     fragments=[],
@@ -561,14 +577,11 @@ class ServiceManager:
                             event_type="edge_rejected",
                             message=str(exc),
                             severity="warning",
-                            details={
-                                "command": request.find_edge.command,
-                                "edge_id": str(edge_id),
-                            },
+                            details={**details, "edge_id": str(edge_id)},
                         )
                     ],
                 )
-            fragments = list(session.ledger.get_current_update())
+            fragments = list(session.ledger.get_current_update()) if request.commit else []
             return self._build_runtime_envelope(session.ledger, fragments=fragments)
 
     @service_method(

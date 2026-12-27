@@ -1,0 +1,59 @@
+label: long_watch
+globals:
+  text_template: jinja
+
+metadata:
+  title: "The Long Watch"
+  start_at: passage.bridge
+
+scenes:
+  passage:
+    title: "The Long Watch"
+    blocks:
+      bridge:
+        content: |
+          The ship is small and old, and the reactor makes five bars on a good day. There is a raider astern.
+          She is bigger than you, and in no hurry.
+
+          You can outrun her, or you can hurt her enough that she looks for somebody easier. You have two
+          hands, Ada and Ito, one to a station, and not enough of anything.
+        actions:
+          - text: "Take the watch"
+            successor: watch
+          - text: "Put a lookout up first, and take the watch"
+            successor: lookout
+
+      watch: &watch
+        kind: "long_watch.domain.WatchBlock"
+        content: |
+          {% if last -%}
+          She came in {{ last.side }}, where the shields had {{ last.shield }} bar{{ "" if last.shield == 1 else "s" }}. {{ last.through }} got through.
+          {%- if last.dealt %} The {{ last.side }} guns answered, for {{ last.dealt }}.{% else %} There was nothing on the {{ last.side }} guns to answer with.{% endif %}
+          {%- if last.burnt %} One bar of the {{ last.side }} shields has burnt out{% if last.lowered %}, and they stand lower for it{% endif %}.{% endif %}
+          {%- if last.mended %} {{ last.mended }}: one bar mended.{% endif %}
+
+          {% endif -%}
+          {% if game_in_progress -%}
+          Hull {{ ship.hull }}. Hers, {{ ship.raider_hull }}. You lead by {{ ship.lead }}, and at {{ escape }} she will lose you.
+
+          {% if ship.announced -%}
+          "She is lining up {{ ship.announced }}," says the lookout, "and she is too heavy to change her mind."
+          {%- else -%}
+          She will look you over and come in where the shields are weaker.
+          {%- endif %}
+          {%- endif %}
+        continues:
+          - {successor: clear, trigger: last, predicate: game_won}
+          - {successor: lost, trigger: last, predicate: game_lost}
+
+      lookout:
+        <<: *watch
+        kind: "long_watch.domain.LookoutBlock"
+
+      clear:
+        content: |
+          She falls back, and then she is a light, and then she is not there. Ada asks if she can sleep now.
+
+      lost:
+        content: |
+          The bridge goes dark one board at a time. Somebody hails you, very politely, and asks how many you are.

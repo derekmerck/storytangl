@@ -462,10 +462,10 @@ def test_story_rest_envelope_flow(
     captured: dict[str, object] = {}
     original_resolve = Ledger.resolve_choice
 
-    def _capture_resolve(self, edge_id, *, choice_payload=None):
+    def _capture_resolve(self, edge_id, *, choice_payload=None, **kwargs):
         captured["edge_id"] = edge_id
         captured["choice_payload"] = choice_payload
-        return original_resolve(self, edge_id, choice_payload=choice_payload)
+        return original_resolve(self, edge_id, choice_payload=choice_payload, **kwargs)
 
     monkeypatch.setattr(Ledger, "resolve_choice", _capture_resolve)
 
