@@ -49,6 +49,9 @@ Second Bell, and a Fogbound Manifest showcase.
 :doc:`world-expansions` records possible extensions to Coronate the Regent,
 Marmoset Island, the Grand Grotto companion story, and Hungry Colony. Existing
 worlds remain playable independently of these proposals.
+:doc:`reference-sources` inventories classic games and narrative systems whose
+source can be read, with the mechanism each would teach and what its license
+allows.
 
 .. toctree::
    :maxdepth: 1
@@ -60,6 +63,7 @@ worlds remain playable independently of these proposals.
    faie-cities
    concept-seeds
    world-expansions
+   reference-sources
 
 Choosing the next experiment
 -----------------------------
