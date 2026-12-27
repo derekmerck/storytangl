@@ -699,9 +699,7 @@ class _HoldingSettlement(_Settlement):
         for arrival in arrivals:
             if arrival.key is None:
                 continue
-            existing = _keeps(arrival.holder, arrival.key, gone)
-            if existing is not None and existing is not arrival.item:
-                raise _Refused(arrival.label, "receiver already holds asset key")
+            _ask_for_key(arrival, gone)
             key = (_holder_id(arrival.holder), arrival.key)
             if taken.setdefault(key, arrival.item) is not arrival.item:
                 raise _Refused(arrival.label, "receiver already planned for asset key")
@@ -763,6 +761,15 @@ def _keeps(holder: AssetHolder, key: str, gone: Container[object]) -> Entity | N
         if (_holder_id(holder), item.uid) not in gone
         and key in (holder.get_asset_key(item), item.get_label(), getattr(item, "token_from", None))
     ), None)
+
+
+def _ask_for_key(arrival: _Arrival, gone: Container[object] = ()) -> None:
+    """Refuse an arrival whose key the holder still has something else under."""
+    if arrival.key is None:
+        return
+    existing = _keeps(arrival.holder, arrival.key, gone)
+    if existing is not None and existing is not arrival.item:
+        raise _Refused(arrival.label, "receiver already holds asset key")
 
 
 def _ask_to_receive(arrival: _Arrival, gone: Container[object] = ()) -> None:
@@ -833,6 +840,7 @@ def _take(out: _Departure) -> Callable[[], None]:
 def _put(arrival: _Arrival) -> Callable[[], None]:
     """Put one thing in and return the way to leave no trace of it."""
     holder, item = arrival.holder, arrival.item
+    _ask_for_key(arrival)
     if isinstance(holder, ComponentSlotAssetHolder):
         manager, name = holder.manager, holder.slot_name
         graph = manager._owner_registry()

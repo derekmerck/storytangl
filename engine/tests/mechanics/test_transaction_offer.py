@@ -15,6 +15,7 @@ from tangl.mechanics.assembly.examples.vehicle import (
     VehicleLoadout,
     VehiclePartType,
 )
+from tangl.mechanics.assembly.examples.vehicle_bay import VehiclePartInventory
 from tangl.mechanics.progression import Stat
 from tangl.mechanics.transaction import (
     AssetMoveCommitment,
@@ -1263,3 +1264,19 @@ def test_a_full_container_still_loses_nothing() -> None:
     assert list(giver.assets.values()) == things
     assert box.discrete_wallet_id is None
     assert graph.value_hash() == before
+
+
+@pytest.mark.parametrize("preview", [None, "slicks"])
+def test_a_catalog_item_cannot_push_out_what_already_has_its_name(preview: str | None) -> None:
+    """The check can only go by a preview, so the item itself is asked about once it exists."""
+    mine = part("cheap_tires")
+    inventory = VehiclePartInventory(items={"cheap_tires": mine})
+    offer = TransactionOffer(commitments=[
+        CatalogAssetCommitment(
+            inventory, lambda: part("cheap_tires"), preview=part(preview) if preview else None),
+        FailingCommitment(),
+    ])
+    with pytest.raises(ValueError, match="receiver already holds asset key"):
+        offer.accept()
+    assert inventory.all_items() == [mine]
+    assert inventory.get_asset("cheap_tires") is mine
