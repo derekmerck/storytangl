@@ -208,8 +208,7 @@ matters when the books insist nobody in particular was there.
 
 The {ref}`Automata Chop-Shop <wd-automata-chop-shop>`
 ([#333](https://github.com/derekmerck/storytangl/issues/333)) was roughly the third iteration of this idea, with less
-dubious ethics. Treat each world as a lab for the other: what one learns about keeping, altering, working
-and vetting something that stays itself is evidence for the other.
+dubious ethics. Treat each world as a lab for the other, so that shared features are generalized from evidence.
 
 **The overlap is the pattern, not the details.** Both are stories told in the gaps of a running business:
 
