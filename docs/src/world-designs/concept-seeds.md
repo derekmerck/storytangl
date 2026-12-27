@@ -647,12 +647,12 @@ policies can produce farce through composition:
 
 | Inspiration | Defective inference or policy | Consequence |
 |---|---|---|
-| Peter Principle | Success in one role implies fitness for the next. | Promote the only competent technician out of maintenance. |
-| Goodhart / Campbell | Reward the measured proxy as if it were the objective. | Workers optimize reports rather than repairs. |
-| Parkinson's Law (satirical extrapolation) | Unoccupied personnel require new duties. | Reporting offices proliferate. |
+| Peter Principle {cite}`peter_peter_1969` | Success in one role implies fitness for the next. | Promote the only competent technician out of maintenance. |
+| Goodhart / Campbell {cite}`goodhart_problems_1975,campbell_assessing_1979` | Reward the measured proxy as if it were the objective. | Workers optimize reports rather than repairs. |
+| Parkinson's Law (satirical extrapolation) {cite}`parkinson_parkinsons_1955` | Unoccupied personnel require new duties. | Reporting offices proliferate. |
 | Streetlight effect | Treat easily observed facts as the most relevant evidence. | Hidden problems disappear from the dashboard. |
 | Attribution error | Explain every failure as a personnel defect. | Punish workers for mutually incompatible instructions. |
-| Escalation of commitment | Prior investment justifies further investment. | Preserve a failing program at increasing cost. |
+| Escalation of commitment {cite}`staw_kneedeep_1976` | Prior investment justifies further investment. | Preserve a failing program at increasing cost. |
 | Survivorship bias | Survivors prove the policy effective. | Repeat the assignments that eliminated everyone else. |
 
 These are deliberately defective fictional policies inspired by the named
@@ -667,9 +667,9 @@ is the joke.
 
 ### Misprovisioning as an expressive instrument
 
-*Dragon's Dogma*'s accidental beloved casting (see Capcom's
-[2012 affinity and romance guide](https://news.capcomusa.com/lets/browse/dragons-blogma-affinity-and-romance))
-is a useful negative precedent: routine interactions with a merchant could make that character
+The accidental beloved casting in *Dragon's Dogma*
+{cite}`capcom_dragons_2012,gregaman_dragons_2012` is a useful negative
+precedent: routine interactions with a merchant could make that character
 the dramatic love interest without the relationship having been earned.
 The error is not flexible casting itself, but mistaking an available proxy
 for the semantic requirements of the role. A romance might instead provision
@@ -704,9 +704,9 @@ Retain history between assignments: a vending machine repair, then a
 birthday party for the Computer. Survivors remember betrayals, preferential
 treatment and successful accusations. Rules introduced to solve the first
 problem become constraints on the second. This is an inversion of
-*Groundhog Day*: instead of a protagonist accumulating wisdom in a reset
-world, the institution accumulates dysfunction around a protagonist with
-a straightforward purpose. Success can mean actually fixing the bulb,
+*Groundhog Day* {cite}`ramis_groundhog_1993`: instead of a protagonist
+accumulating wisdom in a reset world, the institution accumulates dysfunction
+around a protagonist with a straightforward purpose. Success can mean actually fixing the bulb,
 not merely obtaining a favorable report; failure may be a functioning
 bureaucracy with no functioning light.
 
