@@ -34,6 +34,9 @@ The collection
    * - :doc:`cruelty-experiment`
      - The same four-room puzzle is Cruel, Polite, or Merciful depending on the player's failure contract.
      - Source-derived foreclosure analysis, disclosure, and recovery policy over one authored world.
+   * - :doc:`faie-cities`
+     - Recognizing the creatures you manage pays, obliges nothing, and makes them harder to go on counting.
+     - One holding as both a count and individuals, a census read by several observers, and optional bot parity.
 
 :doc:`concept-seeds` collects Constraint-Collapse Mystery, The Apartment
 Commune (open-ended tenant stories, Clingo questline reachability, and
@@ -54,6 +57,7 @@ worlds remain playable independently of these proposals.
    patient-zero
    geopolitical-constellations
    cruelty-experiment
+   faie-cities
    concept-seeds
    world-expansions
 
