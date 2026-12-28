@@ -1,0 +1,20 @@
+# Small excerpt of the Free Cities future-society lat bank recovered in AFC.
+# The masculine family forms come from that bank's male_surnames mapping.
+label: casting_desk.lat
+selection_key: lat
+revision: future-lat-demo-v1
+forms:
+  female:
+    given:
+      pool:
+        candidates: [Cornelia, Julia, Livia, Severa]
+    family:
+      pool:
+        candidates: [Africana, Cornelia, Severa]
+  male:
+    given:
+      pool:
+        candidates: [Cassius, Julius, Lucius, Marcus]
+    family:
+      pool:
+        candidates: [Africanus, Cornelius, Severus]

@@ -40,6 +40,17 @@ scenes:
           - {label: hill, text: Open Hill Guild file, successor: hill.complete}
           - {label: grove, text: Open Grove Kin file, successor: grove.complete}
           - {label: close, text: Close the desk, successor: closed}
+          - label: adopt_latin
+            text: Adopt the Latin naming palette
+            successor: latin_notice
+            conditions: ["not graph.locals.get('latin_palette')"]
+      latin_notice:
+        effects: ["graph.locals['latin_palette'] = True"]
+        content: |
+          The desk adopts a Latin naming palette for new guild files.
+          Names already entered and the Grove Kin palette stay as they were.
+        actions:
+          - {label: return, text: Return to desk, successor: start}
       closed:
         content: The desk closes. The three files remain themselves.
   river:
@@ -50,7 +61,21 @@ scenes:
         kind: CompleteApplicant
         prose:
           - template: "Application ready: {{ reference(applicant, 'proper', form='full') }}."
-          - text: Ari kept the given name and adult age band already on the form.
+          - text: The River Guild form supplied the given name Ari and an adult age band.
+        actions:
+          - {label: inspect, text: Inspect profile, successor: inspect}
+          - {label: return, text: Return to desk, successor: desk.start}
+          - label: rename
+            text: Rename the River Guild applicant in the Latin palette
+            successor: renamed
+            conditions:
+              - "graph.locals.get('latin_palette', False)"
+              - "applicant.generation_receipt.bank.selection_key == 'salon'"
+              - "applicant.rename_receipt is None"
+      renamed:
+        kind: RenameApplicant
+        prose:
+          - template: "Name amended: {{ reference(applicant, 'proper', form='full') }}."
         actions:
           - {label: inspect, text: Inspect profile, successor: inspect}
           - {label: return, text: Return to desk, successor: desk.start}
@@ -68,10 +93,10 @@ scenes:
               Country: {{ applicant.demographic.country.name
               if applicant.demographic.country is not none else 'not requested' }}.
           - template: >-
-              Naming source: {{ applicant.generation_receipt.bank.selection_key
-              or applicant.generation_receipt.bank.label }};
-              form {{ applicant.generation_receipt.form }};
-              revision {{ applicant.generation_receipt.revision }}.
+              {% set naming = applicant.rename_receipt or applicant.generation_receipt -%}
+              Naming source: {{ naming.bank.selection_key or naming.bank.label }};
+              form {{ naming.form }};
+              revision {{ naming.revision }}.
               Completed: {{ applicant.generation_receipt.generated | join(', ') }}.
         actions:
           - {label: return, text: Return to desk, successor: desk.start}

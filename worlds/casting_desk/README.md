@@ -30,10 +30,25 @@ do 1
 
 Open a file, inspect its profile, and return to the desk. The three menu entries
 refer to three fixed applicants. Opening another file uses another already
-allocated slot; reopening a file preserves its name, facts and completion receipt.
+allocated slot. Reopening a file reads the committed name, facts and receipts.
 “Read profile again” only inspects. “Close the desk” ends the walkthrough.
 `run_script worlds/casting_desk/cli_witness.txt` runs the maintained example after
 creating a user. Its assertions live in the CLI witness harness.
+
+## Change the naming palette
+
+1. Open the River Guild file before adopting the Latin palette and note its name.
+2. Return to the desk and choose **Adopt the Latin naming palette**. Then open
+   the Hill Guild file for the first time. It draws a Latin given name and
+   keeps its existing origin and the intentional absence of a family name.
+3. Reopen the River Guild file. The old name still appears. Choose **Rename
+   the River Guild applicant in the Latin palette** to amend that one file.
+   The next inspection gives the new name and its naming source.
+
+The palette applies to unfinished guild files. Grove Kin still draws from its
+own bank. The rename keeps the applicant ID, demographic facts, and original
+completion receipt. It records separate naming provenance for the amendment.
+Earlier journal entries retain the name used when they were written.
 
 ## What the bundle demonstrates
 
@@ -55,8 +70,9 @@ anchor rather than a second copy.
 | --- | --- | --- | --- |
 | `salon.yaml` | `salon` | given + surname, `female`/`male` | Salon Season remix resources, entries verbatim |
 | `sprite.yaml` | `sprite` | given + stem·suffix family, `female`/`male` | the retired faie-cities sketch |
+| `lat.yaml` | `lat` | given + family, `female`/`male` | small excerpt from the recovered Free Cities future-society bank |
 
-These banks are parked here so they are not lost. When the Salon Season or a
+The salon and sprite banks are parked here so they are not lost. When the Salon Season or a
 faie-cities world lands, move its bank into that world and have Casting Desk borrow
 it rather than keep a second copy. Leaving them here as references is also fine;
 the rule is one copy, not where it lives.

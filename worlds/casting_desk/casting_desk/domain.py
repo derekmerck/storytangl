@@ -9,7 +9,7 @@ import yaml
 
 from tangl.core import BehaviorRegistry, TokenCatalog
 from tangl.mechanics.demographics import (
-    GenerationReceipt, GenerationRequest, HasDemographics, NameBank,
+    GenerationReceipt, GenerationRequest, HasDemographics, NameBank, Origin,
     complete_generation, name_catalog,
 )
 from tangl.prose.naming import (
@@ -41,10 +41,24 @@ class Applicant(PersonalNamedActor, HasDemographics):
     generation_receipt: GenerationReceipt | None = Field(
         default=None, json_schema_extra={"include": True, "unstructurable": True},
     )
+    rename_receipt: GenerationReceipt | None = Field(
+        default=None, json_schema_extra={"include": True, "unstructurable": True},
+    )
+
+    def latin_request(self) -> GenerationRequest:
+        request = self.generation_request
+        assert request.origin is not None
+        return request.model_copy(update={
+            "origin": Origin(label=request.origin.label, banks={"lat": 1}),
+        })
 
 
 class CompleteApplicant(ProseBlock):
     """An explicit UPDATE entry for one scene-bound applicant."""
+
+
+class RenameApplicant(ProseBlock):
+    """An explicit UPDATE entry for replacing a completed name."""
 
 
 desk_dispatch = BehaviorRegistry(label="casting_desk.update")
@@ -55,11 +69,29 @@ def complete_applicant(*, caller: CompleteApplicant, ctx: PhaseCtx, **_kwargs: o
     applicant = cast(Applicant, ctx.get_ns()["applicant"])
     if applicant.generation_receipt is not None:
         return
+    request = applicant.generation_request
+    if ctx.graph.locals.get("latin_palette") and request.origin and "salon" in request.origin.banks:
+        request = applicant.latin_request()
     (
         applicant.personal_name, applicant.demographic, applicant.generation_receipt,
     ) = complete_generation(
-        applicant.generation_request, personal_name=applicant.personal_name,
+        request, personal_name=applicant.personal_name,
         demographic=applicant.demographic, receipt=applicant.generation_receipt, ctx=ctx,
+    )
+
+
+@desk_dispatch.register(task="apply_update", wants_caller_kind=RenameApplicant)
+def rename_applicant(*, caller: RenameApplicant, ctx: PhaseCtx, **_kwargs: object) -> None:
+    applicant = cast(Applicant, ctx.get_ns()["applicant"])
+    if applicant.rename_receipt is not None:
+        return
+    request = applicant.latin_request().model_copy(update={"facts": set()})
+    original = applicant.personal_name
+    assert original is not None
+    blank_name = original.evolve(given_name=None, family_name=None)
+    applicant.personal_name, _, applicant.rename_receipt = complete_generation(
+        request, personal_name=blank_name, demographic=applicant.demographic,
+        receipt=None, ctx=ctx,
     )
 
 
