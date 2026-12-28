@@ -72,10 +72,11 @@ asking you to let him drive and you keep refusing.
 thinks he ran an experiment. *Thread:* Vox put the idea in Musashi's head, moved from the infiltrator to your
 controller, sent the machine to destroy itself, and let everyone search for it.
 
-**Who Musashi is.** *Thread:* perhaps a minor House Spirit working a mechanical proxy, and Vox's sibling, which is why
-each can predict the other. There may once have been a human Musashi, who carried a spirit much as you do.
-*Variation:* he let it take over the accounts, then the meetings, then talked him through the fine work when his hands
-failed. You own a Musashi Custom made after his death and think it his finest.
+**Who Musashi is.** Derek's current idea: an ancient foreign House Spirit, untouchable and largely incomprehensible to
+the local ones. *Thread*, from the notebook and earlier: a minor House Spirit working a mechanical proxy, and Vox's
+sibling, which is why each can predict the other. There may once have been a human Musashi, who carried a spirit much
+as you do. *Variation:* he let it take over the accounts, then the meetings, then talked him through the fine work when
+his hands failed. You own a Musashi Custom made after his death and think it his finest.
 
 **Where it stops.** The draft ends on an open choice: whether to take a severed mechanical hand with a lethal
 monofilament spring still in it, against Vox's advice. An earlier choice, whether to follow Vox's plan or find
@@ -88,9 +89,11 @@ clockman between a prince and a thief whose stories cover the same days. That is
 ## Where it happens
 
 *Eternal Dis* is what remains of an empire: a city in decline, under seven Great Houses named for metals, in rising order
-Brass, Iron, Inconel, Zamak, Silver, Electrum and Gold. Humans share it with fairies, hobs and the occasional visitor
-from another realm. Citizens have a House's protection, independents can bond themselves for it, and serfs do not own
-even their own bodies.
+Brass, Iron, Inconel, Zamak, Silver, Electrum and Gold. Citizens have a House's protection, independents can bond
+themselves for it, and serfs do not own even their own bodies. The people are mostly human. Demi-humans such as
+fairies and hobs are rare, though not a surprise in the cosmopolitan center of the world. Derek notes that these
+fairies are not the small winged kind in [Faie Cities](faie-cities.md), which live in the tropics, and that the
+gazetteer used the word more broadly than he would now.
 
 The places come from a separate *Eternal Dis* gazetteer, also kept outside the repository. It is older ground than this
 story and says nothing about spirits, AI or a ban on them. Those are the notebook's, as are the variations below.
@@ -223,6 +226,8 @@ screens. Piotr, Sasha, Musashi and the weekly payment are the first of them.
   be keeping?
 - How many of the five Voxes are among the known House Spirits, and which Houses have none?
 - Does coming close mean physical distance, contact through the ether, or both? Who remembers the last extinction?
+- Can Musashi be both ancient and foreign, and Vox's sibling? If the local spirits can't make sense of him, how does Vox
+  know what he will do?
 - Is there still a human Musashi, and does it matter to the clockman's admiration for him?
 - Who has the right to restore Emelia, and is the result her?
 - When could the player have known? A careful reader deserves some evidence before the meeting. Musashi needed
