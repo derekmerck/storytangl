@@ -224,7 +224,7 @@ class TestWardrobeDressing:
         assert actor.wardrobe.get_slot(WARDROBE_SLOT) == [pants]
         assert actor.outfit.get_slot("top_60") == []
 
-    def test_dress_offer_rolls_back_wardrobe_move_when_outfit_validation_fails(
+    def test_dress_offer_is_refused_whole_when_the_outfit_would_not_validate(
         self,
     ) -> None:
         shirt_type = wearable_type(
@@ -250,7 +250,7 @@ class TestWardrobeDressing:
             slot_name="top_40",
         )
 
-        assert offer.can_accept().accepted
+        assert "open but covered" in offer.can_accept().reason
         with pytest.raises(ValueError, match="open but covered"):
             offer.accept()
 
