@@ -73,10 +73,10 @@ thinks he ran an experiment. *Thread:* Vox put the idea in Musashi's head, moved
 controller, sent the machine to destroy itself, and let everyone search for it.
 
 **Who Musashi is.** Derek's current idea: an ancient foreign House Spirit, untouchable and largely incomprehensible to
-the local ones. *Thread*, from the notebook and earlier: a minor House Spirit working a mechanical proxy, and Vox's
-sibling, which is why each can predict the other. There may once have been a human Musashi, who carried a spirit much
-as you do. *Variation:* he let it take over the accounts, then the meetings, then talked him through the fine work when
-his hands failed. You own a Musashi Custom made after his death and think it his finest.
+the local ones, and probably not the sibling of Vox that the notebook makes him. *Thread:* he works through a
+mechanical proxy. There may once have been a human Musashi, who carried a spirit much as you do. *Variation:* he let
+it take over the accounts, then the meetings, then talked him through the fine work when his hands failed. You own a
+Musashi Custom made after his death and think it his finest.
 
 **Where it stops.** The draft ends on an open choice: whether to take a severed mechanical hand with a lethal
 monofilament spring still in it, against Vox's advice. An earlier choice, whether to follow Vox's plan or find
@@ -142,13 +142,18 @@ enough, one devours the other. That is why a House can hold at most one, and why
 should keep their own spirit well away. The spirits here are finite in number and mostly known, on an old estimate
 fewer than seven.
 
+**Vox is the stranger.** Derek's current idea: Vox is a shard of an unknown AI. The House Spirits are largely familiar
+with one another, and they are not the ones who want to open the door or destroy the dimension, or they would have done
+it already.
+
 **Five Voxes.** *Thread:* Vox Prime, a scout from another dimension, could not agree with itself about what to do here
 and split into five. *Variation:* that disagreement may help them resist the pull at a distance, so persuading two to
 agree could be a disaster. Afterwards a familiar voice might still say "I". Whose memories did the survivor keep?
 
-**What it could cost.** *Thread:* Vox and the spirit behind Musashi arguing over which of them gets to be prime could
-overload every foundry in Dis and flood the habitable city with boiling mud. *Variation:* open there, with the emergency
-repair tickets arriving in one batch, half of them for failures that haven't happened yet.
+**What it could cost.** *Thread*, written when the two were siblings: Vox and the spirit behind Musashi arguing over
+which of them gets to be prime could overload every foundry in Dis and flood the habitable city with boiling mud.
+*Variation:* open there, with the emergency repair tickets arriving in one batch, half of them for failures that
+haven't happened yet.
 
 ## The parts list against the upgrade catalog
 
@@ -224,10 +229,10 @@ screens. Piotr, Sasha, Musashi and the weekly payment are the first of them.
   clear whether that is the stolen device or the infiltrator's own. *Older fork:* that emergency interface was the moment.
 - What counts as a backup of a will? Musashi says he has backups. If only one spirit survives a meeting, what would he
   be keeping?
-- How many of the five Voxes are among the known House Spirits, and which Houses have none?
+- Which Houses have no spirit, and where are the other four Voxes?
 - Does coming close mean physical distance, contact through the ether, or both? Who remembers the last extinction?
-- Can Musashi be both ancient and foreign, and Vox's sibling? If the local spirits can't make sense of him, how does Vox
-  know what he will do?
+- Why did Musashi have a shard like Vox? Is Musashi a traveller too? How does an unknown AI fit with one lineage?
+  Derek: it doesn't have to cohere yet.
 - Is there still a human Musashi, and does it matter to the clockman's admiration for him?
 - Who has the right to restore Emelia, and is the result her?
 - When could the player have known? A careful reader deserves some evidence before the meeting. Musashi needed
