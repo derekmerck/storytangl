@@ -37,6 +37,9 @@ The collection
    * - :doc:`faie-cities`
      - Recognizing the creatures you manage pays, obliges nothing, and makes them harder to go on counting.
      - One holding as both a count and individuals, a census read by several observers, and optional bot parity.
+   * - :doc:`automata-chop-shop`
+     - What makes a machine useful also changes what is legal, and the mechanic is carrying something too.
+     - One automaton shared by assembly, credential vetting, transactions, challenges, and shop days.
 
 :doc:`concept-seeds` collects Constraint-Collapse Mystery, The Apartment
 Commune (open-ended tenant stories, Clingo questline reachability, and
@@ -44,7 +47,7 @@ iterative narrative/symbolic reconstruction), Causal Spine and Narrative
 Grafting (source-anchored branching from a linear corpus), The Council in Your
 Head, The Long Way There, Second Chances (knowledge across resets),
 The Unobserved Day (autonomous incidents), Two Readers, One Graph,
-Automata Chop-Shop, Routine Maintenance (institutional farce and social physics),
+Routine Maintenance (institutional farce and social physics),
 Second Bell, and a Fogbound Manifest showcase.
 :doc:`world-expansions` records possible extensions to Coronate the Regent,
 Marmoset Island, the Grand Grotto companion story, and Hungry Colony. Existing
@@ -61,6 +64,7 @@ allows.
    geopolitical-constellations
    cruelty-experiment
    faie-cities
+   automata-chop-shop
    concept-seeds
    world-expansions
    reference-sources
