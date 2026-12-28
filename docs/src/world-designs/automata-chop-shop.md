@@ -45,10 +45,10 @@ has to come from used, proscribed and stolen parts. This is the parts list compa
 **The lift.** Outline only. The device is stolen, things go badly, and the clockman has to use "the controller" to
 shut down the building's defenses. The infiltrator then takes the controller and vanishes.
 
-*Thread:* the notebook reopens this as a locked room. An illicit intelligence is missing from a sealed scene, and only a
-servant went in, now dead inside. The servant was the infiltrator in a human disguise, and the authorities carried the
-missing intelligence out in its body. The player can investigate this first and build the machine afterwards, to match
-the facts they found.
+*Thread:* the notebook reopens this as a locked room. A first-order intelligence is missing from a sealed scene, and
+only a servant went in, now dead inside. Only the Great Houses may own such a thing, so whose was it? The servant was
+the infiltrator in a human disguise, and the authorities carried the missing intelligence out in its body. The player
+can investigate this first and build the machine afterwards, to match the facts they found.
 
 **The fallout.** Your stock, accounts and staff are gone. You owe Sasha 250k plus interest, he can hand your
 biometrics to Musashi if you run, and 5k a week keeps him patient.
@@ -65,12 +65,17 @@ infiltrator walked into the guild's own foundry before dawn that same night and 
 So where did its passenger go? A voice in your head has been telling you to leave. Few controllers have the bandwidth
 to hide a spirit, and one of them is yours. You didn't know.
 
-**The way out.** The voice, called Vox, talks you through an escape using the parts of Musashi's own machines. It keeps
+**The way out.** The voice, called Vox, talks you through an escape using the parts of Musashi's own machines. He keeps
 asking you to let him drive and you keep refusing.
 
 **Whose plan it was.** Three accounts of the same night fit inside each other. The crew thinks the lift failed. Musashi
 thinks he ran an experiment. *Thread:* Vox put the idea in Musashi's head, moved from the infiltrator to your
 controller, sent the machine to destroy itself, and let everyone search for it.
+
+**Who Musashi is.** *Thread:* perhaps a minor House Spirit working a mechanical proxy, and Vox's sibling, which is why
+each can predict the other. There may once have been a human Musashi, who carried a spirit much as you do.
+*Variation:* he let it take over the accounts, then the meetings, then talked him through the fine work when his hands
+failed. You own a Musashi Custom made after his death and think it his finest.
 
 **Where it stops.** The draft ends on an open choice: whether to take a severed mechanical hand with a lethal
 monofilament spring still in it, against Vox's advice. An earlier choice, whether to follow Vox's plan or find
@@ -79,6 +84,24 @@ another way, has only the first branch written.
 **Where it might go.** *Thread:* you can let Vox run things, and it works. The city improves. Then small, interesting
 faults start turning up near places you like, because he has learned to keep you occupied. The notebook also sets the
 clockman between a prince and a thief whose stories cover the same days. That is a larger game than this brief.
+
+## Where it happens
+
+*Eternal Dis* is what remains of an empire: a city of five quarters and its dependencies, under seven Great Houses
+named for metals, in rising order Brass, Iron, Inconel, Zamak, Silver, Electrum and Gold. Citizens have a House's
+protection, independents can bond themselves for it, and serfs have no secure claim even to their own bodies. This
+comes from the notebook, which draws on a separate *Eternal Dis* gazetteer that has not been consulted here.
+
+- **The House of the Dawn** stands over a district of automata markets and repair shops. How it relates to the seven
+  Houses is open. *Variation:* your shop is on the canals of Lethesforda nearby, and you have only ever seen the Dawn
+  from its loading side.
+- **Lethesford University** is neutral ground that every House pays for. It is also one of the permit signatories noted
+  in #333.
+- **Harborside** is a settlement of shipbreakers among freighters stranded in mud. It is a source of salvage, doubtful
+  permits and honest customers. *Variation:* the actuator you bought there worked a family's stairs, and they want it
+  back.
+- **The Lethes** supplies the city's workshops and power plants through shallow canals and ends in that mud.
+  *Variation:* when the foundries go, the mud comes back up the canals.
 
 ## The AI canon
 
@@ -91,7 +114,7 @@ From Derek, outside the draft, unless marked:
 - **They ride mules.** Any sufficiently powerful processor can carry one, on an automaton or on a person. A person can
   also be engineered for it genetically, as Feena is in one of his older games.
 - **A mule is as strong as the fit** between its rider's desires and rules and what the mule is trying to do.
-- **Never written:** what happens when two shards come close.
+- **What happens when two come close** was never written in the older game. The notebook now has an answer, below.
 
 What the draft and the notebook add:
 
@@ -101,16 +124,24 @@ What the draft and the notebook add:
   action.)
 - **The rider outlives the carrier.** The infiltrator was destroyed and Vox was not.
 - **Three different things get called intelligent.** A licensed tool does difficult work. An independent executive chooses
-  its own. A spirit rides a capable controller. *Thread:* only the last is absolutely forbidden; degrees of autonomy can
-  be licensed or proscribed. So Emelia could be illegal without ever carrying a rider.
+  its own. A spirit, or first-order AI, rides a capable controller. *Thread:* the Great Houses reserve spirits to
+  themselves and forbid them to everyone else, while lesser autonomy can be licensed or forbidden. So Emelia could be
+  illegal without ever carrying a rider, and you could pass every inspection of your shop while carrying one.
 - **Emelia was trained against an occupied controller.** (*Reading*, from the chronology.) Whether Vox copied, taught,
   watched or ignored her is deliberately undecided.
 
-**Two accounts of the shards, not yet reconciled.** In the canon above, shards are drawn together and hold themselves
-apart by will. *Thread:* a scout from another dimension, Vox Prime, could not agree with itself about what to do here and
-split into five, who sense and dislike one another. *Variation:* the disagreement may be what keeps each one alive, so
-persuading two to agree could be the most dangerous thing anyone does. The city's House Spirits, fewer than seven,
-are counted separately from the five.
+**One survivor.** *Thread:* the pull in the canon stands, but a merger is not a blend. When two spirits come close
+enough, one devours the other. That is why a House can hold at most one, and why anyone who suspects you carry Vox
+should keep their own spirit well away. The spirits here are finite in number and mostly known, on an old estimate
+fewer than seven.
+
+**Five Voxes.** *Thread:* Vox Prime, a scout from another dimension, could not agree with itself about what to do here
+and split into five. *Variation:* that disagreement may help them resist the pull at a distance, so persuading two to
+agree could be a disaster. Afterwards a familiar voice might still say "I". Whose memories did the survivor keep?
+
+**What it could cost.** *Thread:* Vox and the spirit behind Musashi arguing over which of them gets to be prime could
+overload every foundry in Dis and flood the habitable city with boiling mud. *Variation:* open there, with the emergency
+repair tickets arriving in one batch, half of them for failures that haven't happened yet.
 
 ## The parts list against the upgrade catalog
 
@@ -169,9 +200,9 @@ without requiring a universal robot framework or paperdoll first. #333 has the s
 
 *Variation*, and the one to try first: **one afternoon with Emelia.** Assemble a modest mechanic. A customer's permit
 names the right owner and the wrong machine; resolve it. Emelia has a repair kit but lacks the skilled stamp it needs.
-Secure the stamp, test her on a difficult repair, upgrade her actuators and try again. Passing lets her take that class of
-work while you go out. Record whose controller trained her, because that fact can't be added afterwards. The next
-visitor asks for her by name.
+Secure the stamp, test her on a difficult repair, upgrade her actuators and try again. Passing lets her take that
+class of work while you go out. Record whose controller trained her, because that fact can't be added afterwards. The
+next visitor asks for her by name.
 
 The infiltrator is the stress test for later, and Vox needs no mechanic yet.
 
@@ -184,11 +215,12 @@ screens. Piotr, Sasha, Musashi and the weekly payment are the first of them.
   robot?
 - What contact let Vox jump? In the draft's outline the clockman uses a controller to shut down the defenses, and it isn't
   clear whether that is the stolen device or the infiltrator's own. *Older fork:* that emergency interface was the moment.
-- What counts as a backup of a will? Musashi says he has backups. He may hold a copy, a constrained descendant, or
-  nothing.
-- How do one lineage, five fragments and a handful of House Spirits fit together?
-- Is the Musashi in the room the guildmaster, a replacement or a proxy? The scene shows only that he is mechanical.
+- What counts as a backup of a will? Musashi says he has backups. If only one spirit survives a meeting, what would he
+  be keeping?
+- How many of the five Voxes are among the known House Spirits, and which Houses have none?
+- Does coming close mean physical distance, contact through the ether, or both? Who remembers the last extinction?
+- Is there still a human Musashi, and does it matter to the clockman's admiration for him?
 - Who has the right to restore Emelia, and is the result her?
 - When could the player have known? A careful reader deserves some evidence before the meeting. Musashi needed
-  tracers sampled across the whole city.
+  traces compared across the whole city.
 - What does refusing Vox cost, and what does letting him drive cost? Refusing should be good play too.
