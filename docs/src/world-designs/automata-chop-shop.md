@@ -87,14 +87,18 @@ clockman between a prince and a thief whose stories cover the same days. That is
 
 ## Where it happens
 
-*Eternal Dis* is what remains of an empire: a city of five quarters and its dependencies, under seven Great Houses
-named for metals, in rising order Brass, Iron, Inconel, Zamak, Silver, Electrum and Gold. Citizens have a House's
-protection, independents can bond themselves for it, and serfs have no secure claim even to their own bodies. This
-comes from the notebook, which draws on a separate *Eternal Dis* gazetteer that has not been consulted here.
+*Eternal Dis* is what remains of an empire: a city in decline, under seven Great Houses named for metals, in rising order
+Brass, Iron, Inconel, Zamak, Silver, Electrum and Gold. Humans share it with fairies, hobs and the occasional visitor
+from another realm. Citizens have a House's protection, independents can bond themselves for it, and serfs do not own
+even their own bodies.
 
-- **The House of the Dawn** stands over a district of automata markets and repair shops. How it relates to the seven
-  Houses is open. *Variation:* your shop is on the canals of Lethesforda nearby, and you have only ever seen the Dawn
-  from its loading side.
+The places come from a separate *Eternal Dis* gazetteer, also kept outside the repository. It is older ground than this
+story and says nothing about spirits, AI or a ban on them. Those are the notebook's, as are the variations below.
+
+- **The House of the Dawn** dominates an industrial district of automata parts, repair and markets. The gazetteer
+  doesn't rank it with the seven Houses. It places the Clockmakers Guild with the Sunrise Kingdom, a foreign state, and
+  doesn't connect that to the Dawn. *Variation:* your shop is on the canals of Lethesforda nearby, and you have only ever
+  seen the Dawn from its loading side.
 - **Lethesford University** is neutral ground that every House pays for. It is also one of the permit signatories noted
   in #333.
 - **Harborside** is a settlement of shipbreakers among freighters stranded in mud. It is a source of salvage, doubtful
