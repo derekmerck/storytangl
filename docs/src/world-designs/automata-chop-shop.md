@@ -10,11 +10,13 @@ invariants and acceptance criteria.
 **Lineage:** *The Clockman*, an old draft of Derek's that is not in this repository: an opening, a parts list, notes on
 shop life, and a late scene. Also the old chop-shop catalogs, of which
 [`automata_upgrades.yaml`](https://github.com/derekmerck/storytangl/blob/main/scratch/mechanics/badge/automata_upgrades.yaml)
-is preserved.
+is preserved. *The Clockman*, a longer design notebook compiled for Derek from his drafts and conversations, is also kept
+outside the repository. He calls it a collection of ideas; this page is the short version.
 **Checked:** draft, catalog and assembly source at `86c4d43`, 2026-12-28. Nothing here was run.
 
-**Who said what.** The story, the parts list and the canon are Derek's, summarized. Anything headed or marked
-*reading* or *suggestion* is Claude's and can be thrown out.
+**Who said what.** The old draft, the parts list and the canon are Derek's, summarized. Ideas from the notebook keep its
+labels: *Thread* was developed in conversation, *Variation* is one possible way to play it, and *Older fork* keeps
+another answer alive. *Reading* and *suggestion* are Claude's. All of it can be revised.
 
 ## Premise and experiential invariant
 
@@ -25,9 +27,12 @@ You construct, certify, train and deploy machines, some of them legal.
 **It remains the same machine: what makes it useful also changes what is legal, repairable, or possible.**
 
 *Reading:* the story turns that invariant on the player. You spend the game deciding what goes into other bodies, and
-then learn what has been in yours.
+then learn what has been in yours. The notebook puts the question that follows: what will the god do for you once
+everything works?
 
 ## The story so far
+
+From the old draft, except where labelled.
 
 **The job.** Piotr, who runs errands for the absent Sasha Turgenev, wants a small lift done at a party in the House of
 the Dawn, where the guildmaster Musashi has his workshop. There is no time to assemble a crew. You will be the face,
@@ -39,6 +44,11 @@ has to come from used, proscribed and stolen parts. This is the parts list compa
 
 **The lift.** Outline only. The device is stolen, things go badly, and the clockman has to use "the controller" to
 shut down the building's defenses. The infiltrator then takes the controller and vanishes.
+
+*Thread:* the notebook reopens this as a locked room. An illicit intelligence is missing from a sealed scene, and only a
+servant went in, now dead inside. The servant was the infiltrator in a human disguise, and the authorities carried the
+missing intelligence out in its body. The player can investigate this first and build the machine afterwards, to match
+the facts they found.
 
 **The fallout.** Your stock, accounts and staff are gone. You owe Sasha 250k plus interest, he can hand your
 biometrics to Musashi if you run, and 5k a week keeps him patient.
@@ -56,11 +66,19 @@ So where did its passenger go? A voice in your head has been telling you to leav
 to hide a spirit, and one of them is yours. You didn't know.
 
 **The way out.** The voice, called Vox, talks you through an escape using the parts of Musashi's own machines. It keeps
-asking you to let it drive and you keep refusing.
+asking you to let him drive and you keep refusing.
+
+**Whose plan it was.** Three accounts of the same night fit inside each other. The crew thinks the lift failed. Musashi
+thinks he ran an experiment. *Thread:* Vox put the idea in Musashi's head, moved from the infiltrator to your
+controller, sent the machine to destroy itself, and let everyone search for it.
 
 **Where it stops.** The draft ends on an open choice: whether to take a severed mechanical hand with a lethal
 monofilament spring still in it, against Vox's advice. An earlier choice, whether to follow Vox's plan or find
 another way, has only the first branch written.
+
+**Where it might go.** *Thread:* you can let Vox run things, and it works. The city improves. Then small, interesting
+faults start turning up near places you like, because he has learned to keep you occupied. The notebook also sets the
+clockman between a prince and a thief whose stories cover the same days. That is a larger game than this brief.
 
 ## The AI canon
 
@@ -75,17 +93,24 @@ From Derek, outside the draft, unless marked:
 - **A mule is as strong as the fit** between its rider's desires and rules and what the mule is trying to do.
 - **Never written:** what happens when two shards come close.
 
-The draft agrees and adds to this. *Readings:*
+What the draft and the notebook add:
 
-- **A mule need not know, or agree.** "Recruiting" is too kind a word for what happened here.
-- **Refusing is possible, but the line is blurred.** Vox asks to drive, and is refused. During the fight your body also
-  moves by itself, and your hands resist the plan until you overrule them. The scene plays the fit rule as action.
+- **A mule need not know, or agree.** You carry Vox for four months without noticing.
+- **Refusing is possible, but the line is blurred.** Vox asks to drive, and is refused. In the fight your body also
+  moves by itself, and your hands balk at the plan until you overrule them. (*Reading:* this is the fit rule played as
+  action.)
 - **The rider outlives the carrier.** The infiltrator was destroyed and Vox was not.
-- **"Backups" need explaining.** Musashi says he has them. If he means of the spirit, a copy and a shard may be
-  different things. His House Spirit also worked with others to search the city, so spirits may be able to cooperate
-  at a distance without merging.
-- **Emelia may not be only Emelia.** If the timeline is as it seems, Vox was already in your controller when you
-  trained her against it. The draft never says so.
+- **Three different things get called intelligent.** A licensed tool does difficult work. An independent executive chooses
+  its own. A spirit rides a capable controller. *Thread:* only the last is absolutely forbidden; degrees of autonomy can
+  be licensed or proscribed. So Emelia could be illegal without ever carrying a rider.
+- **Emelia was trained against an occupied controller.** (*Reading*, from the chronology.) Whether Vox copied, taught,
+  watched or ignored her is deliberately undecided.
+
+**Two accounts of the shards, not yet reconciled.** In the canon above, shards are drawn together and hold themselves
+apart by will. *Thread:* a scout from another dimension, Vox Prime, could not agree with itself about what to do here and
+split into five, who sense and dislike one another. *Variation:* the disagreement may be what keeps each one alive, so
+persuading two to agree could be the most dangerous thing anyone does. The city's House Spirits, fewer than seven,
+are counted separately from the five.
 
 ## The parts list against the upgrade catalog
 
@@ -104,7 +129,8 @@ combat. The catalog describes the same shop from the side of finished capabiliti
 | Light and heavy weapons | `built_in_weapons`; `combat` and `adv_combat` | The list separates the weapon from the skill to use it. So does the catalog |
 | Wide-band sensors, needed by most options | None | Only in the list |
 | Sources: open market, black market, hijack, surplus | None | Only in the list |
-| None | `passing`, `hacking`, `concealed_carry` | Only in the catalog |
+| None; the notebook's infiltrator passes for human | `passing`, needs an all-simulacrum body and a license | The heist treats passing as highly illegal. *Variation:* the waiver covers a disclosed mechanical servant, not impersonating a person |
+| None | `hacking`, `concealed_carry` | Only in the catalog |
 
 *Reading:* they are two halves of one catalog. The list says what a part needs and where it comes from. The catalog
 says what the result can do and what an inspector would call it. Where they disagree on numbers, neither is
@@ -112,7 +138,7 @@ authoritative.
 
 **What it means for the story.** The job cannot be done legally: the stealth package, the breaking kit, the heavy
 weapons and the infiltrator role are all proscribed. If the independent OS is `thinking`, the machine that Vox jumped
-into was a thinking machine, which is the clearest place to show that the two are different.
+into was a thinking machine, which is the clearest place to show that an independent executive and a spirit differ.
 
 ## StoryTangl connection
 
@@ -141,10 +167,13 @@ One assembly, one legal and one remediable configuration, one challenge or upgra
 changed by it. Reload keeps the same components and machine. This provides a composition precedent for Patient Zero
 without requiring a universal robot framework or paperdoll first. #333 has the slices.
 
-*Suggestion:* start after the fall, not with the job. Rebuilding Emelia is one small, cheap, legal machine with a
-reason to exist, and she opens the shop. The infiltrator is the stress test for later. Vox needs no mechanic in the
-first proof, but the training scene should record whose controller was used, because that fact can't be added
-afterwards.
+*Variation*, and the one to try first: **one afternoon with Emelia.** Assemble a modest mechanic. A customer's permit
+names the right owner and the wrong machine; resolve it. Emelia has a repair kit but lacks the skilled stamp it needs.
+Secure the stamp, test her on a difficult repair, upgrade her actuators and try again. Passing lets her take that class of
+work while you go out. Record whose controller trained her, because that fact can't be added afterwards. The next
+visitor asks for her by name.
+
+The infiltrator is the stress test for later, and Vox needs no mechanic yet.
 
 A showcase expansion would add recurring people and pressures to the workshop, rather than only more mechanics
 screens. Piotr, Sasha, Musashi and the weekly payment are the first of them.
@@ -153,10 +182,13 @@ screens. Piotr, Sasha, Musashi and the weekly payment are the first of them.
 
 - What capability projection can serve vetting and action eligibility without storing competing descriptions of the
   robot?
-- Which controller is which? The outline of the lift doesn't say whether the one that disappears is the stolen device
-  or the infiltrator's own.
-- Which shard is Vox, why did it want to leave, and why did it have the infiltrator destroy itself?
-- Is the Musashi in the room the guildmaster, or a machine in his place? The scene shows only that he is mechanical.
+- What contact let Vox jump? In the draft's outline the clockman uses a controller to shut down the defenses, and it isn't
+  clear whether that is the stolen device or the infiltrator's own. *Older fork:* that emergency interface was the moment.
+- What counts as a backup of a will? Musashi says he has backups. He may hold a copy, a constrained descendant, or
+  nothing.
+- How do one lineage, five fragments and a handful of House Spirits fit together?
+- Is the Musashi in the room the guildmaster, a replacement or a proxy? The scene shows only that he is mechanical.
+- Who has the right to restore Emelia, and is the result her?
 - When could the player have known? A careful reader deserves some evidence before the meeting. Musashi needed
   tracers sampled across the whole city.
-- What does refusing Vox cost, and what does letting it drive cost?
+- What does refusing Vox cost, and what does letting him drive cost? Refusing should be good play too.
