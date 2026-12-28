@@ -215,13 +215,13 @@ dubious ethics. Treat each world as a lab for the other, so that shared features
 
 | Part of the pattern | Here | Chop-Shop |
 | --- | --- | --- |
-| **Stories arrive.** Somebody turns up, at random or because an affordance was planned for them | The herald, the princess's sister, a family who may want someone back | Recurring customers, inspectors and rivals. The seed asks for recurring people and pressures |
+| **Stories arrive.** Somebody turns up, at random or because an affordance was planned for them | The herald, the princess's sister, a family who may want someone back | Recurring customers, inspectors and rivals; the fixer's man, come for his money |
 | **Resources are assigned and kept up.** Who does which task, in which facility, at what cost: a spreadsheet | The workshop, the corsairs, the rent | Machines, parts and permits; repair, work and upkeep |
 | **A cadence of maintenance.** The day or week turns, and routine events come due | The weekly reckoning, the market, inspections; later raids and standing orders | Inspections, tending the shop, upgrades, races and training, setting policies |
 
 The three feed each other. The cadence gives a story somewhere to arrive, the story changes what the resources mean,
-and upkeep is why the player cannot simply wait. The Chop-Shop's written seed so far covers one machine and its
-mechanics, and does not yet specify a calendar.
+and upkeep is why the player cannot simply wait. The Chop-Shop's own calendar is still loose: shop days, sourcing
+days, and a weekly payment on a debt.
 
 **One detail also lines up.** The Chop-Shop's open question is how one description of the machine can serve both
 vetting and what it can do. The hobble is a one-mark case: the corsairs' entry rule, the risk that she bolts and the

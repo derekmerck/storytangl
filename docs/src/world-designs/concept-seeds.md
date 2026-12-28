@@ -524,35 +524,9 @@ delivery, not relabel the stand-in. This tests participant/channel boundaries an
 literary POV. Source-book extraction in #346 remains a separate content/provenance
 decision; this seed imports no book corpus.
 
-(wd-automata-chop-shop)=
 ## Automata Chop-Shop
 
-**Stage:** integration concept seed. **Implementation:**
-[#333](https://github.com/derekmerck/storytangl/issues/333).
-
-**Premise and invariant.** In a workshop and neighboring activity hubs, the player
-constructs, certifies, trains, and deploys an automaton. It remains the same machine:
-what makes it useful also changes what is legal, repairable, or possible.
-
-**StoryTangl connection.** Assembly, credential vetting, progression/challenges,
-transactions, and sandbox opportunities have independent rails. Their agreement
-on one automaton is the unproven composition. Legacy parts and credential catalogs
-are domain evidence, not a runtime architecture to resurrect.
-
-**Unresolved question.** What capability/indication projection can serve vetting and
-action eligibility without storing competing descriptions of the robot?
-
-**Sibling.** [Faie Cities](faie-cities.md) is an earlier and darker take on the same shop, and each world is a lab
-for the other. They share a pattern more than details: stories that arrive, resources assigned to tasks and kept
-up, and a daily or weekly round of inspections, shop, upgrades, contests and policies.
-{ref}`The comparison <wd-faie-chop-shop>` says more, and where they part.
-
-**First playable proof / unlock.** One assembly, one legal and one remediable
-configuration, one challenge/upgrade, and one sandbox opportunity changed by it.
-Reload keeps the same components and machine. This provides a composition precedent
-for Patient Zero without requiring a universal robot framework or paperdoll first.
-A showcase expansion would add recurring people and pressures to the workshop,
-rather than only more mechanics screens.
+Now a [developed brief](automata-chop-shop.md).
 
 
 (wd-routine-maintenance)=
