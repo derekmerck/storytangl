@@ -12,11 +12,13 @@ shop life, and a late scene. Also the old chop-shop catalogs, of which
 [`automata_upgrades.yaml`](https://github.com/derekmerck/storytangl/blob/main/scratch/mechanics/badge/automata_upgrades.yaml)
 is preserved. *The Clockman*, a longer design notebook compiled for Derek from his drafts and conversations, is also kept
 outside the repository. He calls it a collection of ideas; this page is the short version.
-**Checked:** draft, catalog and assembly source at `86c4d43`, 2026-12-28. Nothing here was run.
+**Checked:** draft, catalog and assembly source at `86c4d43`, 2026-12-28; credentials source at `40992ed`, 2026-12-29.
+Nothing here was run.
 
 **Who said what.** The old draft, the parts list and the canon are Derek's, summarized. Ideas from the notebook keep its
 labels: *Thread* was developed in conversation, *Variation* is one possible way to play it, and *Older fork* keeps
-another answer alive. *Reading* and *suggestion* are Claude's. All of it can be revised.
+another answer alive. *Reading* and *suggestion* are Claude's. *Review* is advice from the agent that worked on Faie
+Cities. All of it can be revised.
 
 ## Premise and experiential invariant
 
@@ -183,12 +185,53 @@ authoritative.
 weapons and the infiltrator role are all proscribed. If the independent OS is `thinking`, the machine that Vox jumped
 into was a thinking machine, which is the clearest place to show that an independent executive and a spirit differ.
 
+(wd-chop-shop-paperwork)=
+## The paperwork
+
+From Derek: a part has papers, so pulling one leaves its paperwork behind. Machines answer to a whole credentialing
+system, and it is only modestly tied to capability. His model is car exhaust and performance testing, where the
+manufacturer makes claims and compliance is reviewed every year. Having paid a tax on a capability is not the same as
+the paid tax proving that the capability exists.
+
+*Suggestion:* that makes three kinds of paper, which are easy to confuse.
+
+| Paper | What it is about | How it can be honest and still mislead |
+| --- | --- | --- |
+| The maker's claim | The model | It was true of one machine on a good day |
+| The yearly test | This machine, on that day | Something has changed since |
+| The tax | Permission to have or use the capability | It never said the machine could do it |
+
+*Reading:* the gap runs both ways, and neither owner has to be a crook. One is still paying for an actuator that was
+sold in March. Another has one that works beautifully and is illegal because nobody paid. Emelia, who can do the repair
+but has no stamp for it, is the second kind.
+
+**Hiding a part.** *Suggestion:* pulling an illegal part before an inspection is quick, but a legal part's papers now
+describe something that isn't there, and any refit needs a fresh stamp with a date on it. Inspectors compare dates. So
+hiding one thing creates a second thing to explain.
+
+**Each inspection is blind to something.** *Suggestion:* the desk reads paper. The bench tests the body, while the
+machine knows it is being tested. A teardown reads both and costs everyone a day. The clockman chooses which one he can
+afford to fail.
+
+**The machine that behaves while watched.** Derek had the Volkswagen emissions scandal in mind: the cars' software
+recognized the test and ran clean until it was over. *Suggestion:* that is how Vox passes. A rider in the controller
+knows when it is on the bench, so a compliance review proves only that the machine can behave when observed. Volkswagen
+was found out by measuring cars on the road, and the counterplay here is the same: an inspector who skips the bench and
+watches Emelia work an ordinary Tuesday. The clockman may not know there is a rider, so he can swear to a clean test in
+good faith. When a controller lies, who signed for it?
+
+**The wrench around the corner.** The same cheat needs no clever controller. Somebody parks a street away from the testing
+station, tunes the machine down so that it passes, and tunes it back up on the way home. For a fee he will do the same on
+the spot for anyone who has just failed. *Reading:* nothing was removed, so no paper disagrees with anything, and only a
+test on the road would show it. It is also ordinary shop work: a job the clockman could take, a rival who does it cheaper,
+or a customer who comes back when the tune won't hold.
+
 ## StoryTangl connection
 
 | Existing rail | Proposed use and what is unproven |
 | --- | --- |
 | Owner-bound [assembly](https://github.com/derekmerck/storytangl/tree/main/engine/src/tangl/mechanics/assembly) | Slots, required slots, prerequisite slots and budgets cover most of the list's shape. Two things need a world rule: a kit that needs a *role*, and a controller that *supplies* the capacity others spend |
-| Credential vetting | What is installed implies what must be permitted. An advanced or black-market part is evidence |
+| Credential vetting | What is installed implies what must be permitted. An advanced or black-market part is evidence. A credential's status (valid, expired, forged and so on) is about the paper. Valid paper that is wrong about the machine, and a lapse worked out from a date, are unproven |
 | Transactions | Buying, stealing, swapping and selling a part each move ownership, money and provenance together |
 | Progression and challenges | Training a role, racing, and testing a refit |
 | Sandbox schedules | Shop days, sourcing days, the weekly payment and visitors |
@@ -199,10 +242,30 @@ evidence, not a runtime architecture to resurrect.
 A rider is not a component. It arrives and leaves without any part changing, so it should not live in the assembly.
 The processor is a component, so shop work decides whether a machine *could* carry one. (*Suggestion.*)
 
+Paper is a claim about a machine, not a property of it. The assembly says what is there, the paper says what somebody
+swore to, and the scene is what happens when they disagree. Neither should be corrected to match the other behind the
+player's back. (*Suggestion.*)
+
 **Sibling.** [Faie Cities](faie-cities.md) is an earlier and darker take on the same shop, and each world is a lab
 for the other. They share a pattern more than details: stories that arrive, resources assigned to tasks and kept
 up, and a daily or weekly round of inspections, shop, upgrades, contests and policies.
 {ref}`The comparison <wd-faie-chop-shop>` says more, and where they part.
+
+### What Faie Cities has already learned
+
+*Review*, from building that prototype and running scripted players through it. Three warnings for this shop:
+
+- **Hiding the evidence is cheap.** Putting the hobbled out of sight before the visitor counted cost about a tenth of one
+  week's pay. Pulling a part before an inspection is the same loophole unless a refit costs time or leaves a trace.
+  {ref}`The paperwork <wd-chop-shop-paperwork>` is one answer.
+- **A comfortable week goes flat.** Once every place was filled, most weeks were two clicks. Here a couple of days' work
+  covers the debt, so the rest of the week needs something in it.
+- **One best routine makes everyone alike.** Creatures that looked alike on Faie's roster were nearly always treated alike.
+  Machines built from a catalog could converge on one best build.
+
+Four things Faie can try out for this world: lasting history (who worked beside whom there, who trained whom here), one
+fact with many readers, a dated visitor brought by what the player did, and the week's orders set on one panel. Parts,
+permits, refits and Vox belong here, and Faie has no use for them.
 
 ## First playable proof
 
@@ -210,10 +273,20 @@ One assembly, one legal and one remediable configuration, one challenge or upgra
 changed by it. Reload keeps the same components and machine. This provides a composition precedent for Patient Zero
 without requiring a universal robot framework or paperdoll first. #333 has the slices.
 
-*Variation*, and the one to try first: **one afternoon with Emelia.** Assemble a modest mechanic. A customer's permit
-names the right owner and the wrong machine; resolve it. Emelia has a repair kit but lacks the skilled stamp it needs.
-Secure the stamp, test her on a difficult repair, upgrade her actuators and try again. Passing lets her take that
-class of work while you go out. Record whose controller trained her, because that fact can't be added afterwards. The
+**Start smaller.** *Review:* the notebook's afternoon, below, holds six things at once. Try three of them first:
+
+1. **The permit.** A customer's permit names the right owner and the wrong machine. Resolve it.
+2. **The repair.** Emelia does the difficult job.
+3. **The visitor.** Somebody comes back and asks for her by name.
+
+Record whose controller trained her from the start, because that fact can't be added afterwards.
+
+*Reading:* the permit is the vetting, the repair is the challenge, and the visitor is the opportunity that the repair
+changed. Yearly tests, refit stamps and road tests can wait until this works.
+
+*Variation*, the fuller version for afterwards: **one afternoon with Emelia.** Assemble a modest mechanic, and resolve the
+customer's permit. Emelia has a repair kit but lacks the skilled stamp it needs. Secure the stamp, test her on a
+difficult repair, upgrade her actuators and try again. Passing lets her take that class of work while you go out. The
 next visitor asks for her by name.
 
 The infiltrator is the stress test for later, and Vox needs no mechanic yet.
@@ -225,6 +298,7 @@ screens. Piotr, Sasha, Musashi and the weekly payment are the first of them.
 
 - What capability projection can serve vetting and action eligibility without storing competing descriptions of the
   robot?
+- What does it cost to be caught with paper that is honest and wrong, compared with paper that is forged?
 - What contact let Vox jump? In the draft's outline the clockman uses a controller to shut down the defenses, and it isn't
   clear whether that is the stolen device or the infiltrator's own. *Older fork:* that emergency interface was the moment.
 - What counts as a backup of a will? Musashi says he has backups. If only one spirit survives a meeting, what would he
