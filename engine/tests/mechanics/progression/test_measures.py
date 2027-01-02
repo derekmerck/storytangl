@@ -16,8 +16,8 @@ def test_quality_values_and_aliases():
     assert Quality.VERY_GOOD is Quality.VERY_HIGH
 
 
-def test_quality_from_name():
-    assert Quality.from_name("mid") is Quality.MID
-    assert Quality.from_name("GOOD") is Quality.GOOD
-    assert Quality.from_name("very_good") is Quality.VERY_GOOD
-    assert Quality.from_name(" Average ") is Quality.MID
+def test_quality_casts_from_names():
+    assert Quality("mid") is Quality.MID
+    assert Quality("GOOD") is Quality.GOOD
+    assert Quality("very_good") is Quality.VERY_GOOD
+    assert Quality("Average") is Quality.MID

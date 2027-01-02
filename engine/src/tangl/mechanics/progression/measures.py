@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from enum import IntEnum
 
+from tangl.utils.enum_plus import EnumPlusMixin
 
-class Quality(IntEnum):
+
+class Quality(EnumPlusMixin, IntEnum):
     """
     Five-tier quality scale for stat “qv” representation.
 
@@ -13,6 +15,8 @@ class Quality(IntEnum):
         3: MID
         4: HIGH
         5: VERY_HIGH
+
+    Names and aliases cast, in any case: ``Quality("very good")``.
     """
 
     VERY_POOR = 1
@@ -27,13 +31,5 @@ class Quality(IntEnum):
     VERY_GOOD = VERY_HIGH
 
     @classmethod
-    def from_name(cls, name: str) -> "Quality":
-        """Resolve a case-insensitive name or alias to a Quality."""
-        key = name.strip().upper().replace("-", "_").replace(" ", "_")
-        # Optional simple synonyms
-        aliases = {
-            "AVERAGE": "MID",
-            "MEDIUM": "MID",
-        }
-        key = aliases.get(key, key)
-        return cls[key]
+    def rev_aliases(cls) -> dict[Quality, list[str]]:
+        return {cls.MID: ["average", "medium"]}

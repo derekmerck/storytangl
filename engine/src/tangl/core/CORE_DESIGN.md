@@ -62,6 +62,7 @@ tangl.core
 │                  → singleton.py  (Singleton, InstanceInheritance)
 │                  → token.py      (Token[X] — wrapper class factory)
 │                  → record.py     (Record, OrderedRegistry)
+│                  → phenotype.py  (priming an instance's defaults)
 │                  → template.py   (EntityTemplate, Snapshot, TemplateGroup, TemplateRegistry)
 │                  → namespace.py  (HasNamespace, contribute_ns — entity-local ns publication)
 │                  → base_fragment.py (BaseFragment — record envelope for journal/response payloads)
@@ -492,6 +493,27 @@ by its content, so editing one template changes no other template's id.
 A materialized entity persists `templ_id` (its template's uid) and `templ_hash`
 (the revision it was made from). `Snapshot` keeps the payload uid in its content,
 since that uid is what it recreates.
+
+**Phenotypes prime an instance.** A template may declare `phenotypes`: named, raw
+replacement defaults for its payload's class. `materialize(phenotype="tinker_faie",
+name="Betty")` resolves each field as caller over phenotype over payload over class
+default, merging nested models field by field. The rules for a phenotype's values:
+
+- A list or dict the field could hold as it stands is a value (`skills: [craft]` on a
+  `list[Skill]`). Otherwise it is a distribution: `[2, 5]` is an inclusive integer range,
+  any other list is an even choice, and `{rock: 10, paper: 5}` is a weighted one.
+- Each field draws from its own address, the instance uid plus the field path, so the
+  same instance always draws the same values and adding a field disturbs no other.
+  Fields are independent; traits that belong together need their own phenotype.
+- The template's own `phenotype`, a name or a mix of names by the same rules, applies
+  when the caller names none.
+- Every option is tried when the template is declared, so a rare one cannot fail in play.
+
+They are data because the payload is a validated instance built once, at compile: a draw
+made in a constructor would be shared by every copy, and raw data asks nothing of other
+implementations. Independence runs from template, to template with phenotype, to token.
+An instance is *primed* by a phenotype and never looks back; a token is *bound* to its
+singleton, keeps reading it, and can take behavior from it.
 
 **TemplateRegistry is the world's script.** The full ordered set of templates available
 during a story session. Provisioners receive it in scoped chunks (closest template scope

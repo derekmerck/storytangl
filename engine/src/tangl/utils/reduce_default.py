@@ -1,29 +1,21 @@
-import random
-from numbers import Number
+"""Draw one value from a range, a list of options, or a weighted mix."""
+from random import Random
+from typing import Any
 
-def reduce_default(value):
+
+def reduce_default(value: list | dict, rng: Random) -> Any:
+    """Draw one value where a single value was wanted but a list or dict arrived.
+
+    - ``[2, 5]``, two integers (not booleans), is an inclusive range.
+    - ``[this, that, other]``, any other list, is an even choice.
+    - ``{this: 10, that: 2}`` is a weighted choice of its keys.
+
+    Whether a list or dict is a distribution at all depends on the field it is
+    meant for, so the caller decides that; see :mod:`tangl.core.phenotype`.
     """
-    Returns a default value based on the format and content of the input.
-
-    Args:
-    value (list | dict | Any): The input value which can be a list, dict, or any other type.
-        - If a list of two integers, returns a random integer within the range.
-        - If a list with more than one element, returns a random element from the list.
-        - If a dict with numeric values, returns a key based on weighted random choice.
-
-    Returns:
-    Any: A default value based on the input format, or the input itself if it doesn't match any criteria.
-    """
-    if not value:  # It's none or false or an empty [] or {}
-        return value
-
-    if isinstance(value, list) and len(value) == 2 and isinstance(value[0], int) and isinstance(value[1], int):
-        return random.randint(value[0], value[1])
-    elif isinstance(value, list) and len(value) > 1:
-        return random.choice(value)
-    elif isinstance(value, dict) and all([isinstance(v, Number) for v in value.values()]):
-        choices = list(value.keys())
-        weights = list(value.values())
-        return random.choices(choices, weights=weights)[0]
-
-    return value
+    if isinstance(value, list):
+        if len(value) == 2 and all(type(v) is int for v in value):
+            return rng.randint(*sorted(value))
+        return rng.choice(value)
+    options = sorted(value, key=str)  # a mapping has no order, so its draw must not either
+    return rng.choices(options, weights=[value[option] for option in options])[0]

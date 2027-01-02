@@ -15,7 +15,7 @@ from enum import Enum
 from typing import Any
 from uuid import UUID
 
-from pydantic import AliasChoices, Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from tangl.lang.age_range import AgeRange
 from tangl.core import Entity, contribute_ns
@@ -138,11 +138,7 @@ class Look(Entity):
 
     hair_color: HairColor = None
     eye_color: EyeColor = None
-    body_phenotype: BodyPhenotype = Field(
-        None,
-        alias="phenotype",
-        validation_alias=AliasChoices("body_phenotype", "phenotype"),
-    )
+    body_phenotype: BodyPhenotype = None
     skin_tone: SkinTone = None
     hair_style: HairStyle = None
     apparent_age: AgeRange = None
