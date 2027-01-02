@@ -77,6 +77,28 @@ scenes:
         scope: null  # remains global instead of inheriting parent_label
 ```
 
+## Phenotypes
+An entry in `templates` or `actors` may declare `phenotypes`, named variants of its
+defaults. Where a single value belongs, a list is a choice, two integers are a range,
+and a mapping to numbers is a weighted choice. `phenotype` says which one an instance
+takes when nothing else does, and may itself be a mix.
+
+```yaml
+templates:
+  faie:
+    kind: Faie
+    phenotype: {garden_faie: 10, tinker_faie: 5}
+    phenotypes:
+      garden_faie:
+        background: [flower-painter, mushroom-minder]
+      tinker_faie:
+        background: [spark, smudge, blaze, crackle]
+        skills: [craft]      # the field is a list, so this is its value
+        look: {hair_color: red}
+```
+
+Domain code can ask for one: `template.materialize(phenotype="tinker_faie", name="Betty")`.
+
 ## Querying Templates
 ```python
 world = World(label="example", script_manager=manager)

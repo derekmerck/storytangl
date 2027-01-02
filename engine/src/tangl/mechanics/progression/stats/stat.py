@@ -54,7 +54,7 @@ class Stat(BaseModel):
             return active_handler.fv_from_qv(value.value)
 
         if isinstance(value, str):
-            quality = Quality.from_name(value)
+            quality = Quality(value)
             return active_handler.fv_from_qv(quality.value)
 
         if isinstance(value, int) and 1 <= value <= 5:
@@ -109,7 +109,7 @@ class Stat(BaseModel):
 
         - Stat == Stat → compare qv
         - Stat == Quality / int → compare qv
-        - Stat == "name" → compare to Quality.from_name(name)
+        - Stat == "name" → compare to Quality(name)
         """
         if isinstance(other, Stat):
             return self.qv == other.qv
@@ -119,8 +119,8 @@ class Stat(BaseModel):
             return self.qv == other
         if isinstance(other, str):
             try:
-                q = Quality.from_name(other).value
-            except KeyError:
+                q = Quality(other).value
+            except ValueError:
                 return False
             return self.qv == q
         return False

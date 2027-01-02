@@ -19,6 +19,7 @@ Notes
 from __future__ import annotations
 
 from collections.abc import Container
+from copy import deepcopy
 from typing import Optional, Iterator, TypeVar, Generic, Type, Self, Any
 from uuid import UUID, uuid4, uuid5
 import logging
@@ -29,6 +30,7 @@ from pydantic import Field, model_validator
 
 from tangl.type_hints import Hash, UnstructuredData, Identifier
 from .entity import Entity
+from .phenotype import address_draw, overlay, prime, variations
 from .selector import Selector
 from .registry import Registry, HierarchicalGroup, RegistryAware
 from .record import Record
@@ -229,6 +231,12 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
     # with a receiver has no instance at its declared site. This gate works in
     # the live graph, as an affordance does; ``admission_scope`` works in
     # declaration space, over templates and concepts that need not exist yet.
+    phenotypes: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # Named variants of the payload's defaults, kept as raw data because any
+    # value may be a distribution, drawn anew for each instance.
+    phenotype: str | list[str] | dict[str, float] | None = None
+    # Which one an instance takes when whoever asks does not say: a name, or a
+    # mix of names by the same drawing rules.
     declared_in: UUID | None = None
     # Where this template is declared: its group, or the namespace of the registry
     # it was registered in by name. ``None`` for a definition that is never
@@ -267,6 +275,30 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
         self.__dict__["uid"] = uid
         return self
 
+    @model_validator(mode="after")
+    def _check_phenotypes(self) -> Self:
+        # Every option is tried now, so a misspelled rare one cannot wait for play.
+        if self.phenotype is not None:
+            self._check_phenotype_names(self.phenotype)
+        kind = type(self.payload)
+        for name, defaults in self.phenotypes.items():
+            try:
+                for primed in variations(kind, defaults, uid=self.uid):
+                    self.payload.evolve(**overlay(kind, self.payload.unstructure(), primed))
+            except (TypeError, ValueError, LookupError) as exc:
+                raise ValueError(
+                    f"Phenotype {name!r} of template {self.get_label()!r}: {exc}"
+                ) from exc
+        return self
+
+    def _check_phenotype_names(self, phenotype: str | list[str] | dict[str, float]) -> None:
+        names = {phenotype} if isinstance(phenotype, str) else set(phenotype)
+        if not names or (unknown := names - self.phenotypes.keys()):
+            raise ValueError(
+                f"Template {self.get_label()!r} has no phenotype {sorted(unknown) if names else phenotype}; "
+                f"it declares {sorted(self.phenotypes)}"
+            )
+
     def revise(self, **payload_updates) -> Self:
         """Return this template with a revised payload and its id re-derived.
 
@@ -292,6 +324,9 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
         content = {"payload": payload, "admission_scope": self.admission_scope}
         if self.receiver is not None:  # who may receive it is shape
             content["receiver"] = self.receiver
+        if self.phenotypes:  # so is what an instance may turn out to be
+            content["phenotypes"] = self.phenotypes
+            content["phenotype"] = self.phenotype
         return content
 
     @classmethod
@@ -356,10 +391,19 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
         return _scope_admitted(self.admission_scope, target_ctx)
 
     # create copies
-    def materialize(self, preserve_uid: bool = False, **updates) -> ET:
+    def materialize(
+        self,
+        preserve_uid: bool = False,
+        phenotype: str | list[str] | dict[str, float] | None = None,
+        **updates,
+    ) -> ET:
         """Materialize a payload copy with optional overrides.
 
         ``kind`` overrides must narrow (subclass) relative to payload kind.
+
+        ``phenotype`` names one of this template's ``phenotypes``, or a mix of
+        them, and defaults to the template's own ``phenotype``. Updates win over
+        the phenotype, which wins over the payload, which wins over class defaults.
         """
         # if preserve_uid is true
         if 'kind' in updates:
@@ -369,12 +413,26 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
                     f"{self.payload.__class__.__name__}, got {updates['kind'].__name__}"
                 )
         if not preserve_uid:
-            updates.setdefault('uid', uuid4())  # create a new uid if not provided
+            uid = updates.setdefault('uid', uuid4())  # create a new uid if not provided
+            phenotype = phenotype or self.phenotype
+            if phenotype is not None:
+                updates = self._primed(phenotype, uid=uid, updates=updates)
             updates['templ_id'] = self.uid  # which template made it
             updates['templ_hash'] = self.content_hash()  # which revision of it
         else:
             updates.pop('uid', None)  # exact copy, discard any override uid
         return self.payload.evolve(**updates)
+
+    def _primed(
+        self, phenotype: str | list[str] | dict[str, float], *, uid: UUID, updates: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Return the payload's data under one phenotype, under ``updates``."""
+        self._check_phenotype_names(phenotype)
+        kind = updates.get("kind", type(self.payload))
+        draw = address_draw(uid)
+        name = phenotype if isinstance(phenotype, str) else draw("phenotype", phenotype)
+        primed = prime(kind, deepcopy(self.phenotypes[name]), uid=uid, draw=draw)
+        return overlay(kind, overlay(kind, self.payload.unstructure(), primed), updates)
 
     def decompile(self, generify = True) -> UnstructuredData:
         """Return author-facing payload script data.

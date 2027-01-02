@@ -1327,6 +1327,10 @@ class StoryCompiler:
         data = _decompile_source_value(EntityTemplate.decompile(template))
         if template.receiver is not None:
             data["receiver"] = _decompile_source_value(template.receiver)
+        if template.phenotypes:
+            data["phenotypes"] = _decompile_source_value(template.phenotypes)
+        if template.phenotype is not None:
+            data["phenotype"] = _decompile_source_value(template.phenotype)
         if isinstance(template.payload, Block):
             if isinstance(template, BlockTemplate):
                 data.update({key: _decompile_source_value(value)
@@ -1373,6 +1377,9 @@ class StoryCompiler:
                 authored_path=item_authored_path,
             )
             item_input = {**item_data, "label": item_data.get("label") or label}
+            phenotypes = {
+                key: item_input.pop(key) for key in ("phenotypes", "phenotype") if key in item_input
+            }
             declarations = (
                 self._block_declarations(item_input) if issubclass(kind, Block) else {}
             )
@@ -1392,7 +1399,7 @@ class StoryCompiler:
             if template_kind is TemplateGroup:
                 declarations = {}
             templ = parent.declare(
-                template_kind, label=scoped_label, payload=payload, **declarations,
+                template_kind, label=scoped_label, payload=payload, **phenotypes, **declarations,
             )
             self._compile_section(
                 parent=templ,
