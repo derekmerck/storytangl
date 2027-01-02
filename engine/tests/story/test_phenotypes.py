@@ -163,6 +163,17 @@ def test_mistakes_fail_when_declared(phenotypes, message) -> None:
         faie_template(phenotypes=phenotypes)
 
 
+def test_a_mix_that_cannot_be_drawn_fails_when_declared() -> None:
+    with pytest.raises(ValueError, match="greater than zero"):
+        faie_template(phenotype={"garden_faie": 0, "tinker_faie": 0})
+
+
+def test_the_order_weights_are_written_in_does_not_matter() -> None:
+    mix = {"a": 1, "b": 2, "c": 3}
+    turned = dict(reversed(mix.items()))
+    assert all(reduce_default(mix, Random(n)) == reduce_default(turned, Random(n)) for n in range(20))
+
+
 def test_unknown_phenotype_is_refused() -> None:
     with pytest.raises(ValueError, match="no phenotype"):
         faie_template(phenotype="tinkr_faie")

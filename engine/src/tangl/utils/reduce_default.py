@@ -17,4 +17,5 @@ def reduce_default(value: list | dict, rng: Random) -> Any:
         if len(value) == 2 and all(type(v) is int for v in value):
             return rng.randint(*sorted(value))
         return rng.choice(value)
-    return rng.choices(list(value), weights=list(value.values()))[0]
+    options = sorted(value, key=str)  # a mapping has no order, so its draw must not either
+    return rng.choices(options, weights=[value[option] for option in options])[0]

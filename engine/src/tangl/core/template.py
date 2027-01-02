@@ -24,11 +24,13 @@ from typing import Optional, Iterator, TypeVar, Generic, Type, Self, Any
 from uuid import UUID, uuid4, uuid5
 import logging
 from fnmatch import fnmatch
+from random import Random
 import re
 
 from pydantic import Field, model_validator
 
 from tangl.type_hints import Hash, UnstructuredData, Identifier
+from tangl.utils.reduce_default import reduce_default
 from .entity import Entity
 from .phenotype import address_draw, overlay, prime, variations
 from .selector import Selector
@@ -280,6 +282,8 @@ class EntityTemplate(RegistryAware, Record, Generic[ET]):
         # Every option is tried now, so a misspelled rare one cannot wait for play.
         if self.phenotype is not None:
             self._check_phenotype_names(self.phenotype)
+            if not isinstance(self.phenotype, str):
+                reduce_default(self.phenotype, Random(0))  # weights that cannot be drawn fail here
         kind = type(self.payload)
         for name, defaults in self.phenotypes.items():
             try:
